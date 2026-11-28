@@ -16,6 +16,8 @@ extends "res://scenes/zones/zone_area.gd"
 ## toward -Z (east in the forest), x across (about +-24 m), the square near z -88.
 
 const Emergence = preload("res://scenes/zones/emergence.gd")
+const GrownRig = preload("res://scenes/characters/grown_rig.gd")
+const GUARD = preload("res://scenes/duel/guard.tscn")
 
 const HALF_WIDTH := 24.0
 const DEPTH := 106.0
@@ -58,11 +60,23 @@ const STAIR_TOP := Vector3(20.5, ROOF_Y, -67.0)
 const STAIR_BOTTOM := Vector3(11.0, 0.0, -67.0)
 
 signal story(text: String)
+## The square's fight began (true) or ended (false: won, left, or the hero fell).
+signal boss_fight(on: bool)
+
+## Where the Grown-Together lies in its pile, by the fountain; the square it fights in.
+const BOSS_POST := Vector3(-4.0, 0.0, -83.0)
+const ARENA := Rect2(-14, -102, 28, 28)
+## Seconds outside the square before the fight is called off.
+const LEAVE_TIME := 7.0
 
 var emergence: Emergence
 var _gate_body: CollisionShape3D
 var _gate_leaves: Array[Node3D] = []
 var _doors: Dictionary = {}
+var boss: CharacterBody3D
+var fight := false
+var _outside := 0.0
+var _waking := 0.0
 
 
 func _init() -> void:
@@ -455,10 +469,11 @@ func _emergence() -> void:
 	emergence.add_point("corner_forecourt", &"forecourt", Vector3(-4.5, 0, -72.5), PI * 0.5, &"corner", &"spearman", tint)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if not prepared:
 		return
 	_apply_progress()
+	_watch_fight(delta)
 	if emergence == null:
 		return
 	# A door a foe is about to push open swings as the warning; a door stays open once used.
@@ -492,7 +507,125 @@ func _apply_progress() -> void:
 func reset_foes(paced: bool = false) -> void:
 	if emergence != null and prepared:
 		emergence.reset(false)
+	if fight:
+		fight = false
+		boss_fight.emit(false)
 	await super(paced)
+	if is_inside_tree() and _enemies != null:
+		_spawn_boss()
+
+
+# ---------------------------------------------------------------- the square's boss
+
+## The Grown-Together: one body, one health pool, one lock point on the main torso, a rig of
+## several grown-together bodies. It lies in a pile by the fountain until the player steps into
+## the square. Not raised again once beaten.
+func _spawn_boss() -> void:
+	if progress.get("boss_done", false) or is_instance_valid(boss):
+		return
+	var body := GUARD.instantiate() as CharacterBody3D
+	body.role = &"grown"
+	body.title = "THE GROWN-TOGETHER"
+	body.player = player
+	body.ai_enabled = false
+	body.pursuit_speed = 2.1
+	body.acceleration = 7.0
+	body.deceleration = 6.0
+	body.turn_rate = 2.4
+	body.notice_distance = 30.0
+	body.view_angle = 360.0
+	body.leash = 20.0
+	body.token_cost = 2
+	body.evade_chance = 0.0
+	body.backoff_chance = 0.0
+	body.punish_chance = 0.5
+	var heading := body.get_node("Heading")
+	var old := heading.get_node("Rig")
+	heading.remove_child(old)
+	old.free()
+	var rig := GrownRig.new()
+	rig.name = "Rig"
+	heading.add_child(rig)
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 1.0
+	capsule.height = 3.6
+	var collision := body.get_node("Collision") as CollisionShape3D
+	collision.shape = capsule
+	collision.position.y = 1.8
+	(body.get_node("LockPoint") as Node3D).position.y = 2.7
+	body.position = BOSS_POST
+	_enemies.add_child(body)
+	var combat := body.get_node("Combat")
+	combat.max_health = 300.0
+	combat.health = 300.0
+	combat.steady = true
+	combat.poise = 100.0
+	combat.armor = &"plate"
+	combat.defeated.connect(_on_boss_down)
+	rig.lie_down()
+	boss = body
+	fight = false
+	_outside = 0.0
+
+
+func _watch_fight(delta: float) -> void:
+	if not is_instance_valid(boss) or not is_instance_valid(player) or not active:
+		return
+	var here := to_local(player.global_position)
+	var inside := ARENA.has_point(Vector2(here.x, here.z))
+	if not fight:
+		if inside and boss.get_node("Combat").health > 0.0:
+			fight = true
+			_outside = 0.0
+			_waking = 1.6
+			boss.get_node("Heading/Rig").wake()
+			boss_fight.emit(true)
+		return
+	if _waking > 0.0:
+		_waking -= delta
+		if _waking <= 0.0:
+			boss.ai_enabled = true
+	var near := ARENA.grow(1.0).has_point(Vector2(here.x, here.z))
+	_outside = 0.0 if near else _outside + delta
+	if _outside > LEAVE_TIME:
+		_call_off()
+
+
+## The player left the square for good: the boss goes back to its pile, whole again.
+func _call_off() -> void:
+	fight = false
+	_outside = 0.0
+	if is_instance_valid(boss):
+		boss.ai_enabled = false
+		var combat := boss.get_node("Combat")
+		combat.revive()
+		boss.global_position = to_global(BOSS_POST)
+		boss.velocity = Vector3.ZERO
+		boss.boss_phase = 1
+		boss.mode = boss.Mode.IDLE
+		boss.get_node("Heading/Rig").lie_down()
+	boss_fight.emit(false)
+
+
+func _on_boss_down() -> void:
+	if progress.get("boss_done", false):
+		return
+	progress["boss_done"] = true
+	fight = false
+	boss_fight.emit(false)
+	story.emit("THE GROWN-TOGETHER FALLS")
+
+
+## The zone wakes its foes; the boss stays in its pile until the square's fight begins.
+func activate() -> void:
+	super()
+	if is_instance_valid(boss) and (not fight or _waking > 0.0):
+		boss.ai_enabled = false
+
+
+## The boss in its fight, for the health bar at the top of the screen; null otherwise.
+func boss_in_fight() -> CharacterBody3D:
+	return boss if fight and is_instance_valid(boss) and boss.get_node("Combat").health > 0.0 else null
 
 
 func _warmup_samples(holder: Node3D) -> void:

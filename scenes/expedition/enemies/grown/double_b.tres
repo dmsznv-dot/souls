@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="DuelAttack" format=3]
+
+[ext_resource type="Script" path="res://scenes/duel/combat/attack_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+clip = &"grown_double_b"
+windup = 0.16
+active = 0.13
+recovery = 0.9
+damage = 26.0
+stamina_cost = 0.0
+block_cost = 34.0
+posture_damage = 36.0
+reach = 3.2
+arc = 110.0
+lunge_speed = 1.2
+impact = 0.8
+hyper_armor = true
+damage_type = 2

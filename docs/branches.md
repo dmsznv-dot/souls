@@ -93,7 +93,7 @@ bake, so foes can path through them once they are open.
 
 ## Checks
 
-`tests/branches.gd` (33): the bonfire does not build the downs; the way stays shut until they
+`tests/branches.gd` (42): the bonfire does not build the downs; the way stays shut until they
 are built; the side way is clear; walking it builds them; inside, the zone, its activation and
 the place to rise; near the bonfire they stay, further back they are freed; both routes reach
 the circle on the navigation (ridge at about 8 m, hollow below 0); the cap holds; each route
@@ -102,9 +102,32 @@ turns once, opens the gate and tells the story once; after unloading and buildin
 is open, the stone turned and spent graves spent; a rest wakes nothing but puts graves to sleep
 while the story stays; the town gate shut before the west's event and open after; the streets
 and the houses-and-roofs way both reach the courtyard before the square, and it opens onto the
-square; walking the main street wakes its doors and foes step out; the east way builds the town.
+square; walking the main street wakes its doors and foes step out; the east way builds the town;
+the boss lies in its pile, the courtyard does not start the fight, the square does (once);
+every move strikes with a limb; the slam's wave stops at the basin; the second phase comes
+once; leaving the square calls the fight off; the fall is recorded once and the boss does not
+come back.
 
-## Next
+## The boss: the Grown-Together
 
-The boss in the square (the Grown-Together), its arena trigger, leaving and returning, and the
-victory flag.
+`scenes/characters/grown_rig.gd`: several bodies grown into one, built in code. A main torso
+hunched on two thick legs, a second torso out of its right shoulder, a third out of its back,
+five arms with their own poses. One body (a capsule 1 m wide, 3.6 m tall), one health pool
+(300), one lock point on the main torso; it does not stagger (steady, poise 100). Poses are key
+frames on the combat clock, so the limb that strikes on screen is the one that can hit: its
+forearm and hand are the blade segment.
+
+| Move | W / A / R | Notes |
+| --- | --- | --- |
+| Low sweep | 0.50 / 0.15 / 0.70 | the outer hand touches the cobbles, then sweeps across |
+| Double blow | 0.65 / 0.12, then 0.16 / 0.13 / 0.90 | the main torso chops, the shoulder body hooks 0.28 s later; if the player has left the front sector or the reach the string ends at the first blow |
+| Ground slam | 0.80 / 0.13 / 1.00 | all arms rise and come down; wave 2.7 m; the fountain's basin stops it |
+| Turn (phase 2) | 0.70 / 0.30 / 1.05 | the back arms open first, the body turns 330 degrees through the cut; only with the player at its side or close |
+| Long step (phase 2) | 0.75 / 0.15 / 0.95 | the main torso throws itself about 1.4 m forward along an open line |
+
+At 55% health, after the blow in hand, it changes its stance (the back arms rise) and its second
+phase adds the turn and the step. It lies in a pile by the fountain until the player steps into
+the square, then rises over 1.6 s. Seven seconds outside the square call the fight off: it lies
+down again, whole. A fall in the fight rises at the bonfire and the boss starts over. Its fall
+sets `boss_done` once ("THE GROWN-TOGETHER FALLS"); it is not raised again. While it fights, its
+health shows in the top bar.

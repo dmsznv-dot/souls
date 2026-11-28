@@ -322,6 +322,9 @@ func _after_action(previous: StringName) -> void:
 		_blows = 0
 		if hurt and randf() < backoff_chance:
 			_retreat = randf_range(0.35, 0.6)
+	elif not _plan.is_empty() and _profile != null and not _string_goes_on():
+		# The player left the sector or the reach: the string ends at the first blow.
+		_plan.clear()
 	elif not _plan.is_empty():
 		# The next blow of a combo follows straight on, re-aimed at the player.
 		_cooldown = 0.0
@@ -776,6 +779,13 @@ func _spin(delta: float) -> void:
 ## The hunt for a foe with a tactics profile: an intent (close, hold, reposition, retreat,
 ## attack) chosen every 6-10 ticks or when something changes, carried out by the motor below.
 func _tactics(delta: float, distance: float, offset: Vector3) -> Vector3:
+	if _profile.tier == TacticsProfile.Tier.BOSS and boss_phase == 1 and _combat.health < _combat.max_health * 0.55:
+		# The second phase starts after the blow in hand, with its own stance first.
+		boss_phase = 2
+		_plan.clear()
+		_combat.start_boss_phase()
+		phase_changed.emit(boss_phase)
+		return Vector3.ZERO
 	var seeing := _visible
 	var band: Vector2 = _profile.band
 	var outside := distance > band.y + _profile.hysteresis or distance < band.x - _profile.hysteresis
@@ -911,6 +921,10 @@ func _rejection(entry: Dictionary, distance: float, offset: Vector3) -> String:
 		return "no blocked blow to answer"
 	if &"distinct" in tags and _combat.heavy_attack == _combat.light_attack:
 		return "same as the strike"
+	if &"phase2" in tags and boss_phase < 2:
+		return "second phase only"
+	if &"spin" in tags and _flank_side(offset) == 0.0 and distance > 2.2:
+		return "the player is not at its side"
 	if &"reach" in tags and _tick - _close_band_tick > 60:
 		return "target did not step away"
 	if &"lunge" in tags and not _probe(direction, minf(maxf(distance - 1.1, 0.4), 1.35)):
@@ -1009,6 +1023,8 @@ func _start_move(entry: Dictionary, offset: Vector3) -> void:
 			_history.pop_front()
 		var duration := attack.windup + attack.active + attack.recovery
 		_ready_at[entry.id] = _tick + int(duration * 60.0) + int(entry.cooldown)
+		if entry.has("follow"):
+			_plan = [entry.follow]
 		_blows = 1
 		_last_impact = attack.impact
 		if &"counter" in tags:
@@ -1149,6 +1165,16 @@ func _count_facts(kind: StringName) -> int:
 		if fact[1] == kind:
 			count += 1
 	return count
+
+
+## A profiled string's next link goes on only if the player is still in front and in reach.
+func _string_goes_on() -> bool:
+	if not is_instance_valid(player) or not _visible:
+		return false
+	var next: DuelAttack = _plan[0]
+	var offset := player.global_position - global_position
+	offset.y = 0.0
+	return offset.length() <= next.reach + 0.3 and absf(_bearing(offset)) < deg_to_rad(60.0)
 
 
 ## Keeps the foe from starting attacks for a while (tests, scripted moments).

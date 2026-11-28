@@ -22,6 +22,7 @@ func _run() -> void:
 	await _test_hamlet_gate_and_routes()
 	await _test_hamlet_doors()
 	await _test_east_way()
+	await _test_boss()
 	print("Branches: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 
@@ -222,6 +223,84 @@ func _test_east_way() -> void:
 	hero.global_position = area.hamlet.entrance_transform().origin + Vector3(0, 0.3, 0)
 	await _ticks(20)
 	_check(area.zone == &"hamlet" and hero.is_on_floor(), "its outskirts are reached on foot from the bonfire")
+
+
+## The Grown-Together: asleep in its pile until the player steps into the square; every move
+## strikes with a visible limb; the second phase comes once; the slam's wave stops at the
+## fountain's basin; leaving the square calls the fight off; the victory is recorded once.
+func _test_boss() -> void:
+	change_scene_to_file(HAMLET)
+	await scene_changed
+	var area := current_scene.get_node("Area")
+	area.progress["west_done"] = true
+	await _until(func() -> bool: return area.prepared)
+	var hero := current_scene.get_node("Player") as CharacterBody3D
+	var hero_combat := hero.get_node("Combat")
+	hero_combat.max_health = 100000.0
+	hero_combat.health = 100000.0
+	var boss: CharacterBody3D = area.boss
+	var rig = boss.get_node("Heading/Rig")
+	_check(is_instance_valid(boss) and not boss.ai_enabled and rig.risen < 0.1, "the boss lies in its pile by the fountain")
+	hero.global_position = area.to_global(Vector3(4, 0.1, -70))
+	await _ticks(20)
+	_check(not area.fight, "the courtyard before the square does not start the fight")
+	var fights := []
+	area.boss_fight.connect(func(on: bool) -> void: fights.append(on))
+	hero.global_position = area.to_global(Vector3(4, 0.1, -78))
+	await _ticks(130)
+	_check(area.fight and boss.ai_enabled and rig.risen > 0.9 and fights == [true], "stepping into the square raises it and starts the fight once")
+	# Each move strikes with a limb the player can see.
+	var combat := boss.get_node("Combat")
+	boss.ai_enabled = false
+	var limbs_ok := true
+	for move: String in ["sweep", "double_a", "double_b", "slam", "spin", "step"]:
+		await _until(func() -> bool: return combat.action == &"")
+		var attack: DuelAttack = load("res://scenes/expedition/enemies/grown/%s.tres" % move)
+		combat.start_attack(attack)
+		while combat.action_age < attack.windup + attack.active * 0.5:
+			await physics_frame
+		var segment: PackedVector3Array = rig.blade_segment()
+		if segment.size() != 2 or segment[0].distance_to(segment[1]) < 0.8:
+			limbs_ok = false
+	_check(limbs_ok, "every move strikes with a limb (a forearm and hand in its cutting window)")
+	# The slam's wave does not cross the fountain's basin.
+	await _until(func() -> bool: return combat.action == &"")
+	boss.global_position = area.to_global(area.FOUNTAIN + Vector3(0, 0, 5.2))
+	boss.get_node("Heading").rotation.y = 0.0
+	hero.global_position = area.to_global(area.FOUNTAIN + Vector3(0, 0.1, 1.4))
+	hero.set_physics_process(false)
+	await _ticks(2)
+	var before: float = hero_combat.health
+	combat.start_attack(load("res://scenes/expedition/enemies/grown/slam.tres"))
+	await _ticks(130)
+	_check(hero_combat.health == before, "crouched behind the basin, the slam's wave does not reach")
+	hero.set_physics_process(true)
+	# The second phase, once.
+	var phases := []
+	boss.phase_changed.connect(func(phase: int) -> void: phases.append(phase))
+	boss.ai_enabled = true
+	combat.health = combat.max_health * 0.5
+	await _ticks(240)
+	_check(boss.boss_phase == 2 and phases == [2], "below 55% it changes its stance once and fights in its second phase")
+	# Leaving the square calls the fight off.
+	hero.global_position = area.to_global(Vector3(4, 0.1, -56))
+	await _ticks(480)
+	_check(not area.fight and combat.health == combat.max_health and not boss.ai_enabled and fights.size() == 2,
+		"seven seconds away from the square call the fight off and the boss lies down whole")
+	# The victory, once, and it is remembered.
+	var stories := []
+	area.story.connect(func(text: String) -> void: stories.append(text))
+	hero.global_position = area.to_global(Vector3(4, 0.1, -78))
+	await _ticks(20)
+	combat.health = 0.0
+	combat.defeated.emit()
+	combat.defeated.emit()
+	await _ticks(5)
+	_check(area.progress.get("boss_done", false) and stories.size() == 1 and not area.fight, "its fall is recorded once")
+	area.unload()
+	await _ticks(3)
+	await area.prepare(hero, false)
+	_check(not is_instance_valid(area.boss), "beaten, it does not come back")
 
 
 func _until(done: Callable, limit: int = 900) -> void:

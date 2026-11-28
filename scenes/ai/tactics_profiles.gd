@@ -9,6 +9,7 @@ extends RefCounted
 const Profile = preload("res://scenes/ai/tactics_profile.gd")
 const SPEAR_LUNGE = preload("res://scenes/expedition/enemies/spear_lunge.tres")
 const BRUTE_SWEEP = preload("res://scenes/expedition/enemies/brute_sweep.tres")
+const GROWN := "res://scenes/expedition/enemies/grown/"
 
 static var _cache := {}
 
@@ -77,6 +78,23 @@ static func _make(role: StringName) -> Profile:
 				{id = &"strike", attack = &"light", range = Vector2(1.6, 2.9), cooldown = 75, cost = 2, base = 42.0, tags = []},
 				{id = &"sweep", attack = BRUTE_SWEEP, range = Vector2(1.5, 3.0), cooldown = 210, cost = 2, base = 24.0, tags = [&"sweep"]},
 				{id = &"slam", attack = &"heavy", range = Vector2(1.7, 3.2), cooldown = 240, cost = 2, base = 30.0, tags = []},
+			]
+		&"grown":
+			# IV: the boss in the hamlet's square. Its second phase (at 55% health, after the
+			# blow in hand, with a change of stance) adds the turn and the long step.
+			p.tier = Profile.Tier.BOSS
+			p.band = Vector2(2.4, 4.2)
+			p.memory = true
+			p.can_retreat = false
+			p.can_reposition = false
+			p.reaction_ticks = Vector2i(12, 16)
+			p.moves = [
+				{id = &"sweep", attack = load(GROWN + "sweep.tres"), range = Vector2(1.6, 3.6), cooldown = 60, cost = 2, base = 40.0, tags = []},
+				{id = &"double", attack = load(GROWN + "double_a.tres"), follow = load(GROWN + "double_b.tres"), range = Vector2(1.4, 2.9),
+						cooldown = 110, cost = 2, base = 38.0, tags = []},
+				{id = &"slam", attack = load(GROWN + "slam.tres"), range = Vector2(1.5, 3.3), cooldown = 200, cost = 2, base = 32.0, tags = []},
+				{id = &"spin", attack = load(GROWN + "spin.tres"), range = Vector2(1.2, 3.3), cooldown = 240, cost = 2, base = 30.0, tags = [&"phase2", &"spin"]},
+				{id = &"step", attack = load(GROWN + "step.tres"), range = Vector2(3.5, 5.0), cooldown = 180, cost = 2, base = 36.0, tags = [&"phase2", &"lunge"]},
 			]
 		_:
 			return null

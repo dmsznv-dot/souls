@@ -76,7 +76,15 @@ func _process(delta: float) -> void:
 		_show_ruins_hud()
 	elif zone == &"forest":
 		_hero_caption.text = forest.zone_title() + ("   /   BONFIRE LIT" if forest.bonfire_lit else "")
-		$Interface/GuardMeters.visible = false
+		# The top bar belongs to bosses: the Grown-Together in the hamlet's square.
+		var boss := forest.boss_in_fight()
+		$Interface/GuardMeters.visible = boss != null
+		if boss != null:
+			var combat := boss.get_node("Combat")
+			_guard_caption.text = boss.title + ("  ·  II" if boss.boss_phase == 2 else "")
+			_guard_hp.max_value = combat.max_health
+			_guard_hp.value = combat.health
+			$Interface/GuardMeters/Posture.visible = false
 
 
 func _update_music() -> void:

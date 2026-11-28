@@ -217,6 +217,13 @@ func _side_gate(area: Node3D, x: float, z: float) -> void:
 	_side_gates[area] = holder
 
 
+## The boss the player is fighting, if any (for the health bar at the top of the screen).
+func boss_in_fight() -> CharacterBody3D:
+	if hamlet != null and hamlet.prepared:
+		return hamlet.boss_in_fight()
+	return null
+
+
 func zone_areas() -> Array:
 	return [crossing, belfry, barrows, hamlet].filter(func(area: Node3D) -> bool: return area != null)
 
