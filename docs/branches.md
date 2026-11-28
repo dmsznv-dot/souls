@@ -68,9 +68,24 @@ to sleep. The story is not reset.
 ## East: the Ashen Hamlet (`scenes/zones/hamlet_area.gd`)
 
 About 48 x 106 m, flat, built from one description of the town: the same house list gives the
-colliders (main thread, paced) and the visuals (a worker thread). Soot-stained plaster, dark
-timber, slate and wet cobbles; the warmth is in the windows and the lamps. Weather preset
-`hamlet`: steady rain.
+colliders (main thread, paced) and the visuals (a worker thread). Weather preset `hamlet`:
+steady rain.
+
+The houses are assembled from Kenney's Retro Fantasy Kit (CC0, see `THIRD_PARTY.md`): each face
+is cut into panes about 2 m wide around its doors, stone with timber edges on the ground storey
+and plaster above, windows in some (dark, about a fifth lit with a cross in front, some boarded);
+a beam along each storey, timber posts at the corners and at the door jambs, a stone plinth along
+the walls. Gable roofs are the kit's roof piece across the house (0.5 m eaves) repeated along the
+ridge so the slates keep their proportions; flat roofs are plank decks with low stone walls where
+the parapets stand. The outside stairs and the stairs inside the tall house are the kit's wooden
+flights; the gate wall is kit stone with banners from the Castle Kit on its posts and on the long
+houses by the square. Kit models go through `ZoneDetail.kit()`: one MultiMesh per mesh and region
+(a few dozen draw calls per region), materials copied once, darkened, nearest-filtered, toon-lit,
+two-sided for thin panes; the hamlet's warm-up samples hold one of each.
+
+Inside the three open houses: plank floors and ceilings, beams, a hanging lantern (one light per
+house) and furniture from Kenney's Furniture Kit with colliders (tables, chairs, benches, beds,
+shelves, chests, barrels, rugs, candles on the tables), kept off the ways between the doors.
 
 | Part | Layout |
 | --- | --- |

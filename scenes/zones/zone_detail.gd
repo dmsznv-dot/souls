@@ -11,6 +11,10 @@ var foliage := SurfaceTool.new()
 var glow := SurfaceTool.new()
 var rng := RandomNumberGenerator.new()
 var _baked := []
+## Kit models placed many times (Kenney modules): scene path -> transforms. Baked into one
+## MultiMesh per mesh, so a street of houses is a few draw calls.
+var _kit: Dictionary = {}
+var _kit_baked: Dictionary = {}
 
 
 func _init(seed: int) -> void:
@@ -20,8 +24,38 @@ func _init(seed: int) -> void:
 		tool.set_smooth_group(-1)
 
 
+## A kit model (a .glb scene) at this transform, merged with every other copy of it. The tint
+## multiplies its materials (Kenney's colours are bright; the zones are not).
+func kit(path: String, transform: Transform3D, tint := Color.WHITE) -> void:
+	var key := "%s|%s" % [path, tint.to_html()]
+	if not _kit.has(key):
+		_kit[key] = []
+	(_kit[key] as Array).append(transform)
+
+
 ## Finishes the geometry (normals, arrays). Touches no scene or server: safe on a worker thread.
 func bake() -> void:
+	_kit_baked.clear()
+	for key: String in _kit:
+		var path := key.get_slice("|", 0)
+		var tint := Color.html(key.get_slice("|", 1))
+		var scene := load(path) as PackedScene
+		if scene == null:
+			continue
+		var node := scene.instantiate()
+		for view in node.find_children("*", "MeshInstance3D", true, false):
+			var local := (view as Node3D).transform
+			var parent := view.get_parent()
+			while parent != node and parent != null:
+				local = (parent as Node3D).transform * local
+				parent = parent.get_parent()
+			var mesh: Mesh = (view as MeshInstance3D).mesh
+			var at := [mesh, tint]
+			if not _kit_baked.has(at):
+				_kit_baked[at] = []
+			for t: Transform3D in _kit[key]:
+				(_kit_baked[at] as Array).append(t * local)
+		node.free()
 	_baked.clear()
 	for tool: SurfaceTool in [opaque, foliage, glow]:
 		tool.generate_normals()
@@ -57,6 +91,49 @@ func attach(parent: Node3D, holder_name: String) -> void:
 			view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		view.material_override = material
 		holder.add_child(view)
+	for at: Array in _kit_baked:
+		var transforms: Array = _kit_baked[at]
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = _weathered(at[0], at[1])
+		many.instance_count = transforms.size()
+		for i in transforms.size():
+			many.set_instance_transform(i, transforms[i])
+		var view := MultiMeshInstance3D.new()
+		view.name = "Kit"
+		view.multimesh = many
+		holder.add_child(view)
+
+
+static var _weathered_meshes := {}
+
+
+## A copy of a kit mesh with its own materials: tinted, pixel-sharp (the retro filter wants the
+## texels), and two-sided where the mesh is a thin pane. The kit's resources stay untouched.
+static func _weathered(mesh: Mesh, tint: Color) -> Mesh:
+	var key := "%d|%s" % [mesh.get_instance_id(), tint.to_html()]
+	if _weathered_meshes.has(key):
+		return _weathered_meshes[key]
+	var copy := mesh.duplicate() as Mesh
+	var box := mesh.get_aabb()
+	var thin := minf(box.size.x, minf(box.size.y, box.size.z)) < 0.02
+	for i in copy.get_surface_count():
+		var source := mesh.surface_get_material(i) as BaseMaterial3D
+		if source == null:
+			continue
+		var material := source.duplicate() as BaseMaterial3D
+		material.albedo_color = source.albedo_color * tint
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		material.roughness = 0.95
+		material.metallic = 0.0
+		# The project's banded light (NoirLighting.toon walks mesh instances, not multimeshes).
+		material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		material.specular_mode = BaseMaterial3D.SPECULAR_TOON
+		if thin:
+			material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		(copy as ArrayMesh).surface_set_material(i, material)
+	_weathered_meshes[key] = copy
+	return copy
 
 
 func _jitter(color: Color, amount: float = 0.08) -> Color:

@@ -58,6 +58,65 @@ const WALL := 0.3
 ## Outside stairs from the roof of h6 down into the forecourt, along its south side.
 const STAIR_TOP := Vector3(20.5, ROOF_Y, -67.0)
 const STAIR_BOTTOM := Vector3(11.0, 0.0, -67.0)
+## Low walls round the walkable roofs: [centre, size]. h5 and h6 share an edge at z -46
+## between x 16 and 21: the way across; elsewhere these keep the player up there.
+const PARAPETS := [
+	[Vector3(23.85, ROOF_Y + 0.6, -40.0), Vector3(0.3, 0.8, 12.0)],
+	[Vector3(20.0, ROOF_Y + 0.6, -34.15), Vector3(8.0, 0.8, 0.3)],
+	[Vector3(16.15, ROOF_Y + 0.6, -40.0), Vector3(0.3, 0.8, 12.0)],
+	[Vector3(13.15, ROOF_Y + 0.6, -56.0), Vector3(0.3, 0.8, 20.0)],
+	[Vector3(20.85, ROOF_Y + 0.6, -56.0), Vector3(0.3, 0.8, 20.0)],
+	# The south edge of h6: a lookout over the square; the stairs leave from its east end.
+	[Vector3(16.0, ROOF_Y + 0.6, -65.85), Vector3(6.0, 0.8, 0.3)],
+]
+
+## Kenney's Retro Fantasy, Castle and Furniture kits (CC0): the town is built of their walls,
+## roofs, stairs and furniture, darkened from their daylight colours to soot and rain.
+const KIT := "res://assets/environment/retro-fantasy-kit/%s.glb"
+const BANNER := "res://assets/environment/castle-kit/flag-banner-long.glb"
+const STONE_TINT := Color(0.56, 0.54, 0.52)
+const PLASTER_TINT := Color(0.62, 0.58, 0.53)
+const WOOD_TINT := Color(0.5, 0.45, 0.4)
+const FURNITURE_TINT := Color(0.42, 0.35, 0.3)
+## Furniture: [model, the footprint's centre from its origin (x, z), size, scale]; kit units,
+## the front toward +Z.
+const PIECES := {
+	&"bed": ["res://assets/environment/furniture-kit/bedSingle.glb", Vector2(0.665, -0.565), Vector3(0.57, 0.38, 1.13), 2.1],
+	&"bench": ["res://assets/environment/furniture-kit/bench.glb", Vector2(0.2, -0.1), Vector3(0.4, 0.47, 0.2), 2.1],
+	&"shelf": ["res://assets/environment/furniture-kit/bookcaseOpen.glb", Vector2(0.2, -0.125), Vector3(0.4, 0.88, 0.25), 2.1],
+	&"cupboard": ["res://assets/environment/furniture-kit/bookcaseClosed.glb", Vector2(0.2, -0.125), Vector3(0.4, 0.85, 0.25), 2.1],
+	&"chair": ["res://assets/environment/furniture-kit/chair.glb", Vector2(0.1, -0.1), Vector3(0.2, 0.47, 0.2), 2.1],
+	&"table": ["res://assets/environment/furniture-kit/table.glb", Vector2(0.42, -0.225), Vector3(0.84, 0.33, 0.45), 2.1],
+	&"cloth_table": ["res://assets/environment/furniture-kit/tableCloth.glb", Vector2(0.42, -0.225), Vector3(0.84, 0.33, 0.45), 2.1],
+	&"chest": ["res://assets/environment/furniture-kit/sideTableDrawers.glb", Vector2(0.255, -0.105), Vector3(0.53, 0.38, 0.22), 2.1],
+	&"rack": ["res://assets/environment/furniture-kit/coatRackStanding.glb", Vector2(-0.005, -0.005), Vector3(0.27, 0.77, 0.27), 2.1],
+	&"rug": ["res://assets/environment/furniture-kit/rugRectangle.glb", Vector2(0.785, -0.46), Vector3(1.57, 0.01, 0.92), 2.1],
+	&"round_rug": ["res://assets/environment/furniture-kit/rugRound.glb", Vector2(0.46, -0.46), Vector3(0.92, 0.01, 0.92), 2.1],
+	&"barrels": ["res://assets/environment/retro-fantasy-kit/barrels.glb", Vector2(0.0, 0.0), Vector3(0.59, 0.49, 0.3), 2.0],
+	&"crate": ["res://assets/environment/retro-fantasy-kit/detail-crate.glb", Vector2(0.0, 0.0), Vector3(0.3, 0.3, 0.3), 2.4],
+}
+## The lantern hanging in each of them.
+const INNER_LAMPS := {&"h3": Vector3(8.0, 2.1, -24.5), &"h4": Vector3(2.0, 2.1, -56.0), &"h5": Vector3(19.0, 3.2, -40.0)}
+## Inside the three houses the player walks through: [piece, x, z, yaw]. The ways between their
+## doors stay clear.
+const FURNISHING := {
+	&"h3": [
+		[&"rug", 7.5, -31.0, 0.0], [&"table", 7.5, -31.0, 0.0], [&"chair", 7.0, -30.1, PI], [&"chair", 8.2, -31.9, 0.0],
+		[&"shelf", 11.4, -33.58, 0.0], [&"chest", 4.4, -33.6, 0.0], [&"bed", 4.0, -17.35, PI], [&"bed", 5.6, -17.35, PI],
+		[&"cupboard", 9.5, -16.43, PI], [&"rack", 12.2, -17.0, 0.0], [&"barrels", 12.2, -20.0, -PI * 0.5],
+	],
+	&"h4": [
+		[&"table", -1.5, -58.0, PI * 0.5], [&"cloth_table", -1.5, -55.6, PI * 0.5], [&"bench", -2.45, -58.0, PI * 0.5],
+		[&"bench", -2.45, -55.6, PI * 0.5], [&"chair", -0.55, -58.4, -PI * 0.5], [&"chair", -0.55, -55.2, -PI * 0.5],
+		[&"rug", 2.0, -56.0, PI * 0.5], [&"shelf", 6.58, -60.0, -PI * 0.5], [&"cupboard", 6.58, -58.9, -PI * 0.5],
+		[&"shelf", 6.58, -57.8, -PI * 0.5], [&"chest", 6.6, -50.0, -PI * 0.5], [&"barrels", 5.8, -64.9, 0.0],
+		[&"barrels", 6.2, -63.4, PI * 0.5], [&"crate", 5.0, -64.8, 0.3],
+	],
+	&"h5": [
+		[&"round_rug", 18.5, -40.5, 0.0], [&"table", 19.0, -36.5, 0.0], [&"chair", 18.4, -37.5, 0.0], [&"chair", 19.6, -35.5, PI],
+		[&"bed", 16.8, -44.65, 0.0], [&"chest", 18.3, -45.6, 0.0], [&"cupboard", 21.0, -34.42, PI],
+	],
+}
 
 signal story(text: String)
 ## The square's fight began (true) or ended (false: won, left, or the hero fell).
@@ -113,6 +172,13 @@ func _layout() -> void:
 	for name: StringName in HOUSES:
 		_house_collision(name)
 		await pace()
+	for name: StringName in FURNISHING:
+		for item: Array in FURNISHING[name]:
+			var piece: Array = PIECES[item[0]]
+			var size: Vector3 = piece[2] * float(piece[3])
+			if size.y > 0.5:
+				box(Vector3(item[1], size.y * 0.5, item[2]), size, null, item[3])
+	await pace()
 	_fountain_collision()
 	# The outside stairs from the roof of h6 down into the forecourt.
 	stairs(STAIR_BOTTOM, Vector3(1, 0, 0), STAIR_TOP.x - STAIR_BOTTOM.x, ROOF_Y, 2.0, 16, null)
@@ -127,6 +193,9 @@ func _layout() -> void:
 	lamp(Vector3(-2.6, 2.8, -26.0), 4.5, 7.0, Color(1.0, 0.58, 0.26), &"lantern", "Lamp")
 	lamp(Vector3(12.6, 2.8, -52.0), 4.5, 7.0, Color(1.0, 0.58, 0.26), &"lantern", "Lamp")
 	lamp(Vector3(18.0, 2.4, -24.0), 4.0, 6.5, Color(1.0, 0.56, 0.24), &"torch", "WatchFireYard")
+	# Inside the open houses: a lantern under the beams.
+	for house: StringName in INNER_LAMPS:
+		lamp(INNER_LAMPS[house], 2.4, 10.0, Color(1.0, 0.62, 0.3), &"lantern", "Lantern")
 	lamp(Vector3(-10.0, 1.6, -80.0), 6.0, 10.0, Color(1.0, 0.55, 0.22), &"torch", "WatchFireBrazier")
 	lamp(Vector3(12.0, 1.6, -98.0), 6.0, 10.0, Color(1.0, 0.55, 0.22), &"torch", "WatchFireBrazier")
 	loop_sound("res://assets/audio/ambience/rain.ogg", Vector3(0, 3.0, -30.0), -6.0, 14.0)
@@ -174,7 +243,7 @@ func _detail_nodes() -> void:
 
 ## Wall pieces of a house: around each door a gap (open doors) or a solid door (closed ones,
 ## where a foe may push its way out).
-func _house_walls(name: StringName) -> Array:
+func _house_walls(name: StringName, every_door: bool = false) -> Array:
 	var spec: Array = HOUSES[name]
 	var r: Rect2 = spec[0]
 	var height: float = STOREY * spec[1]
@@ -191,7 +260,7 @@ func _house_walls(name: StringName) -> Array:
 		var length: float = faces[face][2]
 		var gaps := []
 		for door: Array in spec[3]:
-			if door[0] == face and door[2]:
+			if door[0] == face and (door[2] or every_door):
 				gaps.append(Vector2(door[1] - DOOR_WIDTH * 0.5, door[1] + DOOR_WIDTH * 0.5))
 		var cursor := 0.0
 		gaps.sort()
@@ -260,16 +329,8 @@ func _door_out(face: StringName) -> Vector3:
 
 
 func _roof_parapets() -> void:
-	# h5 and h6 share an edge at z -46 between x 16 and 21: the way across. Elsewhere a low
-	# parapet keeps the player on the roofs (and off the street below).
-	var top := ROOF_Y + 0.2
-	box(Vector3(24.0 - 0.15, top + 0.4, -40.0), Vector3(0.3, 0.8, 12.0), null)
-	box(Vector3(20.0, top + 0.4, -34.0 - 0.15), Vector3(8.0, 0.8, 0.3), null)
-	box(Vector3(16.0 + 0.15, top + 0.4, -40.0), Vector3(0.3, 0.8, 12.0), null)
-	box(Vector3(13.0 + 0.15, top + 0.4, -56.0), Vector3(0.3, 0.8, 20.0), null)
-	box(Vector3(21.0 - 0.15, top + 0.4, -56.0), Vector3(0.3, 0.8, 20.0), null)
-	# The south edge of h6: a lookout over the square; the stairs leave from its east end.
-	box(Vector3(16.0, top + 0.4, -66.0 + 0.15), Vector3(6.0, 0.8, 0.3), null)
+	for parapet: Array in PARAPETS:
+		box(parapet[0], parapet[1], null)
 
 
 func _fountain_collision() -> void:
@@ -288,9 +349,7 @@ func _detail_regions() -> Array:
 	var regions := []
 	# Soot-stained plaster, dark timber, wet slate and cobbles: the town is ash-grey, its warmth
 	# only in the windows and the lamps.
-	var plaster := Color(0.26, 0.24, 0.22)
 	var timber := Color(0.12, 0.09, 0.07)
-	var slate := Color(0.13, 0.13, 0.15)
 	var cobble := Color(0.15, 0.15, 0.16)
 	var groups := {
 		&"DetailOutskirts": [&"yard", &"street_a", &"h1", &"h2", &"h3", &"back_yard"],
@@ -310,92 +369,212 @@ func _detail_regions() -> Array:
 				var r: Rect2 = STREETS[key]
 				d.flagstones(Vector3(r.get_center().x, 0.0, r.get_center().y), r.size * 0.5, Vector2(0.9, 0.7), cobble, 0.06)
 			else:
-				_house_detail(d, key, plaster, timber, slate)
+				_house_detail(d, key, timber)
 		if region == &"DetailSquare":
 			_fountain_detail(d)
 			_stairs_detail(d, timber)
+			# Banners on the long houses either side of the square.
+			for z: float in [-96.0, -80.0]:
+				d.kit(BANNER, Transform3D(Basis.from_scale(Vector3.ONE * 1.3), Vector3(-14.0 + 0.45, 2.0, z)), Color(0.42, 0.24, 0.24))
+			for z: float in [-98.0, -84.0]:
+				d.kit(BANNER, Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 1.3), Vector3(14.0 - 0.45, 2.0, z)), Color(0.42, 0.24, 0.24))
 		if region == &"DetailOutskirts":
 			_outskirts_detail(d, timber)
 		regions.append([d, String(region)])
 	return regions
 
 
-func _house_detail(d: Detail, name: StringName, plaster: Color, timber: Color, slate: Color) -> void:
+func _house_detail(d: Detail, name: StringName, timber: Color) -> void:
 	var spec: Array = HOUSES[name]
 	var r: Rect2 = spec[0]
-	var height: float = STOREY * spec[1]
-	var tone := d._jitter(plaster, 0.12)
-	for piece: Array in _house_walls(name):
-		var center: Vector3 = piece[0]
-		var along: Vector3 = piece[1]
-		var size := Vector3(piece[2], piece[3], WALL) if along.x != 0.0 else Vector3(WALL, piece[3], piece[2])
-		d.block(d.opaque, center + Vector3(0, piece[4] + piece[3] * 0.5, 0), size, tone)
-	# A stone plinth, timber posts at the corners and a beam at each storey.
-	for corner: Vector3 in [Vector3(r.position.x, 0, r.position.y), Vector3(r.end.x, 0, r.position.y),
-			Vector3(r.position.x, 0, r.end.y), Vector3(r.end.x, 0, r.end.y)]:
-		d.block(d.opaque, corner + Vector3(0, height * 0.5, 0), Vector3(0.36, height, 0.36), timber)
-	for storey in spec[1]:
-		var y: float = STOREY * (storey + 1) - 0.1
-		d.block(d.opaque, Vector3(r.get_center().x, y, r.position.y - 0.02), Vector3(r.size.x + 0.2, 0.2, 0.36), timber)
-		d.block(d.opaque, Vector3(r.get_center().x, y, r.end.y + 0.02), Vector3(r.size.x + 0.2, 0.2, 0.36), timber)
-		d.block(d.opaque, Vector3(r.position.x - 0.02, y, r.get_center().y), Vector3(0.36, 0.2, r.size.y + 0.2), timber)
-		d.block(d.opaque, Vector3(r.end.x + 0.02, y, r.get_center().y), Vector3(0.36, 0.2, r.size.y + 0.2), timber)
-	d.block(d.opaque, Vector3(r.get_center().x, 0.25, r.get_center().y), Vector3(r.size.x + 0.12, 0.5, r.size.y + 0.12), Color(0.24, 0.23, 0.22))
-	# Windows: dark panes, a few boarded, one in three faintly lit from inside.
+	var storeys: int = spec[1]
+	var enterable: bool = spec[2]
+	var height: float = STOREY * storeys
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name)
-	for storey in spec[1]:
-		var y: float = STOREY * storey + 1.6
-		for face in [[Vector3(r.position.x, y, r.position.y - 0.17), Vector3(1, 0, 0), r.size.x], [Vector3(r.position.x, y, r.end.y + 0.17), Vector3(1, 0, 0), r.size.x],
-				[Vector3(r.position.x - 0.17, y, r.position.y), Vector3(0, 0, 1), r.size.y], [Vector3(r.end.x + 0.17, y, r.position.y), Vector3(0, 0, 1), r.size.y]]:
-			var length: float = face[2]
-			var along: Vector3 = face[1]
-			var count := int(length / 3.2)
-			for k in count:
-				var at: Vector3 = face[0] + along * (length * (k + 0.5) / count)
-				var size := Vector3(0.8, 0.9, 0.04) if along.x != 0.0 else Vector3(0.04, 0.9, 0.8)
-				var roll := rng.randf()
-				if roll < 0.15:
-					d.block(d.glow, at, size, Color(0.85, 0.55, 0.25))
-				elif roll < 0.45:
-					d.block(d.opaque, at, size * Vector3(1.1, 1.1, 1.5) if along.x != 0.0 else size * Vector3(1.5, 1.1, 1.1), timber.lightened(0.1))
-				else:
-					d.block(d.opaque, at, size, Color(0.05, 0.05, 0.07))
-	# Closed doors: dark planks in the frame (those a foe may open get their own leaf).
-	for door: Array in spec[3]:
-		if not door[2]:
-			var middle: Vector3 = _door_point(r, door)[1]
-			var size := Vector3(DOOR_WIDTH, DOOR_HEIGHT, 0.06) if door[0] in [&"s", &"n"] else Vector3(0.06, DOOR_HEIGHT, DOOR_WIDTH)
-			d.block(d.opaque, middle + Vector3(0, DOOR_HEIGHT * 0.5, 0), size * 1.02, Color(0.08, 0.07, 0.06))
-	# Roofs: gables of slate strips with an overhang, or flat roofs with plank decks.
+	var faces := _faces(r)
+	for face: StringName in faces:
+		var f: Array = faces[face]
+		var start: Vector3 = f[0]
+		var along: Vector3 = f[1]
+		var out: Vector3 = f[2]
+		var length: float = f[3]
+		var gaps := []
+		for door: Array in spec[3]:
+			if door[0] == face:
+				var u: float = door[1] if face in [&"n", &"w"] else length - float(door[1])
+				gaps.append(Vector2(u - DOOR_WIDTH * 0.5, u + DOOR_WIDTH * 0.5))
+		gaps.sort()
+		for storey in storeys:
+			var y0 := STOREY * storey
+			var cursor := 0.0
+			for gap: Vector2 in (gaps if storey == 0 else []) + [Vector2(length, length)]:
+				if gap.x > cursor + 0.05:
+					_wall_cells(d, rng, start, along, out, cursor, gap.x, y0, storey, enterable)
+				if gap.y < length:
+					_doorway(d, start, along, out, gap, enterable, timber)
+				cursor = gap.y
+			# A beam along each storey, a little proud of the wall.
+			var beam_at := start + along * (length * 0.5) + Vector3(0, y0 + STOREY - 0.31, 0) + out * (WALL * 0.5 + 0.12)
+			d.kit(KIT % "overhang", Transform3D(_basis(along * (length + 0.5), Vector3.UP, 1.0), beam_at), WOOD_TINT)
+	# Timber posts at the corners and a stone plinth.
+	for corner: Vector3 in [Vector3(r.position.x, 0, r.position.y), Vector3(r.end.x, 0, r.position.y),
+			Vector3(r.position.x, 0, r.end.y), Vector3(r.end.x, 0, r.end.y)]:
+		d.kit(KIT % "column-wood", Transform3D(Basis.from_scale(Vector3(1.5, height, 1.5)), corner), WOOD_TINT)
+	# The plinth follows the walls (not the doorways, not the floor inside).
+	for piece: Array in _house_walls(name, true):
+		if piece[4] > 0.0:
+			continue
+		var along: Vector3 = piece[1]
+		var size := Vector3(piece[2] + 0.4, 0.4, WALL + 0.36) if along.x != 0.0 else Vector3(WALL + 0.36, 0.4, piece[2] + 0.4)
+		d.block(d.opaque, piece[0] + Vector3(0, 0.2, 0), size, Color(0.2, 0.19, 0.18))
 	if spec[4] == &"gable":
-		var ridge_along_z := r.size.y >= r.size.x
-		var span := (r.size.x if ridge_along_z else r.size.y) * 0.5 + 0.6
-		var run := r.size.y + 1.0 if ridge_along_z else r.size.x + 1.0
-		for side: float in [-1.0, 1.0]:
-			for strip in 4:
-				var t := (strip + 0.5) / 4.0
-				var offset := side * span * t
-				var y: float = height + span * tan(0.62) * (1.0 - t) * 0.5 + 0.25
-				var center := Vector3(r.get_center().x + (offset if ridge_along_z else 0.0), y, r.get_center().y + (0.0 if ridge_along_z else offset))
-				# Each strip runs up the slope a third past its neighbour: no sky between them.
-				var slope_len := span / 4.0 / cos(0.62) * 1.35
-				var size := Vector3(slope_len, 0.12, run) if ridge_along_z else Vector3(run, 0.12, slope_len)
-				var tilt := Basis(Vector3(0, 0, 1), -side * 0.62) if ridge_along_z else Basis(Vector3(1, 0, 0), side * 0.62)
-				d.block(d.opaque, center, size, d._jitter(slate, 0.08), tilt)
-		for end: float in [-1.0, 1.0]:
-			# Gable ends.
-			if ridge_along_z:
-				var z := r.get_center().y + end * r.size.y * 0.5
-				d.triangle(d.opaque, Vector3(r.position.x, height, z), Vector3(r.end.x, height, z), Vector3(r.get_center().x, height + span * tan(0.62) * 0.5 + 0.2, z), tone.darkened(0.08))
-			else:
-				var x := r.get_center().x + end * r.size.x * 0.5
-				d.triangle(d.opaque, Vector3(x, height, r.position.y), Vector3(x, height, r.end.y), Vector3(x, height + span * tan(0.62) * 0.5 + 0.2, r.get_center().y), tone.darkened(0.08))
+		_gable(d, r, height)
 	else:
-		d.block(d.opaque, Vector3(r.get_center().x, height + 0.1, r.get_center().y), Vector3(r.size.x, 0.2, r.size.y), timber.darkened(0.1))
-		for k in int(r.size.y / 0.6):
-			d.block(d.opaque, Vector3(r.get_center().x, height + 0.22, r.position.y + 0.3 + k * 0.6), Vector3(r.size.x - 0.6, 0.04, 0.5), d._jitter(timber, 0.12))
-		d.block(d.opaque, Vector3(r.get_center().x, height + 0.6, r.position.y - 0.0), Vector3(r.size.x, 0.8, 0.3), tone)
+		_flat_roof(d, name, r, height)
+	if enterable:
+		_interior(d, name, r, height)
+
+
+## The faces of a house: [start corner, along, outward, length]. along x up = outward, so a kit
+## pane (its face toward +Z) turns to face out without a mirror.
+func _faces(r: Rect2) -> Dictionary:
+	return {
+		&"s": [Vector3(r.end.x, 0, r.position.y), Vector3(-1, 0, 0), Vector3(0, 0, -1), r.size.x],
+		&"n": [Vector3(r.position.x, 0, r.end.y), Vector3(1, 0, 0), Vector3(0, 0, 1), r.size.x],
+		&"w": [Vector3(r.position.x, 0, r.position.y), Vector3(0, 0, 1), Vector3(-1, 0, 0), r.size.y],
+		&"e": [Vector3(r.end.x, 0, r.end.y), Vector3(0, 0, -1), Vector3(1, 0, 0), r.size.y],
+	}
+
+
+## A right-handed basis: x along (with its length), y up (with its length), z their normal.
+static func _basis(along: Vector3, up: Vector3, depth: float) -> Basis:
+	return Basis(along, up, along.cross(up).normalized() * depth)
+
+
+## One storey of wall between u0 and u1 on a face: panes about 2 m wide, stone below and
+## plaster above, windows in some (dark, a few lit, a few boarded). Open houses get the same
+## panes inside.
+func _wall_cells(d: Detail, rng: RandomNumberGenerator, start: Vector3, along: Vector3, out: Vector3,
+		u0: float, u1: float, y0: float, storey: int, inside: bool) -> void:
+	var count := maxi(1, roundi((u1 - u0) / 2.0))
+	var width := (u1 - u0) / count
+	var lower := storey == 0
+	for k in count:
+		var u := u0 + width * (k + 0.5)
+		var window := width > 1.2 and rng.randf() < (0.45 if lower else 0.65)
+		var kind := ("wall-pane-wood" if lower else "wall-pane-painted-wood") + ("-window" if window else "")
+		var tint := STONE_TINT if lower else PLASTER_TINT
+		var base := start + along * u + Vector3(0, y0, 0)
+		d.kit(KIT % kind, Transform3D(_basis(along * width, Vector3.UP * STOREY, 1.0), base + out * (WALL * 0.5 + 0.01)), tint)
+		if inside:
+			d.kit(KIT % kind, Transform3D(_basis(-along * width, Vector3.UP * STOREY, 1.0), base - out * (WALL * 0.5 + 0.01)), tint)
+		if not window:
+			continue
+		var glass := base + Vector3(0, STOREY * 0.505, 0) + out * (WALL * 0.5 + 0.07)
+		var face := _basis(along, Vector3.UP, 1.0)
+		var roll := rng.randf()
+		if roll < 0.22 or inside:
+			d.block(d.glow, glass, Vector3(width * 0.27, STOREY * 0.25, 0.02), Color(0.85, 0.55, 0.25) * (1.0 if roll < 0.22 else 0.6), face)
+			# The window's cross in front of the light.
+			d.block(d.opaque, glass + out * 0.02, Vector3(0.06, STOREY * 0.25, 0.03), Color(0.12, 0.09, 0.07), face)
+			d.block(d.opaque, glass + out * 0.02, Vector3(width * 0.27, 0.06, 0.03), Color(0.12, 0.09, 0.07), face)
+		elif roll < 0.4:
+			# Boarded up: two planks across.
+			for tilt: float in [-0.35, 0.3]:
+				d.block(d.opaque, glass + out * 0.04, Vector3(width * 0.42, 0.14, 0.05), d._jitter(Color(0.16, 0.12, 0.09), 0.1), face * Basis(Vector3(0, 0, 1), tilt))
+
+
+## A doorway: the wall over it, timber jambs and a lintel.
+func _doorway(d: Detail, start: Vector3, along: Vector3, out: Vector3, gap: Vector2, inside: bool, timber: Color) -> void:
+	var middle := start + along * ((gap.x + gap.y) * 0.5)
+	var over := Transform3D(_basis(along * (gap.y - gap.x), Vector3.UP * (STOREY - DOOR_HEIGHT), 1.0), middle + Vector3(0, DOOR_HEIGHT, 0) + out * (WALL * 0.5 + 0.01))
+	d.kit(KIT % "wall-pane", over, STONE_TINT)
+	if inside:
+		d.kit(KIT % "wall-pane", Transform3D(_basis(-along * (gap.y - gap.x), Vector3.UP * (STOREY - DOOR_HEIGHT), 1.0),
+				middle + Vector3(0, DOOR_HEIGHT, 0) - out * (WALL * 0.5 + 0.01)), STONE_TINT)
+	for u: float in [gap.x, gap.y]:
+		d.kit(KIT % "column-wood", Transform3D(Basis.from_scale(Vector3(0.8, DOOR_HEIGHT, 1.25)).rotated(Vector3.UP, atan2(out.x, out.z)),
+				start + along * u), WOOD_TINT)
+	d.block(d.opaque, middle + Vector3(0, DOOR_HEIGHT + 0.1, 0) + out * 0.05, Vector3(gap.y - gap.x + 0.5, 0.22, WALL + 0.16) if along.x != 0.0 else Vector3(WALL + 0.16, 0.22, gap.y - gap.x + 0.5), timber)
+
+
+## A gable of the kit's slate roof: one piece across the house (eaves 0.5 m past the walls),
+## repeated along the ridge so the slates keep their proportions.
+func _gable(d: Detail, r: Rect2, height: float) -> void:
+	var ridge_along_z := r.size.y >= r.size.x
+	var span := (r.size.x if ridge_along_z else r.size.y) + 1.0
+	var run := (r.size.y if ridge_along_z else r.size.x) + 0.3
+	var rise := span * 0.4
+	var count := maxi(1, roundi(run / (span * 0.55)))
+	var segment := run / count
+	var ridge := Vector3(0, 0, 1) if ridge_along_z else Vector3(1, 0, 0)
+	var across := Vector3(1, 0, 0) if ridge_along_z else Vector3(0, 0, -1)
+	var center := Vector3(r.get_center().x, height - 0.05, r.get_center().y)
+	for k in count:
+		var at := center + ridge * (-run * 0.5 + segment * (k + 0.5))
+		d.kit(KIT % "roof", Transform3D(Basis(across * span, Vector3.UP * rise, ridge * segment), at), STONE_TINT)
+
+
+## A walkable roof: a plank deck, low stone walls where the parapets stand.
+func _flat_roof(d: Detail, name: StringName, r: Rect2, height: float) -> void:
+	var nx := maxi(1, roundi(r.size.x / 2.0))
+	var nz := maxi(1, roundi(r.size.y / 2.0))
+	var tile := Vector2(r.size.x / nx, r.size.y / nz)
+	for i in nx:
+		for j in nz:
+			var x := r.position.x + tile.x * (i + 0.5)
+			if name == &"h5" and x > r.end.x - 2.0:
+				continue
+			var at := Vector3(x, height + 0.07, r.position.y + tile.y * (j + 0.5))
+			d.kit(KIT % "wood-floor", Transform3D(Basis.from_scale(Vector3(tile.x, 1.0, tile.y)), at), WOOD_TINT)
+	for parapet: Array in PARAPETS:
+		var center: Vector3 = parapet[0]
+		var size: Vector3 = parapet[1]
+		if not r.grow(0.5).has_point(Vector2(center.x, center.z)):
+			continue
+		var long_x := size.x > size.z
+		var length := size.x if long_x else size.z
+		var axis := Vector3(1, 0, 0) if long_x else Vector3(0, 0, 1)
+		var count := maxi(1, roundi(length / 1.6))
+		for k in count:
+			var at := center + axis * (-length * 0.5 + length / count * (k + 0.5)) - Vector3(0, size.y * 0.5, 0)
+			d.kit(KIT % "wall-low", Transform3D(_basis(axis * (length / count), Vector3.UP * (size.y / 0.5), minf(size.x, size.z)), at), STONE_TINT)
+
+
+## Inside a house the player walks through: a plank floor, beams under the roof, furniture.
+func _interior(d: Detail, name: StringName, r: Rect2, height: float) -> void:
+	var nx := maxi(1, roundi(r.size.x / 2.0))
+	var nz := maxi(1, roundi(r.size.y / 2.0))
+	for i in nx:
+		for j in nz:
+			var at := Vector3(r.position.x + r.size.x / nx * (i + 0.5), 0.0, r.position.y + r.size.y / nz * (j + 0.5))
+			d.kit(KIT % "wood-floor", Transform3D(Basis.from_scale(Vector3(r.size.x / nx, 0.3, r.size.y / nz)), at), WOOD_TINT)
+	if HOUSES[name][4] == &"gable":
+		# A plank ceiling under the roof.
+		for i in nx:
+			for j in nz:
+				var at := Vector3(r.position.x + r.size.x / nx * (i + 0.5), height - 0.05, r.position.y + r.size.y / nz * (j + 0.5))
+				d.kit(KIT % "wood-floor", Transform3D(Basis.from_scale(Vector3(r.size.x / nx, 0.3, r.size.y / nz)), at), WOOD_TINT)
+	# The lantern on its chain.
+	var lantern: Vector3 = INNER_LAMPS[name]
+	d.rod(d.opaque, lantern + Vector3(0, 0.2, 0), Vector3(lantern.x, height - 0.05, lantern.z), 0.02, 0.02, Color(0.1, 0.1, 0.1))
+	d.block(d.opaque, lantern + Vector3(0, 0.2, 0), Vector3(0.3, 0.06, 0.3), Color(0.1, 0.09, 0.08))
+	d.block(d.glow, lantern, Vector3(0.2, 0.32, 0.2), Color(1.0, 0.68, 0.32))
+	var beams := int(r.size.y / 2.5)
+	for k in beams:
+		var z := r.position.y + r.size.y * (k + 0.5) / beams
+		d.kit(KIT % "column-wood", Transform3D(_basis(Vector3(0, 0, -1.0), Vector3(r.size.x, 0, 0), 1.0), Vector3(r.position.x, height - 0.2, z)), WOOD_TINT)
+	for item: Array in FURNISHING.get(name, []):
+		var piece: Array = PIECES[item[0]]
+		var scale: float = piece[3]
+		var offset: Vector2 = piece[1]
+		var turn := Basis(Vector3.UP, item[3]).scaled(Vector3.ONE * scale)
+		var at := Vector3(item[1], 0.0, item[2]) - turn * Vector3(offset.x, 0, offset.y)
+		var tint := FURNITURE_TINT if (piece[0] as String).contains("furniture-kit") else WOOD_TINT
+		d.kit(piece[0], Transform3D(turn, at), tint)
+		if item[0] in [&"table", &"cloth_table"]:
+			d.candles(Vector3(item[1], (piece[2] as Vector3).y * scale, item[2]), 3)
 
 
 func _fountain_detail(d: Detail) -> void:
@@ -413,15 +592,20 @@ func _fountain_detail(d: Detail) -> void:
 
 
 func _stairs_detail(d: Detail, timber: Color) -> void:
-	var steps := 16
-	for i in steps:
-		var t := (i + 0.5) / steps
-		var at := STAIR_BOTTOM.lerp(STAIR_TOP, t)
-		d.block(d.opaque, Vector3(at.x, ROOF_Y * (i + 1) / steps - 0.06, at.z), Vector3((STAIR_TOP.x - STAIR_BOTTOM.x) / steps + 0.05, 0.12, 2.0), d._jitter(timber, 0.1))
+	# The kit's wooden flight, four lengths down from the roof of h6 to the forecourt.
+	var run := (STAIR_TOP.x - STAIR_BOTTOM.x) / 4.0
+	for i in 4:
+		var at := Vector3(STAIR_BOTTOM.x + run * (i + 0.5), ROOF_Y * i / 4.0, STAIR_BOTTOM.z)
+		d.kit(KIT % "stairs-wood", Transform3D(Basis(Vector3(0, 0, -4.0), Vector3(0, ROOF_Y / 4.0, 0), Vector3(run, 0, 0)), at), WOOD_TINT)
+	# And inside h5, along its east wall up to the hatch in its roof.
+	var inner := (12.0 - 1.4) / 4.0
+	for i in 4:
+		var at := Vector3(23.0, (STOREY * 2.0 + 0.2) * i / 4.0, -45.4 + inner * (i + 0.5))
+		d.kit(KIT % "stairs-wood", Transform3D(Basis(Vector3(3.6, 0, 0), Vector3(0, (STOREY * 2.0 + 0.2) / 4.0, 0), Vector3(0, 0, inner)), at), WOOD_TINT)
 	for k in 5:
 		var at := STAIR_BOTTOM.lerp(STAIR_TOP, k / 4.0)
 		var y := ROOF_Y * k / 4.0
-		d.block(d.opaque, Vector3(at.x, y * 0.5 + 0.5, at.z - 1.1), Vector3(0.14, y + 1.0, 0.14), timber)
+		d.kit(KIT % "column-wood", Transform3D(Basis.from_scale(Vector3(0.6, y + 1.0, 0.6)), Vector3(at.x, 0, at.z - 1.1)), WOOD_TINT)
 	d.rod(d.opaque, STAIR_BOTTOM + Vector3(0, 1.0, -1.1), STAIR_TOP + Vector3(0, 1.0, -1.1), 0.05, 0.05, timber)
 
 
@@ -433,8 +617,15 @@ func _outskirts_detail(d: Detail, timber: Color) -> void:
 	for side: float in [-1.0, 1.0]:
 		var inner := side * GATE_HALF
 		var outer := side * 10.0
-		d.block(d.opaque, Vector3((inner + outer) * 0.5, 1.6, GATE_Z), Vector3(absf(outer - inner), 3.2, 0.5), Color(0.27, 0.26, 0.25))
-		d.block(d.opaque, Vector3(inner + side * 0.3, 1.9, GATE_Z), Vector3(0.7, 3.8, 0.7), Color(0.3, 0.29, 0.28))
+		var count := 5
+		var width := absf(outer - inner) / count
+		for k in count:
+			for row in 2:
+				var at := Vector3(inner + side * width * (k + 0.5), 1.6 * row, GATE_Z)
+				d.kit(KIT % "wall", Transform3D(Basis.from_scale(Vector3(width, 1.6, 0.5)), at), STONE_TINT)
+		d.kit(KIT % "column", Transform3D(Basis.from_scale(Vector3(3.5, 3.8, 3.5)), Vector3(inner + side * 0.3, 0, GATE_Z)), STONE_TINT)
+		# The town's banners on the gate posts, toward the forest.
+		d.kit(BANNER, Transform3D(Basis(Vector3.UP, -PI * 0.5).scaled(Vector3.ONE * 1.3), Vector3(inner + side * 0.3, 0.6, GATE_Z + 0.4)), Color(0.42, 0.24, 0.24))
 
 
 # ---------------------------------------------------------------- foes from doors and corners
@@ -630,3 +821,12 @@ func boss_in_fight() -> CharacterBody3D:
 
 func _warmup_samples(holder: Node3D) -> void:
 	holder.add_child(Detail.mist(Vector3.ZERO, Vector3.ONE, 2))
+	# One of each kind of kit material: textured, two-sided panes, plain-coloured furniture.
+	var d: Detail = Detail.new(2)
+	var small := Transform3D(Basis.from_scale(Vector3.ONE * 0.1), Vector3.ZERO)
+	for kind: String in ["wall-pane-wood-window", "wall-pane-painted-wood-window", "roof", "overhang", "column-wood", "wood-floor", "wall-low", "wall", "column", "stairs-wood", "barrels", "detail-crate", "wall-pane"]:
+		d.kit(KIT % kind, small, STONE_TINT)
+	d.kit(BANNER, small, Color(0.42, 0.24, 0.24))
+	for piece: StringName in PIECES:
+		d.kit(PIECES[piece][0], small, FURNITURE_TINT)
+	d.attach(holder, "Kit")
