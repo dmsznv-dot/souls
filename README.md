@@ -50,7 +50,7 @@ The controller test arena and the shorter training duel are available in `scenes
 | Open the seal gate | E | A |
 | Retry current area | T | Menu |
 
-Press **Esc** to release the mouse cursor. Left-click the game window to capture it again. **F3** toggles the retro presentation. **F4** shows frame timing; any hitch is also written with the gameplay events of that frame to `user://hitches.log` (on macOS: `~/Library/Application Support/Godot/app_userdata/souls/hitches.log`). Physics interpolation is on, so movement stays smooth on 120 Hz displays.
+Press **Enter** (Start on a pad) for the pause menu: it hides the whole interface (bars, titles, hints, prompts, the lock marker) for clean screenshots, and turns on god mode (no health or stamina lost, every blow of the hero's kills); in the menu **H** and **G** toggle them. Press **Esc** to release the mouse cursor. Left-click the game window to capture it again. **F3** toggles the retro presentation. **F4** shows frame timing; any hitch is also written with the gameplay events of that frame to `user://hitches.log` (on macOS: `~/Library/Application Support/Godot/app_userdata/souls/hitches.log`). Physics interpolation is on, so movement stays smooth on 120 Hz displays.
 
 Heavy attacks deal more posture damage. A frontal parry interrupts a melee attack and makes the first follow-up strike hit harder. The shieldbearer opens up during an attack. Cover can intercept the thrower's visible bolts. Press **F2** in the Ash Court to inspect attack arcs, phases, and queued input.
 

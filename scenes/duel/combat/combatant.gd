@@ -75,6 +75,7 @@ const REAR_BONUS := Vector2(1.2, 1.5)
 
 var health: float = 100.0
 var stamina: float = 100.0
+var _dev: Node
 var posture: float = 100.0
 var action: StringName
 var action_age: float
@@ -389,10 +390,21 @@ func is_reeling() -> bool:
 func receive_attack(attacker: Node, incoming: AttackData, shot_source_direction: Vector3 = Vector3.ZERO, power_scale: float = 1.0, poise_scale: float = 1.0) -> bool:
 	if action == &"dead" or is_invulnerable():
 		return false
+	if _god() and opponent_mask == 4:
+		# God mode (the pause menu): nothing touches the hero.
+		return false
 	var projectile := shot_source_direction != Vector3.ZERO
 	var towards_attacker: Vector3 = shot_source_direction if projectile else attacker.body.global_position - body.global_position
 	towards_attacker.y = 0.0
 	var away := -towards_attacker.normalized()
+	if _god() and attacker != null and attacker.get(&"opponent_mask") == 4:
+		# God mode: every blow of the hero's kills, through guard and parry alike.
+		_contact_time = incoming.hit_stop()
+		push = away * incoming.knockback()
+		_impact_effect(incoming, power_scale * poise_scale)
+		_damage(health)
+		_emit(&"death", incoming.impact)
+		return true
 	var frontal := -heading.global_basis.z.dot(towards_attacker.normalized()) >= BLOCK_FACING
 	_contact_time = incoming.hit_stop()
 
@@ -587,6 +599,8 @@ func _set_action(next: StringName, duration: float) -> void:
 
 ## Actions need their full cost up front; landing on exactly zero is allowed and exhausts.
 func _spend(cost: float) -> bool:
+	if _god() and opponent_mask == 4:
+		return true
 	if not can_afford(cost):
 		_emit(&"tired")
 		return false
@@ -603,6 +617,8 @@ func can_afford(cost: float) -> bool:
 
 ## Drains stamina outside an action (sprinting): no regeneration this tick or for the usual pause.
 func drain(amount: float) -> void:
+	if _god() and opponent_mask == 4:
+		return
 	stamina = maxf(0.0, stamina - amount)
 	_stamina_wait = maxf(_stamina_wait, STAMINA_DELAY)
 	_check_exhausted()
@@ -615,6 +631,15 @@ func _check_exhausted() -> void:
 		exhausted = true
 		_stamina_wait = EXHAUSTED_DELAY
 		_emit(&"exhausted")
+
+
+## God mode from the pause menu (scenes/ui/dev_menu.gd), if it is loaded.
+func _god() -> bool:
+	if _dev == null:
+		_dev = get_node_or_null(^"/root/DevMenu")
+		if _dev == null:
+			return false
+	return _dev.god_mode
 
 
 func _damage(amount: float) -> void:

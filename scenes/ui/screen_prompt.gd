@@ -22,6 +22,7 @@ static func adopt(label: Label3D, size: int = 22, max_distance: float = 16.0) ->
 	mirror.source = label
 	mirror.max_distance = max_distance
 	mirror.layer = LAYER
+	mirror.add_to_group(&"hud_overlay")
 	var text := Label.new()
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
