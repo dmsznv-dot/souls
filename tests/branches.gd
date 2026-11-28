@@ -1,0 +1,170 @@
+extends SceneTree
+## The side ways from the Thornwood bonfire: the west branch (the Barrow Downs) and its story
+## event, graves woken by the route taken, and what survives unloading.
+
+const FOREST := "res://scenes/forest/forest.tscn"
+const BARROWS := "res://scenes/zones/barrows.tscn"
+
+var _checks := 0
+var _failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	await _test_side_way()
+	await _test_routes()
+	await _test_graves_by_route()
+	await _test_stone_and_progress()
+	print("Branches: %d/%d checks passed." % [_checks - _failures, _checks])
+	quit(0 if _failures == 0 else 1)
+
+
+## From the clearing the west way runs to the edge of the map; the downs are built as the
+## player walks it, and the way stays shut until they are.
+func _test_side_way() -> void:
+	change_scene_to_file(FOREST)
+	await scene_changed
+	var area := current_scene.get_node("Area")
+	while not area.built:
+		await physics_frame
+	var hero := current_scene.get_node("Player") as CharacterBody3D
+	var world = area.world
+	var space := hero.get_world_3d().direct_space_state
+	var clearing: Vector3 = area.to_global(world.point(world.CLEARING.x, world.CLEARING.z)) + Vector3(0, 0.3, 0)
+	hero.global_position = clearing
+	await _ticks(30)
+	_check(not area.barrows.prepared, "standing at the bonfire does not build the downs")
+	var gate_shut: bool = not area._side_gates[area.barrows].disabled
+	_check(gate_shut, "the way west is shut while the downs are not built")
+	# Walk the side way: the corridor is level and clear of trees.
+	var mid: Vector3 = area.to_global(world.point(-34.0, world.WEST_Z)) + Vector3(0, 1.0, 0)
+	var ray := PhysicsRayQueryParameters3D.create(clearing + Vector3(-14, 0.7, world.WEST_Z - world.CLEARING.z), mid, 1)
+	_check(space.intersect_ray(ray).is_empty(), "the side way west is clear of trunks")
+	hero.global_position = mid
+	await _until(func() -> bool: return area.barrows.prepared)
+	_check(area.barrows.prepared and area._side_gates[area.barrows].disabled, "walking it builds the downs and opens the way")
+	hero.global_position = area.barrows.entrance_transform().origin + Vector3(0, 0.3, 0)
+	await _ticks(20)
+	_check(area.zone == &"barrows" and area.barrows.active and hero.is_on_floor(), "past the fence the player is in the Barrow Downs")
+	_check(area.respawn_transform().origin.distance_to(area.entrance_transform().origin) < 0.1, "a fall there rises at the forest's edge (no bonfire lit)")
+	# Near the bonfire they stay (no rebuilding while the player paces about); further back
+	# along the road they are freed.
+	hero.global_position = clearing
+	await _ticks(40)
+	_check(area.barrows.prepared, "back at the bonfire the downs stay built")
+	hero.global_position = area.to_global(world.point(world.road_x(-150.0), -150.0)) + Vector3(0, 0.3, 0)
+	await _until(func() -> bool: return not area.barrows.prepared)
+	_check(not area.barrows.prepared, "further back along the road they are freed")
+
+
+## Two ways to the circle, both walkable: along the ridge and down the hollow.
+func _test_routes() -> void:
+	change_scene_to_file(BARROWS)
+	await scene_changed
+	var area := current_scene.get_node("Area")
+	await _until(func() -> bool: return area.prepared)
+	await _ticks(30)
+	var map: RID = (area.get_node("Content/Navigation") as NavigationRegion3D).get_navigation_map()
+	var start: Vector3 = area.to_global(Vector3(0, 0, -3))
+	var circle: Vector3 = area.to_global(area.point(0, -88))
+	for route: Array in [["ridge", area.ridge_x(-55.0), 7.0], ["hollow", area.hollow_x(-55.0), -1.5]]:
+		var via: Vector3 = area.to_global(area.point(route[1], -55.0))
+		var first := NavigationServer3D.map_get_path(map, start, via, true)
+		var second := NavigationServer3D.map_get_path(map, via, circle, true)
+		var ok: bool = first.size() > 1 and second.size() > 1 and first[-1].distance_to(via) < 1.0 and second[-1].distance_to(circle) < 1.0
+		var high: bool = via.y > 5.0 if route[2] > 0.0 else via.y < -1.0
+		_check(ok and high, "the %s leads to the circle (at %.1f m)" % [route[0], via.y])
+
+
+## Which graves wake depends on the way taken; the zone never has more than its cap up.
+func _test_graves_by_route() -> void:
+	var woken := []
+	for route: Array in [[-1, "ridge"], [1, "hollow"]]:
+		change_scene_to_file(BARROWS)
+		await scene_changed
+		var area := current_scene.get_node("Area")
+		await _until(func() -> bool: return area.prepared)
+		var hero := current_scene.get_node("Player") as CharacterBody3D
+		var combat := hero.get_node("Combat")
+		combat.max_health = 100000.0
+		combat.health = 100000.0
+		hero.set_physics_process(false)
+		var peak := 0
+		for z in range(-10, -80, -2):
+			var x: float = area.ridge_x(z) if route[0] < 0 else area.hollow_x(z)
+			hero.global_position = area.to_global(area.point(x, z)) + Vector3(0, 0.1, 0)
+			for i in 6:
+				await physics_frame
+				peak = maxi(peak, area.emergence.up_count())
+		await _ticks(90)
+		woken.append(area.emergence.state["woken"].keys())
+		_check(peak <= area.emergence.cap, "the %s never has more than %d foes up (peak %d)" % [route[1], area.emergence.cap, peak])
+		var risen := 0
+		for point: Dictionary in area.emergence.points:
+			if point.state >= area.emergence.State.ACTIVE:
+				risen += 1
+		_check(risen >= 2, "walking the %s raises the dead (%d)" % [route[1], risen])
+	_check(woken[0].has(&"ridge") and not woken[0].has(&"hollow_b"), "the ridge wakes its own graves and passes the hollow's by (%s)" % [woken[0]])
+	_check(woken[1].has(&"hollow_a") and woken[1].has(&"hollow_b") and not woken[1].has(&"ridge"), "the hollow wakes more groups (%s)" % [woken[1]])
+
+
+## The marked stone turns once, opens the latched gate, and the downs remember it.
+func _test_stone_and_progress() -> void:
+	change_scene_to_file(BARROWS)
+	await scene_changed
+	var area := current_scene.get_node("Area")
+	await _until(func() -> bool: return area.prepared)
+	var hero := current_scene.get_node("Player") as CharacterBody3D
+	var stories := []
+	area.story.connect(func(text: String) -> void: stories.append(text))
+	# The circle's graves already spent, so no burst interrupts the test.
+	area.emergence.state["woken"][&"circle"] = true
+	hero.global_position = area.to_global(area.point(0.0, -96.4)) + Vector3(0, 0.2, 0)
+	await _ticks(10)
+	_check(area.can_turn_stone(), "at the circle, with no fight near, the marked stone can be turned")
+	_check(not area._gate_body.disabled, "the latched gate is shut before")
+	area.turn_stone()
+	await _ticks(90)
+	_check(area.progress.get("west_done", false) and area._gate_body.disabled and stories.size() == 1,
+		"turning it opens the gate and the east answers once")
+	area.turn_stone()
+	await _ticks(90)
+	_check(stories.size() == 1 and not area.can_turn_stone(), "it does not turn twice")
+	# Spent graves and the story survive the zone being freed and built again.
+	var point: Dictionary = area.emergence.points[0]
+	area.emergence.state["spent"][point.id] = true
+	area.unload()
+	await _ticks(3)
+	await area.prepare(hero, false)
+	var again: Dictionary = area.emergence.points[0]
+	_check(area._gate_body.disabled and absf(area._stone.rotation.y - PI * 0.5) < 0.01, "built again, the gate is open and the stone turned")
+	_check(again.state == area.emergence.State.SPENT, "a spent grave stays spent until a rest")
+	area.reset_foes()
+	await _ticks(2)
+	_check(area.emergence.points[0].state == area.emergence.State.DORMANT and area.progress.get("west_done", false),
+		"a rest puts the graves back to sleep; the story stays")
+
+
+func _until(done: Callable, limit: int = 900) -> void:
+	var waited := 0
+	while not done.call() and waited < limit:
+		await physics_frame
+		waited += 1
+
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _check(passed: bool, description: String) -> bool:
+	_checks += 1
+	if passed:
+		print("PASS: ", description)
+	else:
+		_failures += 1
+		printerr("FAIL: ", description)
+	return passed

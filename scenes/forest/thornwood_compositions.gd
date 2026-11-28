@@ -68,6 +68,12 @@ func exclusions() -> Array[Vector3]:
 	while z > world.MIN.y - 1.0:
 		zones.append(Vector3(world.CLEARING.x, z, world.EXIT_HALF + 1.0))
 		z -= 2.0
+	# The side ways west and east out of the clearing, kept open to the edges of the map.
+	for side: Vector2 in [Vector2(-1.0, world.WEST_Z), Vector2(1.0, world.EAST_Z)]:
+		var x: float = world.CLEARING.x + side.x * (world.CLEARING_RADIUS - 2.0)
+		while absf(x) < maxf(absf(world.MIN.x), absf(world.MAX.x)) + 1.0:
+			zones.append(Vector3(x, side.y, world.SIDE_HALF + 1.2))
+			x += side.x * 2.0
 	# Fighting room around every ambush landing: a pocket 5-7 m across beside the road.
 	for ambush: Array in ambushes:
 		for spec: Array in ambush[1]:

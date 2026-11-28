@@ -40,6 +40,11 @@ var props: Array = []
 var foes_spec: Array = []
 var entry_local := Vector3.ZERO
 var respawn_local := Vector3.ZERO
+## Built when the player comes closer than x metres to the zone's origin, freed beyond y.
+var load_distance := Vector2(100.0, 150.0)
+## Owned by the forest (outside every zone, so it survives unloading): story flags such as
+## "west_done", and per-zone state such as spent graves.
+var progress: Dictionary = {}
 ## Everything prepare() builds lives under this node, so unload() frees it in one go and a later
 ## prepare() builds it again.
 var _content: Node3D
@@ -275,25 +280,34 @@ func reset_foes(paced: bool = false) -> void:
 		foe.queue_free()
 		_enemies.remove_child(foe)
 	for spec: Array in foes_spec:
-		Marks.mark(self, StringName("foe:" + String(spec[0])))
-		var foe: CharacterBody3D = load(ENEMY_SCENES[spec[0]]).instantiate()
-		foe.player = player
-		foe.ai_enabled = active
-		foe.leash = 14.0
-		foe.notice_distance = 9.0
-		# Placed before it enters the tree: a foe takes its post (the leash's centre) on _ready.
-		foe.position = spec[1]
-		foe.get_node("Heading").rotation.y = spec[2]
-		_enemies.add_child(foe)
-		if spec.size() > 3 and foe.get_node("Heading/Rig").has_method(&"tint"):
-			foe.get_node("Heading/Rig").tint(spec[3], 0.4)
-		foe.get_node("Combat").defeated.connect(func() -> void: enemy_defeated.emit(foe))
-		foe_spawned.emit(foe)
+		spawn_foe(spec[0], spec[1], spec[2], spec[3] if spec.size() > 3 else Color(0, 0, 0, 0))
 		if paced:
 			# A body with its rig takes several milliseconds: one per frame while streaming.
 			await get_tree().process_frame
 			if not is_inside_tree() or _enemies == null:
 				return
+
+
+## A foe of the kind at a local spot, facing yaw, owned by this zone (its post is where it
+## stands). tint alpha 0 keeps the kind's own colours.
+func spawn_foe(kind: StringName, at: Vector3, yaw: float, tint := Color(0, 0, 0, 0)) -> CharacterBody3D:
+	if _enemies == null or not ENEMY_SCENES.has(kind):
+		return null
+	Marks.mark(self, StringName("foe:" + String(kind)))
+	var foe: CharacterBody3D = load(ENEMY_SCENES[kind]).instantiate()
+	foe.player = player
+	foe.ai_enabled = active
+	foe.leash = 14.0
+	foe.notice_distance = 9.0
+	# Placed before it enters the tree: a foe takes its post (the leash's centre) on _ready.
+	foe.position = at
+	foe.get_node("Heading").rotation.y = yaw
+	_enemies.add_child(foe)
+	if tint.a > 0.0 and foe.get_node("Heading/Rig").has_method(&"tint"):
+		foe.get_node("Heading/Rig").tint(tint, 0.4)
+	foe.get_node("Combat").defeated.connect(func() -> void: enemy_defeated.emit(foe))
+	foe_spawned.emit(foe)
+	return foe
 
 
 # ---------------------------------------------------------------- building blocks

@@ -19,6 +19,10 @@ const PRESETS := {
 	&"crossing": {"wind": 0.4, "gusts": 0.6, "rain": 0.3, "storm": 0.0, "debris": 0.5, "ease": 0.15, "dry": 0.05, "gloss": 0.6},
 	# Under the roots: rain only at the mouth, draughts in the openings.
 	&"belfry": {"wind": 0.2, "gusts": 0.5, "rain": 0.0, "storm": 0.0, "debris": 0.2, "ease": 0.2, "dry": 0.05, "gloss": 0.5},
+	# The barrow downs: open ground under a cold wind, gusts over the ridge, a little rain.
+	&"barrows": {"wind": 0.6, "gusts": 0.9, "rain": 0.15, "storm": 0.0, "debris": 0.6, "ease": 0.2, "dry": 0.08, "gloss": 0.45},
+	# The Ashen Hamlet: a steady rain on stone and slate, wet streets.
+	&"hamlet": {"wind": 0.35, "gusts": 0.5, "rain": 0.55, "storm": 0.0, "debris": 0.3, "ease": 0.2, "dry": 0.04, "gloss": 0.7},
 }
 const RAIN_LOOP := "res://assets/audio/ambience/rain.ogg"
 const THUNDER := ["res://assets/audio/ambience/thunder_0.ogg", "res://assets/audio/ambience/thunder_1.ogg"]

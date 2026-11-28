@@ -23,6 +23,11 @@ const CLEARING_RADIUS := 13.0
 const ROAD_HALF := 1.7
 ## Half width of the opening south out of the clearing toward the Flooded Crossing.
 const EXIT_HALF := 3.0
+## The side ways out of the clearing: west to the barrow downs, east to the Ashen Hamlet. Each
+## runs straight from the clearing to the edge of the map along its own line of z, 4.4 m clear.
+const WEST_Z := -219.5
+const EAST_Z := -213.0
+const SIDE_HALF := 2.2
 ## Trees keep this far from the road's centre line.
 const ROAD_CLEAR := 4.2
 
@@ -150,6 +155,10 @@ func _exact_height(x: float, z: float) -> float:
 	# The way south out of the clearing to the crossing, level with it.
 	if z < CLEARING.z:
 		h = lerpf(h, _clearing_y, 1.0 - smoothstep(EXIT_HALF, EXIT_HALF + 4.0, absf(x - CLEARING.x)))
+	# The side ways, level with the clearing all the way to the edge.
+	var side_z := WEST_Z if x < CLEARING.x else EAST_Z
+	if absf(x - CLEARING.x) > CLEARING_RADIUS * 0.5:
+		h = lerpf(h, _clearing_y, 1.0 - smoothstep(SIDE_HALF, SIDE_HALF + 4.0, absf(z - side_z)))
 	return h
 
 
@@ -167,6 +176,9 @@ func _ground_color(x: float, z: float) -> Color:
 	if z < ROAD_POINTS[-1].z + 4.0:
 		var to_clearing := Vector2(x - CLEARING.x, z - CLEARING.z).length()
 		on_road = maxf(on_road, 1.0 - smoothstep(CLEARING_RADIUS - 4.0, CLEARING_RADIUS, to_clearing))
+		# Trodden side ways out of the clearing.
+		var side_z := WEST_Z if x < CLEARING.x else EAST_Z
+		on_road = maxf(on_road, (1.0 - smoothstep(SIDE_HALF - 0.6, SIDE_HALF + 0.6, absf(z - side_z))) * 0.8)
 	return moss.lerp(dirt, on_road)
 
 
@@ -273,8 +285,16 @@ func _bounds(root: Node3D) -> void:
 	body.collision_mask = 0
 	root.add_child(body)
 	var size := MAX - MIN
-	for wall in [[Vector3(MIN.x + 2.0, 4, (MIN.y + MAX.y) * 0.5), Vector3(1, 14, size.y)],
-			[Vector3(MAX.x - 2.0, 4, (MIN.y + MAX.y) * 0.5), Vector3(1, 14, size.y)],
+	# The west and east walls leave gaps where the side ways reach them.
+	var walls := []
+	for side in [[MIN.x + 2.0, WEST_Z], [MAX.x - 2.0, EAST_Z]]:
+		var x: float = side[0]
+		var gap_z: float = side[1]
+		var low := gap_z - SIDE_HALF - 0.3
+		var high := gap_z + SIDE_HALF + 0.3
+		walls.append([Vector3(x, 4, (MIN.y + low) * 0.5), Vector3(1, 14, low - MIN.y)])
+		walls.append([Vector3(x, 4, (high + MAX.y) * 0.5), Vector3(1, 14, MAX.y - high)])
+	for wall in walls + [
 			# The south wall leaves a gap below the clearing: the way to the crossing.
 			[Vector3((MIN.x + CLEARING.x - EXIT_HALF) * 0.5, 4, MIN.y + 2.0), Vector3(CLEARING.x - EXIT_HALF - MIN.x, 14, 1)],
 			[Vector3((CLEARING.x + EXIT_HALF + MAX.x) * 0.5, 4, MIN.y + 2.0), Vector3(MAX.x - CLEARING.x - EXIT_HALF, 14, 1)],

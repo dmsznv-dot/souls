@@ -266,6 +266,7 @@ func _start_forest() -> void:
 	forest.foe_spawned.connect(func(foe: CharacterBody3D) -> void: foe.get_node("Combat").feedback.connect(_on_feedback))
 	forest.rested.connect(_on_forest_rested)
 	forest.zone_changed.connect(func(_zone: StringName, title: String) -> void: _show_notice(title, 2.2))
+	forest.story.connect(func(text: String) -> void: _show_notice(text, 3.2))
 	forest.ambushed.connect(func(at: Vector3) -> void: _audio.play_cue(&"ambush", at, 1.0))
 	await forest.setup($Player, true)
 	get_node(^"/root/Perf").mark(&"forest:torches")
@@ -340,7 +341,7 @@ func _arrive_in_forest() -> void:
 		# The zones are built later, on approach: warm their kinds of material now too, and keep
 		# the stand-ins so those shaders stay compiled until the zones use them.
 		_warm_keep.clear()
-		for area: Node3D in [forest.crossing, forest.belfry]:
+		for area: Node3D in forest.zone_areas():
 			var samples: Node3D = area.warmup_samples()
 			_warm_keep.append(samples)
 			items.append_array(ShaderWarmup.gather(samples))

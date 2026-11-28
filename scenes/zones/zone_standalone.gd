@@ -30,6 +30,8 @@ func _ready() -> void:
 	var moon := DirectionalLight3D.new()
 	add_child(moon)
 	_area.foe_spawned.connect(func(foe: CharacterBody3D) -> void: foe.get_node("Combat").feedback.connect(_play_feedback))
+	if _area.has_signal(&"story"):
+		_area.story.connect(func(text: String) -> void: _set_notice(text, 3.2))
 	await _area.prepare($Player, false)
 	NoirLighting.apply(self)
 	ForestArea.tune_moon(moon)

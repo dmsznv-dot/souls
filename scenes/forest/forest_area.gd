@@ -15,11 +15,14 @@ signal ambushed(at: Vector3)
 signal foe_spawned(foe: CharacterBody3D)
 ## The player moved between the forest and the zones beyond it (crossing, belfry).
 signal zone_changed(zone: StringName, title: String)
+## A story moment to show the player (a zone's event).
+signal story(text: String)
 
 const World = preload("res://scenes/forest/forest_world.gd")
 const Compositions = preload("res://scenes/forest/thornwood_compositions.gd")
 const Crossing = preload("res://scenes/zones/crossing_area.gd")
 const Belfry = preload("res://scenes/zones/belfry_area.gd")
+const Barrows = preload("res://scenes/zones/barrows_area.gd")
 const Props = preload("res://scenes/forest/forest_props.gd")
 const NoirLighting = preload("res://scenes/fx/noir_lighting.gd")
 const Combatant = preload("res://scenes/duel/combat/combatant.gd")
@@ -55,6 +58,12 @@ var compositions
 ## The zones that continue the forest on foot south of the clearing.
 var crossing: Crossing
 var belfry: Belfry
+var barrows: Barrows
+## Story flags and per-zone state that outlive the zones (they are freed when far behind):
+## "west_done", "boss_done", spent graves...
+var progress: Dictionary = {}
+## The way into a side zone stays closed until the zone is built: area -> blocking shape.
+var _side_gates: Dictionary = {}
 ## Where the player is: &"forest", &"crossing" or &"belfry".
 var zone: StringName = &"forest"
 ## Where a fallen hero rises: the forest edge, the bonfire, or the belfry's mouth.
@@ -168,35 +177,65 @@ func _build_zones(_tree: SceneTree) -> void:
 	belfry.name = "BelfryUnderRoots"
 	add_child(belfry)
 	belfry.position = crossing.position + Crossing.EXIT
-	for area in [crossing, belfry]:
+	belfry.load_distance = crossing.load_distance + Vector2(10.0, 10.0)
+	# West: the barrow downs past the edge of the map, facing west (their -Z is the forest's -X).
+	barrows = Barrows.new()
+	barrows.name = "BarrowDowns"
+	add_child(barrows)
+	barrows.position = world.point(World.MIN.x + 1.0, World.WEST_Z)
+	barrows.rotation.y = PI * 0.5
+	barrows.story.connect(func(text: String) -> void: story.emit(text))
+	_side_gate(barrows, World.MIN.x + 3.0, World.WEST_Z)
+	for area in zone_areas():
+		area.progress = progress
 		area.foe_spawned.connect(func(foe: CharacterBody3D) -> void: foe_spawned.emit(foe))
 		area.enemy_defeated.connect(func(foe: CharacterBody3D) -> void: enemy_defeated.emit(foe))
+
+
+## A wall across a side way at the edge of the map, standing until that zone is built: the
+## player waits on the forest's side of a slow load instead of stepping into nothing.
+func _side_gate(area: Node3D, x: float, z: float) -> void:
+	var body := StaticBody3D.new()
+	body.name = "SideGate_%s" % area.zone_id
+	add_child(body)
+	var holder := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.6, 6.0, World.SIDE_HALF * 2.0 + 2.0)
+	holder.shape = shape
+	body.add_child(holder)
+	body.position = world.point(x, z) + Vector3(0, 3.0, 0)
+	_side_gates[area] = holder
+
+
+func zone_areas() -> Array:
+	return [crossing, belfry, barrows].filter(func(area: Node3D) -> bool: return area != null)
 
 
 ## The zones are built when the player comes near and freed when they are far behind (with a
 ## gap between the two distances, so walking to and fro does not rebuild them). A zone the
 ## player is in, or the belfry while it is the place to rise, always stays.
 func _stream_zones() -> void:
-	for spec: Array in [[crossing, ZONE_LOAD.x, ZONE_LOAD.y, &"crossing"], [belfry, ZONE_LOAD.x + 10.0, ZONE_LOAD.y + 10.0, &"belfry"]]:
-		var area: Node3D = spec[0]
-		if area == null:
-			continue
+	for area: Node3D in zone_areas():
 		var distance: float = area.global_position.distance_to(player.global_position)
-		var keep: bool = zone == spec[3] or (checkpoint == &"belfry")
-		if not area.prepared and distance < spec[1]:
+		var name := StringName(area.zone_id)
+		var keep: bool = zone == name or (area == belfry and checkpoint == &"belfry")
+		if not area.prepared and distance < area.load_distance.x:
 			_prepare_zone(area)
-		elif area.prepared and distance > spec[2] and not keep:
-			Marks.mark(self, StringName(String(spec[3]) + ":unload"))
+		elif area.prepared and distance > area.load_distance.y and not keep:
+			Marks.mark(self, StringName(String(name) + ":unload"))
 			area.unload()
+		if _side_gates.has(area):
+			_side_gates[area].disabled = area.prepared
 
 
 func _prepare_zone(area: Node3D) -> void:
 	await area.prepare(player, true)
 	if not is_instance_valid(area) or not area.prepared:
 		return
+	if _side_gates.has(area):
+		_side_gates[area].disabled = true
 	# The player may already be inside (or the forest asleep): match its state now.
-	var inside: bool = active and (area == crossing and zone == &"crossing" or area == belfry and zone == &"belfry")
-	if inside:
+	if active and zone == StringName(area.zone_id):
 		area.activate()
 	else:
 		area.deactivate()
@@ -387,8 +426,8 @@ func set_active(on: bool) -> void:
 	active = on
 	visible = on
 	if not on:
-		for area in [crossing, belfry]:
-			if area != null and area.prepared:
+		for area in zone_areas():
+			if area.prepared:
 				area.deactivate()
 	if not on and get_node_or_null(^"/root/Weather") != null:
 		get_node(^"/root/Weather").local_rain = 0.0
@@ -416,9 +455,9 @@ func respawn_transform() -> Transform3D:
 
 
 func zone_title() -> String:
-	match zone:
-		&"crossing": return crossing.title
-		&"belfry": return belfry.title
+	for area in zone_areas():
+		if zone == StringName(area.zone_id):
+			return area.title
 	return "THE THORNWOOD"
 
 
@@ -487,8 +526,8 @@ func enemies() -> Array[Node]:
 func engaged() -> bool:
 	if not built:
 		return false
-	for area in [crossing, belfry]:
-		if area != null and area.active and area.engaged():
+	for area in zone_areas():
+		if area.active and area.engaged():
 			return true
 	return enemies().any(func(enemy: Node) -> bool: return enemy.visible and enemy.is_engaged())
 
@@ -496,8 +535,8 @@ func engaged() -> bool:
 ## Clears every foe and sets all ambushes again, each foe hidden in the trees. Paced: one foe
 ## per frame (streaming); zones: also reset the crossing's and the belfry's foes.
 func reset_foes(paced: bool = false, zones: bool = true) -> void:
-	for area in [crossing, belfry]:
-		if zones and area != null and area.prepared:
+	for area in zone_areas():
+		if zones and area.prepared:
 			await area.reset_foes(paced)
 	for prop in props:
 		if is_instance_valid(prop):
@@ -592,15 +631,15 @@ func _physics_process(_delta: float) -> void:
 		var here := to_local(player.global_position)
 		weather.local_rain = 0.16 if compositions.open_at(World.MAX.y - here.z) else 0.03
 	var local := to_local(player.global_position)
-	var progress := float(World.MAX.y - local.z)
+	var travelled := float(World.MAX.y - local.z)
 	if world.road_distance(local.x, local.z) > 14.0:
-		progress -= 6.0
+		travelled -= 6.0
 	for i in AMBUSHES.size():
 		if not combat_ready():
 			break
 		var state: Array = _ambush_state[i]
 		# Only near the spot: a player resting further on does not set off every ambush behind.
-		if state[0] or progress < AMBUSHES[i][0] or progress > AMBUSHES[i][0] + 25.0:
+		if state[0] or travelled < AMBUSHES[i][0] or travelled > AMBUSHES[i][0] + 25.0:
 			continue
 		state[0] = true
 		_spring(state[1])
@@ -659,24 +698,26 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _track_zone() -> void:
 	var next: StringName = &"forest"
-	if belfry != null and belfry.contains(player.global_position):
-		next = &"belfry"
-	elif crossing != null and crossing.contains(player.global_position):
-		next = &"crossing"
+	for area in zone_areas():
+		if area.contains(player.global_position):
+			next = StringName(area.zone_id)
+			break
 	if next == zone:
 		return
 	zone = next
-	for area in [crossing, belfry]:
-		if area == null or not area.prepared:
+	var preset: StringName = &"forest"
+	for area in zone_areas():
+		if not area.prepared:
 			continue
-		if area == crossing and zone == &"crossing" or area == belfry and zone == &"belfry":
+		if StringName(area.zone_id) == zone:
 			area.activate()
+			preset = area.weather_preset
 		else:
 			area.deactivate()
 	var weather := get_node_or_null(^"/root/Weather")
 	if weather != null:
 		weather.local_rain = 0.0
-		weather.set_preset(&"forest" if zone == &"forest" else (crossing.weather_preset if zone == &"crossing" else belfry.weather_preset))
+		weather.set_preset(preset)
 	if zone == &"belfry":
 		# The safe side of the belfry's mouth becomes the place to rise.
 		checkpoint = &"belfry"
