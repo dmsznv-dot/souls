@@ -137,6 +137,11 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		_clocks[name] = clock
 
 
+## World scale of the core body, whose legs carry the whole.
+func gait_scale() -> float:
+	return maxf(absf(core.global_basis.get_scale().z), 0.1) if core != null else 1.0
+
+
 func track_velocity(velocity: Vector3, delta: float, busy: bool) -> void:
 	if core != null:
 		core.track_velocity(velocity, delta, busy)

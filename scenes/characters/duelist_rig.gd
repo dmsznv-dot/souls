@@ -25,6 +25,14 @@ const CLIP_WINDOWS := {
 ## Mocap strikes whose furthest reach is not where the combat clock cuts: [clip] = the clip
 ## phase of that reach (measured on the rig: the claw tip's distance ahead of the body).
 const CLAW_PEAK := {&"zombie_scratch": 0.34}
+## How far the planted foot travels back per gait cycle in each clip, in rig units (measured on
+## the rig at full blend: the foot's speed against the body while it is down, over the cycle rate).
+const STRIDES := {
+	&"walk": 1.05, &"run": 4.6, &"sprint": 2.9, &"zombie_walk": 1.1, &"crouch_walk": 1.1,
+}
+## Limits of the stride warp: below, a stride too long for the speed shortens no further and the
+## cadence slows; above, a stride too short lengthens no further and the cadence quickens.
+const WARP_RANGE := Vector2(0.6, 1.3)
 const CONTACTS := {
 	&"walk": Vector2(0.20, 0.60), &"run": Vector2(0.025, 0.55), &"sprint": Vector2(0.02, 0.71),
 	&"zombie_walk": Vector2(0.21, 0.54), &"crouch_walk": Vector2(0.38, 0.81),
@@ -104,6 +112,14 @@ var _carry := 0.0
 var gait_clock := 0.0
 var breath_clock := 0.0
 var stride := Vector2.ZERO
+## Ground speed (m/s) that a motion of 1 stands for, for a rig of world scale 1. Cadence and stride
+## come from the real speed: the planted foot keeps pace with the ground (see _locomote).
+var gait_reference := 4.5
+static var _THIGH_MEANS := {}
+var _last_yaw := NAN
+var _turning := 0.0
+## Stride warp last applied to the thighs (1 = the clip's own swing).
+var stride_warp := 1.0
 var blend_start: Array[Quaternion] = []
 var blend_pelvis := Vector3.ZERO
 var blend_remaining := 0.0
@@ -917,7 +933,7 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 	breath_clock = fposmod(breath_clock + delta / 3.4, 1.0)
 	match clip:
 		&"locomotion":
-			_locomote(local_motion,delta)
+			_locomote(local_motion + _turn_steps(local_motion, delta),delta)
 		&"jump":
 			_jump(phase)
 		_:
@@ -1034,17 +1050,31 @@ func _locomote(motion: Vector2, delta: float) -> void:
 	var backward := -1.0 if direction.y > .35 else 1.0
 	var gait := _gait()
 	var previous_clock := gait_clock
-	var rate: float = (0.46 + minf(speed, 1.0) * 1.48 + maxf(0.0, speed - 1.0) * 0.9) * gait["cadence"]
-	gait_clock = fposmod(gait_clock + backward * delta * rate * smoothstep(0,.12,speed),1.0)
 	var walk: Animation = gait["walk"]
 	var run: Animation = gait["run"]
 	var sprint: Animation = gait["sprint"]
 	var idle: Animation = gait["idle"]
 	var run_weight := smoothstep(.40,.91,speed)
 	var sprint_weight := smoothstep(1.03,1.3,speed) if backward > 0.0 else 0.0
-	var moving := smoothstep(.01,.34,speed)
+	# Legs take over from the standing pose quickly: blended with idle, a slow step slides.
+	var moving := smoothstep(.01,.16,speed)
+	# The clip's own cadence for this speed...
+	var rate: float = (0.46 + minf(speed, 1.0) * 1.48 + maxf(0.0, speed - 1.0) * 0.9) * gait["cadence"]
+	# ...then the stride is warped (thigh swing scaled) so that, at that cadence, the planted foot
+	# moves back exactly as fast as the ground goes by; where the warp would go too far the cadence
+	# gives instead. Strides are measured per clip (rig units per cycle, tools: STRIDES).
+	var names: Array = gait["names"]
+	var world_scale := absf(global_basis.get_scale().z)
+	var natural: float = lerpf(lerpf(STRIDES[names[0]], STRIDES[names[1]], run_weight),
+			STRIDES[names[2]], sprint_weight) * world_scale * moving
+	var ground := speed * gait_reference * world_scale
+	var warp := 1.0
+	if natural > 0.02 and rate > 0.01:
+		warp = clampf(ground / rate / natural, WARP_RANGE.x, WARP_RANGE.y)
+		rate = ground / (natural * warp)
+	stride_warp = lerpf(stride_warp, warp, 1.0 - exp(-10.0 * delta))
+	gait_clock = fposmod(gait_clock + backward * delta * rate * smoothstep(0,.12,speed),1.0)
 	if speed > 0.18 and _steps != null:
-		var names: Array = gait["names"]
 		var contacts: Vector2 = CONTACTS[names[0]].lerp(CONTACTS[names[1]], run_weight).lerp(
 				CONTACTS[names[2]], sprint_weight)
 		for contact in [contacts.x, contacts.y]:
@@ -1064,6 +1094,17 @@ func _locomote(motion: Vector2, delta: float) -> void:
 		var still := idle.rotation_track_interpolate(track,breath_clock)
 		var name_string := String(skeleton.get_bone_name(i))
 		var pose := still.slerp(pose_gait,moving)
+		if name_string.begins_with("Thigh") and not is_equal_approx(stride_warp, 1.0):
+			# Stride warp: the thigh's fore-and-aft swing is scaled about its mean over the cycle,
+			# so the step shortens or lengthens without leaning the whole stride back or forward.
+			var mean := still.slerp(_thigh_mean(walk, track).slerp(_thigh_mean(run, track), run_weight).slerp(
+					_thigh_mean(sprint, track), sprint_weight), moving)
+			var swing := (mean.inverse() * pose).normalized()
+			if swing.w < 0.0:
+				swing = -swing
+			var angle := swing.get_angle()
+			if angle > 0.0001:
+				pose = mean * Quaternion(swing.get_axis().normalized(), angle * stride_warp)
 		if name_string.begins_with("Thigh") and absf(direction.x) > .01:
 			# Keep knees forward while the thigh carries each foot sideways across the ground.
 			var swing := pose.get_euler()
@@ -1091,6 +1132,32 @@ func _locomote(motion: Vector2, delta: float) -> void:
 	height.y -= clampf(sole,-.18,.18) * (1.0 - .40 * run_weight)
 	skeleton.set_bone_pose_position(0,height)
 	_set_cape(-7 - minf(speed, 1.4) * (15 + 6*cos(gait_clock*TAU*2)), stride.x * 7)
+
+## A body turning on the spot steps round instead of spinning on planted feet: the yaw rate adds a
+## small sideways shuffle to the gait while the body itself stands or barely moves.
+func _turn_steps(motion: Vector2, delta: float) -> Vector2:
+	var yaw := global_basis.get_euler().y
+	if delta <= 0.0 or is_nan(_last_yaw):
+		_last_yaw = yaw
+		return Vector2.ZERO
+	var rate := wrapf(yaw - _last_yaw, -PI, PI) / delta
+	_last_yaw = yaw
+	_turning = lerpf(_turning, clampf(rate / 5.0, -1.0, 1.0), 1.0 - exp(-12.0 * delta))
+	var still := 1.0 - smoothstep(0.12, 0.3, motion.length())
+	return Vector2(-_turning * 0.32 * still, 0.0)
+
+## A thigh's mean rotation over a gait clip's cycle (cached per clip and track).
+func _thigh_mean(clip: Animation, track: int) -> Quaternion:
+	var key := "%d:%d" % [clip.get_instance_id(), track]
+	if _THIGH_MEANS.has(key):
+		return _THIGH_MEANS[key]
+	var first := clip.rotation_track_interpolate(track, 0.0)
+	var total := Quaternion(0, 0, 0, 0)
+	for i in 24:
+		var q := clip.rotation_track_interpolate(track, i / 24.0)
+		total += q if q.dot(first) >= 0.0 else -q
+	_THIGH_MEANS[key] = total.normalized()
+	return _THIGH_MEANS[key]
 
 func _crossed(previous: float, current: float, mark: float, reverse: bool) -> bool:
 	if reverse:

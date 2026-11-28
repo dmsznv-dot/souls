@@ -32,6 +32,24 @@ not a value taken from Elden Ring or Dark Souls. Physics runs at 60 Hz; "t" mean
 | Foes | read only what is visible (a reeling hero, a swing in recovery), never the hero's stamina; decide to evade once per attack after a 12-17 t reaction delay (9-13 t for quick foes); windup tracking stops at mid windup and turns at most 35 degrees (50 for heavies and bosses); the 0.45 s gap between attack starts also holds for punishes | read hero stamina; evade checked every tick; tracking to 75 % of the windup with no limit |
 | Stability | a foe told to stand (pursuit speed 0) no longer divides by zero and feeds NaN into the rig; `tools/run_tests.sh` fails a suite on any script error or non-finite value in its log | the search test logged NaN while passing |
 
+## Gait: feet that keep pace with the ground
+
+Measured on the rig (`tests/gait.gd`), the planted foot moved back against the body at up to
+4.6 times the body's speed: every foe divided its velocity by its own pursuit speed, so a
+spearman closing at 2.6 m/s, a shieldbearer at 2.05 and a brute at 1.9 all played the full run
+clip at the hero's run cadence and paddled; the hero skated at a walk (x0.7) and paddled at a run
+(x2.0). Now:
+
+| Piece | Now | Was |
+| --- | --- | --- |
+| Gait choice | by real ground speed against body size: motion = speed / (4.5 m/s x the rig's world scale) for every body. A brute (scale 1.4) at 1.9 m/s walks with long steps, a spearman (0.88) at 2.6 m/s jogs (walk-run blend), a ghoul (0.82) at 4.4 m/s runs | speed / own pursuit speed: a full run at any closing speed |
+| Cadence and stride | each gait clip's stride is measured (planted-foot travel per cycle: walk 1.05, run 4.6, sprint 2.9, zombie walk 1.1, crouch walk 1.1 rig units). At the clip's own cadence for the speed, the thigh swing is warped about its cycle mean (0.6-1.3) so the stride matches the ground; past the warp limits the cadence gives instead. The warp works on quaternions (an Euler version flipped the thigh at full sprint) | a fixed cadence per normalised speed |
+| Slow steps | the legs take over from the standing pose by 0.16 of the run speed (was 0.34): blended with idle, slow steps slid | |
+| Turning on the spot | the body's yaw rate adds a small sideways shuffle while it stands, so a foe turning to the hero steps round instead of spinning on planted feet | feet stayed planted while the body spun |
+
+Foot speed over body speed is now 0.81-1.02 for the hero at 2.0 / 3.2 / 4.5 / 6.3 m/s and for
+every foe at its closing speed and half of it.
+
 ## Deferred, with reasons
 
 - **Tick-integer timeline and a shared contact pass after posing** (spec sections 3 and 10).
@@ -56,5 +74,6 @@ not a value taken from Elden Ring or Dark Souls. Physics runs at 60 Hz; "t" mean
 `tests/movement.gd` covers M1 (90 % of run speed in 8 t, stop in 7-8 t, 0.55 stick = 2.0 m/s),
 M2 (skid only at a run, a roll takes over), D1 (i-frames exactly [5, 21), 2.94 m roll, 2.06 m
 backstep, a wall cuts the roll), T2 (buffer expiry and priority) and C2 (acquire 18 m, hold
-21 m). `tests/duel.gd` checks the longsword L1 windows on ticks 23/24 and 27/28 (T1), and
+21 m). `tests/gait.gd` checks the planted foot's pace (0.8-1.25 of the body's speed), that no
+leg jumps between frames and that a foe turning on the spot steps. `tests/duel.gd` checks the longsword L1 windows on ticks 23/24 and 27/28 (T1), and
 `tests/poise.gd` the stamina rules (D4). Run everything with `tools/run_tests.sh <godot>`.

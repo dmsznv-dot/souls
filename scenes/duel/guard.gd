@@ -30,6 +30,8 @@ enum Mode { IDLE, HUNT, SEARCH, RETURN }
 		if not value:
 			_forget_fight()
 @export var pursuit_speed: float = 2.85
+## Ground speed at which a body of the hero's size plays a full run (the hero's run speed).
+const GAIT_REFERENCE := 4.5
 @export var notice_distance: float = 6.2
 @export var role: StringName = &"watcher"
 ## Name on the health bar. Empty falls back to the area's caption for the role.
@@ -265,9 +267,11 @@ func _physics_process(delta: float) -> void:
 	_watch_landing()
 	_watch_progress(motion, delta)
 	var local_velocity := _heading.global_basis.inverse() * get_real_velocity()
-	# A foe told to stand (pursuit_speed 0) must not divide by zero: that fed NaN into the rig.
-	var gait_speed := maxf(pursuit_speed, 0.5)
-	var local_motion := Vector2(local_velocity.x, local_velocity.z).limit_length(gait_speed) / gait_speed
+	# The gait is chosen by real ground speed against the body's size, as for the hero: a slow
+	# brute walks with long steps, a spearman closing at 2.6 m/s jogs, a ghoul runs. (Dividing by
+	# its own pursuit speed made every foe play a full run at any speed, feet paddling 3-4x faster
+	# than the ground.)
+	var local_motion := Vector2(local_velocity.x, local_velocity.z) / (GAIT_REFERENCE * _gait_scale())
 	_rig.guard_up = mode == Mode.HUNT or not ai_enabled
 	_rig.track_velocity(get_real_velocity(), delta, _combat.action != &"")
 	_rig.apply_motion(_combat.clip(), _combat.pose_phase(), local_motion, delta)
@@ -1327,3 +1331,10 @@ func debug_line() -> String:
 	return "%s  %s  %s (%d)  sees %s  token %s  %s" % [title if not title.is_empty() else String(role),
 			Mode.keys()[mode], _intent, _tick - _intent_since, "yes" if _visible else "no",
 			"yes" if Director.holds(self) else "no", " · ".join(refused)]
+
+
+## World scale of the body that walks (a grown body's core), for choosing the gait.
+func _gait_scale() -> float:
+	if _rig.has_method(&"gait_scale"):
+		return _rig.gait_scale()
+	return maxf(absf(_rig.global_basis.get_scale().z), 0.1)

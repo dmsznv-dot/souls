@@ -381,6 +381,7 @@ func _pose(target: Marker3D, delta: float) -> void:
 	var phase := _combat.pose_phase()
 	if _combat.action == &"roll" and _roll_backwards:
 		phase = 1.0 - phase
+	_rig.gait_reference = move_speed
 	_rig.track_velocity(get_real_velocity(), delta, _combat.action != &"")
 	_rig.skid = move_toward(_rig.skid, 1.0 if _skid_time > 0.0 else 0.0, delta * 9.0)
 	_rig.apply_motion(_combat.clip(), phase, local_motion, delta)
