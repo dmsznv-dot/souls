@@ -6,6 +6,7 @@ extends Node3D
 signal opened
 signal entered
 
+const ScreenPrompt = preload("res://scenes/ui/screen_prompt.gd")
 const PORTAL_SHADER := preload("res://scenes/expedition/gate/eclipse_portal.gdshader")
 ## Ring centre and opening radius in area space (measured from the shrine mesh).
 const CENTER := Vector3(0.0, 4.97, -31.2)
@@ -62,6 +63,7 @@ func _ready() -> void:
 	_prompt.modulate = Color(0.85, 0.78, 1.0)
 	_prompt.visible = false
 	add_child(_prompt)
+	ScreenPrompt.adopt(_prompt, 22)
 	_prompt.position = THRESHOLD + Vector3(0, 1.8, 0)
 	amount = 0.0
 

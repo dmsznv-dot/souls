@@ -22,6 +22,9 @@ const CLIP_WINDOWS := {
 	&"sword_dash": Vector2(0.1, 0.85), &"spell_shoot": Vector2(0.0, 1.0), &"shield_dash": Vector2(0.05, 0.9),
 }
 ## Heel strikes measured on each gait clip (left, right).
+## Mocap strikes whose furthest reach is not where the combat clock cuts: [clip] = the clip
+## phase of that reach (measured on the rig: the claw tip's distance ahead of the body).
+const CLAW_PEAK := {&"zombie_scratch": 0.34}
 const CONTACTS := {
 	&"walk": Vector2(0.20, 0.60), &"run": Vector2(0.025, 0.55), &"sprint": Vector2(0.02, 0.71),
 	&"zombie_walk": Vector2(0.21, 0.54), &"crouch_walk": Vector2(0.38, 0.81),
@@ -721,6 +724,10 @@ func _clip_for(action: StringName) -> StringName:
 		ZOMBIE:
 			if action in [&"enemy_slash", &"enemy_thrust", &"light"]:
 				return &"zombie_scratch"
+		GHOUL:
+			# A crawler rakes with its claws; the sword clip kept them behind its back.
+			if action == &"enemy_slash":
+				return &"zombie_scratch"
 		BRUTE:
 			if action == &"enemy_slash": return &"melee_hook"
 			if action == &"enemy_thrust": return &"punch_cross"
@@ -916,7 +923,13 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		_:
 			var window: Vector2 = CLIP_WINDOWS.get(clip, Vector2(0.0, 1.0))
 			var length := player.get_animation(clip).length
-			player.seek(lerpf(window.x, window.y, _clip_phase(action_clip, phase)) * length,true)
+			var shaped := _clip_phase(action_clip, phase)
+			if CLAW_PEAK.has(clip) and phase > 0.0 and phase < 1.0:
+				# The combat clock cuts between 0.44 and 0.66: bring the clip's furthest reach to
+				# the middle of that window, so what the claws do on screen is what can hit.
+				var peak: float = CLAW_PEAK[clip]
+				shaped = remap(phase, 0.0, 0.55, 0.0, peak) if phase < 0.55 else remap(phase, 0.55, 1.0, peak, 1.0)
+			player.seek(lerpf(window.x, window.y, shaped) * length,true)
 	clip = action_clip
 	if clip == &"dead" and phase > 0.7 and not _weapon_dropped:
 		_drop_weapon()

@@ -23,6 +23,7 @@ const Belfry = preload("res://scenes/zones/belfry_area.gd")
 const Props = preload("res://scenes/forest/forest_props.gd")
 const NoirLighting = preload("res://scenes/fx/noir_lighting.gd")
 const Combatant = preload("res://scenes/duel/combat/combatant.gd")
+const ScreenPrompt = preload("res://scenes/ui/screen_prompt.gd")
 const Marks = preload("res://scenes/debug/perf_marks.gd")
 const KINDS := {
 	&"hollow": ["res://scenes/expedition/enemies/husk.tscn", "HOLLOW WOODSMAN", Color(0.28, 0.33, 0.22)],
@@ -144,6 +145,7 @@ func _build(tree: SceneTree) -> void:
 	_prompt.modulate = Color(1.0, 0.86, 0.62)
 	_prompt.visible = false
 	add_child(_prompt)
+	ScreenPrompt.adopt(_prompt, 22)
 	_prompt.position = _bonfire.position + Vector3(0, 1.7, 0)
 	_enemies = Node3D.new()
 	_enemies.name = "Enemies"

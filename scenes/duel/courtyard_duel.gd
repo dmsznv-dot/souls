@@ -44,6 +44,8 @@ func _ready() -> void:
 	Weather.set_preset(&"court")
 	Weather.bind_area(self)
 	RetroFX.prewarm.call_deferred(get_viewport().get_camera_3d())
+	if _gate_prompt != null:
+		preload("res://scenes/ui/screen_prompt.gd").adopt(_gate_prompt, 24, 18.0)
 	Music.attach_torches(self)
 	_focus = HudUtil.add_focus_bar(_stamina)
 	# The duel opponent and the Gatekeeper keep the large bar at the top of the screen.

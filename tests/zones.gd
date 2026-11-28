@@ -21,6 +21,7 @@ func _run() -> void:
 	await _test_forest_compositions()
 	await _test_crossing()
 	await _test_belfry()
+	await _test_zone_foes_fight()
 	await _test_walk_on()
 	_test_portal_contract()
 	print("Zones: %d/%d checks passed." % [_checks - _failures, _checks])
@@ -256,6 +257,27 @@ func _test_walk_on() -> void:
 	await _ticks(5)
 	_check(area.zone == &"belfry" and area.checkpoint == &"belfry", "the belfry's mouth becomes the place to rise")
 	_check(area.respawn_transform().origin.distance_to(area.belfry.respawn_transform().origin) < 0.01, "and the hero would rise there")
+
+
+## Zone foes keep their posts: placed before they enter the tree, so the leash is centred where
+## they stand and not at the zone's origin (which sent them walking home instead of fighting).
+func _test_zone_foes_fight() -> void:
+	change_scene_to_file(CROSSING)
+	await scene_changed
+	var area := current_scene.get_node("Area")
+	await _until(func() -> bool: return area.prepared)
+	var hero := current_scene.get_node("Player") as CharacterBody3D
+	var hero_combat := hero.get_node("Combat")
+	hero_combat.max_health = 10000.0
+	hero_combat.health = 10000.0
+	var foe: CharacterBody3D = area.enemies()[0]
+	_check(foe._post.distance_to(foe.global_position) < 0.5, "a zone foe's post is where it stands")
+	for other in area.enemies():
+		if other != foe:
+			other.ai_enabled = false
+	hero.global_position = foe.global_position - foe.get_node("Heading").global_basis.z * 3.0 + Vector3(0, 0.3, 0)
+	await _ticks(480)
+	_check(foe.mode == foe.Mode.HUNT and hero_combat.health < 10000.0, "it hunts and wounds a hero in front of it")
 
 
 func _until(done: Callable, limit: int = 900) -> void:

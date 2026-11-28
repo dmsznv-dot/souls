@@ -46,6 +46,7 @@ var _base_fov: float
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_camera_distance = _arm.spring_length
+	preload("res://scenes/ui/screen_prompt.gd").adopt(_lock_marker, 30, 40.0)
 	_base_fov = _camera.fov
 	_anchor_offset = position
 	top_level = true

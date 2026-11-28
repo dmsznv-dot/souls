@@ -16,6 +16,7 @@ func _run() -> void:
 	await _test_kinds()
 	await _test_boss()
 	await _test_corpses()
+	await _test_claws()
 	print("Foes: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 
@@ -141,6 +142,27 @@ func _test_corpses() -> void:
 			for v in part.mesh.get_faces():
 				low = minf(low, (part.global_transform * v).y)
 		_check(low > -0.04 and low < 0.06, "a fallen %s lies on the floor (lowest point %.3f m)" % [kind, low])
+
+
+## Clawed foes must land what the screen shows: the husk's rake reaches the hero while its blow
+## can hit (the mocap clip's furthest reach falls inside the combat clock's cutting window).
+func _test_claws() -> void:
+	var husk := await _spawn("husk", 1.3)
+	var hero := current_scene.get_node("Player") as CharacterBody3D
+	var hero_combat := hero.get_node("Combat")
+	hero_combat.max_health = 10000.0
+	hero_combat.health = 10000.0
+	await _ticks(600)
+	_check(hero_combat.health < 10000.0, "a husk's claws wound a hero standing in reach (lost %.0f)" % (10000.0 - hero_combat.health))
+	var rig := husk.get_node("Heading/Rig")
+	var best := [-INF, 0.0]
+	for k in 51:
+		rig.apply_motion(&"enemy_slash", k / 50.0, Vector2.ZERO, 0.016)
+		var segment: PackedVector3Array = rig.blade_segment()
+		var reach: float = -((husk.get_node("Heading") as Node3D).global_transform.affine_inverse() * segment[1]).z
+		if reach > best[0]:
+			best = [reach, k / 50.0]
+	_check(best[1] >= 0.44 and best[1] <= 0.66, "the rake reaches furthest inside the cutting window (phase %.2f)" % best[1])
 
 
 func _spawn(kind: String, distance: float, ai: bool = true) -> CharacterBody3D:

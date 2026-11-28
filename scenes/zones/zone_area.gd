@@ -281,9 +281,10 @@ func reset_foes(paced: bool = false) -> void:
 		foe.ai_enabled = active
 		foe.leash = 14.0
 		foe.notice_distance = 9.0
-		_enemies.add_child(foe)
+		# Placed before it enters the tree: a foe takes its post (the leash's centre) on _ready.
 		foe.position = spec[1]
 		foe.get_node("Heading").rotation.y = spec[2]
+		_enemies.add_child(foe)
 		if spec.size() > 3 and foe.get_node("Heading/Rig").has_method(&"tint"):
 			foe.get_node("Heading/Rig").tint(spec[3], 0.4)
 		foe.get_node("Combat").defeated.connect(func() -> void: enemy_defeated.emit(foe))
