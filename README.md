@@ -73,12 +73,17 @@ Out of a fight the greatsword and the maul rest on the shoulder; locking on, gua
 
 The hero's mantle is simulated cloth: it trails through runs and turns, swings with rolls, and settles over the stones when the body falls. Weather is one shared model: gusting wind drives leaves, ash, the mantle and the occasional tumbling branch; rain falls slanted by the wind, wets the stone until lanterns glint off it, and storms bring lightning and thunder. The court is windy with passing drizzle, the ruins are stormy.
 
-Every sound and music stem is synthesized by `tools/audio/generate_audio.py`. The Ash Court explores to a D minor dungeon synth score and the Outer Ruins to a D Dorian medieval tune on drone, lute and recorder. When a foe notices you a stinger hits and the area's own combat theme starts: the Gatekeeper's D minor theme gains a choir in his second phase, and the ruins fight is a driving dungeon synth arrangement. Scores crossfade when you cross the bridge. To regenerate the audio:
+Every sound and music stem is synthesized by `tools/audio/generate_audio.py`. The Ash Court explores to a D minor dungeon synth score and the Outer Ruins to a D Dorian medieval tune on drone, lute and recorder. When a foe notices you a stinger hits and the area's own combat theme starts: the Gatekeeper's D minor theme gains a choir in his second phase, and the ruins fight is a driving dungeon synth arrangement. Scores crossfade when you cross the bridge.
+
+Beyond the bonfire every zone has its own score (`tools/audio/generate_music.py`): the Barrow Downs in a cold E Phrygian with a choir and a bell tolling over the graves, the Ashen Hamlet in C minor on a low organ, a slow harpsichord, a lute and a recorder, the Flooded Crossing on a glass harmonica and falling drops, the Belfry in G minor under a great bell. The downs, the crossing and the belfry fight to a driving E Phrygian theme with low brass and a buzzing drone; the hamlet's dead to a harpsichord ostinato in C minor; the Grown-Together to a heavy C Phrygian chant with bells a tritone apart in its second phase. Every exploration score, the older ones too, has three melodies over its base: the melody stem is three base loops long, so a long stay hears three different tunes before one comes round again. To regenerate the audio:
 
 ```sh
 pip install numpy scipy soundfile
 python3 tools/audio/generate_audio.py
+python3 tools/audio/generate_music.py
 ```
+
+`generate_music.py` keeps each older melody stem as the first of its three movements, so run it after `generate_audio.py` (it can also run single steps, e.g. `python3 tools/audio/generate_music.py hamlet`).
 
 After importing the project, run the checks from the project folder.
 

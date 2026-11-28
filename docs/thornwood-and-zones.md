@@ -143,5 +143,5 @@ readiness, lock and unlock; zones built on approach, freed when far behind and b
 return. Frame times are covered in docs/performance.md.
 
 Not done yet: F4 build/emitter counters, a debug view of anchors and no-prop zones, the new
-arch's effect (it stays a landmark until it has a destination), a dedicated music cue per zone
-(both use the forest score), moving water normals beyond the shader's noise.
+arch's effect (it stays a landmark until it has a destination), moving water normals beyond
+the shader's noise. (Each zone now has its own score: see the README's audio section.)

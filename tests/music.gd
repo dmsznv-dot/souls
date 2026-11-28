@@ -35,8 +35,58 @@ func _run() -> void:
 	await _ticks(150)
 	_check(music.intensity == 1 and music._gain[&"court:explore"] > 0.9 and music._gain[&"court:combat"] < 0.1,
 		"after the fight the exploration score returns")
+	await _test_scores(music)
 	print("Music: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
+
+
+## Every area's stems load; exploration melodies span a whole number of base loops (three
+## movements over one base); the zones play their own scores and the hamlet's boss its own.
+func _test_scores(music: Node) -> void:
+	var stems_ok := true
+	var aligned := true
+	for area: StringName in music.AREAS:
+		for kind in ["explore", "combat"]:
+			var lengths := []
+			for path: String in music.AREAS[area][kind]:
+				var stream := load(path) as AudioStream
+				if stream == null:
+					stems_ok = false
+					continue
+				lengths.append(stream.get_length())
+			if kind == "explore" and lengths.size() == 2:
+				var ratio: float = lengths[1] / lengths[0]
+				aligned = aligned and absf(ratio - roundf(ratio)) < 0.0005
+			elif kind == "combat" and lengths.size() == 3:
+				aligned = aligned and absf(lengths[0] - lengths[1]) < 0.01 and absf(lengths[0] - lengths[2]) < 0.01
+	_check(stems_ok and aligned, "every score's stems load and stay aligned (melodies over whole base loops)")
+	var zones := {&"barrows": "res://scenes/zones/barrows.tscn", &"crossing": "res://scenes/zones/crossing.tscn",
+		&"belfry": "res://scenes/zones/belfry.tscn"}
+	var played := []
+	for zone: StringName in zones:
+		change_scene_to_file(zones[zone])
+		await scene_changed
+		var area := current_scene.get_node("Area")
+		while not area.prepared:
+			await physics_frame
+		await _ticks(5)
+		played.append(music.area)
+	_check(played == [&"barrows", &"crossing", &"belfry"], "the downs, the crossing and the belfry play their own scores (%s)" % [played])
+	change_scene_to_file("res://scenes/zones/hamlet.tscn")
+	await scene_changed
+	var hamlet := current_scene.get_node("Area")
+	hamlet.progress["west_done"] = true
+	while not hamlet.prepared:
+		await physics_frame
+	await _ticks(5)
+	var before: StringName = music.area
+	var hero := current_scene.get_node("Player") as CharacterBody3D
+	hero.get_node("Combat").max_health = 100000.0
+	hero.get_node("Combat").health = 100000.0
+	hero.global_position = hamlet.to_global(Vector3(4, 0.1, -78))
+	await _ticks(200)
+	_check(before == &"hamlet" and music.area == &"grown" and music.intensity == 2,
+		"the hamlet plays its score, and its boss fight the boss's theme (%s, %s)" % [before, music.area])
 
 
 func _ticks(count: int) -> void:

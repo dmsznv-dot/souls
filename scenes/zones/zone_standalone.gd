@@ -39,7 +39,9 @@ func _ready() -> void:
 		flicker.set_base_energy((flicker.get_parent() as Light3D).light_energy)
 	_area.activate()
 	_place_player(_area.entrance_transform())
-	Music.play_area(&"forest", 2.0)
+	Music.play_area(Music.score_for(StringName(_area.zone_id)), 2.0)
+	if _area.has_signal(&"boss_fight"):
+		_area.boss_fight.connect(func(on: bool) -> void: Music.play_area(Music.score_for(StringName(_area.zone_id), on), 1.2))
 	Weather.set_preset(_area.weather_preset)
 	Weather.bind_area(self)
 	RetroFX.prewarm.call_deferred(get_viewport().get_camera_3d())

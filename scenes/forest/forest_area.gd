@@ -198,6 +198,7 @@ func _build_zones(_tree: SceneTree) -> void:
 	hamlet.position = world.point(World.MAX.x - 1.0, World.EAST_Z)
 	hamlet.rotation.y = -PI * 0.5
 	hamlet.story.connect(func(text: String) -> void: story.emit(text))
+	hamlet.boss_fight.connect(func(_on: bool) -> void: _play_score())
 	_side_gate(hamlet, World.MAX.x - 3.0, World.EAST_Z)
 	for area in zone_areas():
 		area.progress = progress
@@ -741,7 +742,18 @@ func _track_zone() -> void:
 	if zone == &"belfry":
 		# The safe side of the belfry's mouth becomes the place to rise.
 		checkpoint = &"belfry"
+	_play_score()
 	zone_changed.emit(zone, zone_title())
+
+
+## Each zone plays its own score; the hamlet's boss fight plays the boss's.
+func _play_score() -> void:
+	var music := get_node_or_null(^"/root/Music")
+	# Only while the Thornwood's music plays (not from the ruins, before the portal).
+	if music == null or not (music.area in music.ZONE_SCORES.values() or music.area == &"grown"):
+		return
+	var fight: bool = hamlet != null and hamlet.prepared and hamlet.fight
+	music.play_area(music.score_for(zone, fight), 1.2 if fight else 3.0)
 
 
 ## Kindles the bonfire on first use; every rest brings the forest's foes back.

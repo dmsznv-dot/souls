@@ -25,7 +25,42 @@ const AREAS := {
 		"combat": ["res://assets/audio/music/ruins_combat_rhythm.ogg", "res://assets/audio/music/ruins_combat_lead.ogg",
 			"res://assets/audio/music/ruins_combat_phase.ogg"],
 	},
+	# The branches beyond the bonfire (tools/audio/generate_music.py). The downs, the crossing
+	# and the belfry fight to the graves' theme; the hamlet has its own, and its boss another.
+	&"barrows": {
+		"explore": ["res://assets/audio/music/barrows_base.ogg", "res://assets/audio/music/barrows_melody.ogg"],
+		"combat": GRAVE_COMBAT,
+	},
+	&"crossing": {
+		"explore": ["res://assets/audio/music/crossing_base.ogg", "res://assets/audio/music/crossing_melody.ogg"],
+		"combat": GRAVE_COMBAT,
+	},
+	&"belfry": {
+		"explore": ["res://assets/audio/music/belfry_base.ogg", "res://assets/audio/music/belfry_melody.ogg"],
+		"combat": GRAVE_COMBAT,
+	},
+	&"hamlet": {
+		"explore": ["res://assets/audio/music/hamlet_base.ogg", "res://assets/audio/music/hamlet_melody.ogg"],
+		"combat": ["res://assets/audio/music/hamlet_combat_rhythm.ogg", "res://assets/audio/music/hamlet_combat_lead.ogg",
+			"res://assets/audio/music/hamlet_combat_phase.ogg"],
+	},
+	&"grown": {
+		"explore": ["res://assets/audio/music/hamlet_base.ogg", "res://assets/audio/music/hamlet_melody.ogg"],
+		"combat": ["res://assets/audio/music/grown_combat_rhythm.ogg", "res://assets/audio/music/grown_combat_lead.ogg",
+			"res://assets/audio/music/grown_combat_phase.ogg"],
+	},
 }
+const GRAVE_COMBAT := ["res://assets/audio/music/barrows_combat_rhythm.ogg", "res://assets/audio/music/barrows_combat_lead.ogg",
+	"res://assets/audio/music/barrows_combat_phase.ogg"]
+## The score of each zone of the Thornwood; the boss fight in the hamlet's square has its own.
+const ZONE_SCORES := {&"forest": &"forest", &"crossing": &"crossing", &"belfry": &"belfry", &"barrows": &"barrows",
+	&"hamlet": &"hamlet"}
+
+
+static func score_for(zone: StringName, boss_fight: bool = false) -> StringName:
+	if boss_fight:
+		return &"grown"
+	return ZONE_SCORES.get(zone, &"forest")
 const STINGERS := {
 	&"victory": "res://assets/audio/music/victory.ogg",
 	&"defeat": "res://assets/audio/music/defeat.ogg",
