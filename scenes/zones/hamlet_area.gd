@@ -18,6 +18,7 @@ extends "res://scenes/zones/zone_area.gd"
 const Emergence = preload("res://scenes/zones/emergence.gd")
 const GrownRig = preload("res://scenes/characters/grown_rig.gd")
 const GUARD = preload("res://scenes/duel/guard.tscn")
+const FireFx = preload("res://scenes/fx/fire_fx.gd")
 
 const HALF_WIDTH := 24.0
 const DEPTH := 106.0
@@ -81,49 +82,106 @@ const WOOD_TINT := Color(0.5, 0.45, 0.4)
 const FURNITURE_TINT := Color(0.42, 0.35, 0.3)
 ## Furniture: [model, the footprint's centre from its origin (x, z), size, scale]; kit units,
 ## the front toward +Z.
+const FK := "res://assets/environment/furniture-kit/%s.glb"
 const PIECES := {
-	&"bed": ["res://assets/environment/furniture-kit/bedSingle.glb", Vector2(0.665, -0.565), Vector3(0.57, 0.38, 1.13), 2.1],
-	&"bench": ["res://assets/environment/furniture-kit/bench.glb", Vector2(0.2, -0.1), Vector3(0.4, 0.47, 0.2), 2.1],
-	&"shelf": ["res://assets/environment/furniture-kit/bookcaseOpen.glb", Vector2(0.2, -0.125), Vector3(0.4, 0.88, 0.25), 2.1],
-	&"cupboard": ["res://assets/environment/furniture-kit/bookcaseClosed.glb", Vector2(0.2, -0.125), Vector3(0.4, 0.85, 0.25), 2.1],
-	&"chair": ["res://assets/environment/furniture-kit/chair.glb", Vector2(0.1, -0.1), Vector3(0.2, 0.47, 0.2), 2.1],
-	&"table": ["res://assets/environment/furniture-kit/table.glb", Vector2(0.42, -0.225), Vector3(0.84, 0.33, 0.45), 2.1],
-	&"cloth_table": ["res://assets/environment/furniture-kit/tableCloth.glb", Vector2(0.42, -0.225), Vector3(0.84, 0.33, 0.45), 2.1],
-	&"chest": ["res://assets/environment/furniture-kit/sideTableDrawers.glb", Vector2(0.255, -0.105), Vector3(0.53, 0.38, 0.22), 2.1],
-	&"rack": ["res://assets/environment/furniture-kit/coatRackStanding.glb", Vector2(-0.005, -0.005), Vector3(0.27, 0.77, 0.27), 2.1],
-	&"rug": ["res://assets/environment/furniture-kit/rugRectangle.glb", Vector2(0.785, -0.46), Vector3(1.57, 0.01, 0.92), 2.1],
-	&"round_rug": ["res://assets/environment/furniture-kit/rugRound.glb", Vector2(0.46, -0.46), Vector3(0.92, 0.01, 0.92), 2.1],
+	&"bed": [FK % "bedSingle", Vector2(0.665, -0.565), Vector3(0.57, 0.38, 1.13), 2.1],
+	&"bunk": [FK % "bedBunk", Vector2(0.285, -0.55), Vector3(0.57, 0.85, 1.1), 2.1],
+	&"bench": [FK % "bench", Vector2(0.2, -0.1), Vector3(0.4, 0.47, 0.2), 2.1],
+	&"shelf": [FK % "bookcaseOpen", Vector2(0.2, -0.125), Vector3(0.4, 0.88, 0.25), 2.1],
+	&"low_shelf": [FK % "bookcaseOpenLow", Vector2(0.2, -0.125), Vector3(0.4, 0.4, 0.25), 2.1],
+	&"cupboard": [FK % "bookcaseClosed", Vector2(0.2, -0.125), Vector3(0.4, 0.85, 0.25), 2.1],
+	&"hutch": [FK % "bookcaseClosedWide", Vector2(0.4, -0.125), Vector3(0.8, 0.79, 0.25), 2.1],
+	&"chair": [FK % "chair", Vector2(0.1, -0.1), Vector3(0.2, 0.47, 0.2), 2.1],
+	&"table": [FK % "table", Vector2(0.42, -0.225), Vector3(0.84, 0.33, 0.45), 2.1],
+	&"cloth_table": [FK % "tableCloth", Vector2(0.42, -0.225), Vector3(0.84, 0.33, 0.45), 2.1],
+	&"cross_table": [FK % "tableCrossCloth", Vector2(0.425, -0.225), Vector3(0.85, 0.35, 0.45), 2.1],
+	&"chest": [FK % "sideTableDrawers", Vector2(0.255, -0.105), Vector3(0.53, 0.38, 0.22), 2.1],
+	&"rack": [FK % "coatRackStanding", Vector2(-0.005, -0.005), Vector3(0.27, 0.77, 0.27), 2.1],
+	&"rug": [FK % "rugRectangle", Vector2(0.785, -0.46), Vector3(1.57, 0.01, 0.92), 2.1],
+	&"round_rug": [FK % "rugRound", Vector2(0.46, -0.46), Vector3(0.92, 0.01, 0.92), 2.1],
+	&"bar": [FK % "kitchenBar", Vector2(0.215, -0.105), Vector3(0.43, 0.42, 0.21), 2.4],
+	&"bar_end": [FK % "kitchenBarEnd", Vector2(0.05, -0.105), Vector3(0.1, 0.42, 0.21), 2.4],
+	&"stool": [FK % "stoolBar", Vector2(0.135, -0.115), Vector3(0.27, 0.44, 0.23), 1.9],
 	&"barrels": ["res://assets/environment/retro-fantasy-kit/barrels.glb", Vector2(0.0, 0.0), Vector3(0.59, 0.49, 0.3), 2.0],
+	&"barrel": ["res://assets/environment/retro-fantasy-kit/detail-barrel.glb", Vector2(0.0, 0.0), Vector3(0.25, 0.3, 0.25), 2.6],
 	&"crate": ["res://assets/environment/retro-fantasy-kit/detail-crate.glb", Vector2(0.0, 0.0), Vector3(0.3, 0.3, 0.3), 2.4],
+	&"rope_crate": ["res://assets/environment/retro-fantasy-kit/detail-crate-ropes.glb", Vector2(0.0, 0.0), Vector3(0.3, 0.3, 0.3), 2.4],
 }
-## The lantern hanging in each of them.
-const INNER_LAMPS := {&"h3": Vector3(8.0, 2.1, -24.5), &"h4": Vector3(2.0, 2.1, -56.0), &"h5": Vector3(19.0, 2.2, -43.0)}
-## The tall house's loft runs from here to its north wall, at the first storey's height.
-const GALLERY_Z := -40.0
-## Inside the three houses the player walks through: [piece, x, z, yaw]. The ways between their
-## doors stay clear.
+## Inside the three houses the player walks through: [piece, x, z, yaw, floor height]. The ways
+## between their doors stay clear. Laid out after what is known of such rooms: a hearth on a
+## wall, trestle tables with benches, chests that are also seats; in the barracks a sleeping
+## row opposite the fire, arms on racks; in the tavern barrels behind a counter.
 const FURNISHING := {
+	# The barracks: bunks along the north wall, a locker at each foot, the hearth on the south
+	# wall with the soldiers' table beside it, racks of spears and an armour stand.
 	&"h3": [
-		[&"rug", 7.5, -31.0, 0.0], [&"table", 7.5, -31.0, 0.0], [&"chair", 7.0, -30.1, PI], [&"chair", 8.2, -31.9, 0.0],
-		[&"shelf", 11.4, -33.58, 0.0], [&"chest", 4.4, -33.6, 0.0], [&"bed", 4.0, -17.35, PI], [&"bed", 5.6, -17.35, PI],
-		[&"cupboard", 9.5, -16.43, PI], [&"rack", 12.2, -17.0, 0.0], [&"barrels", 12.2, -20.0, -PI * 0.5],
+		[&"bunk", 4.0, -17.31, PI], [&"bunk", 5.5, -17.31, PI], [&"bunk", 7.0, -17.31, PI], [&"bunk", 8.5, -17.31, PI],
+		[&"crate", 4.0, -19.1, 0.1], [&"rope_crate", 5.5, -19.1, -0.1], [&"crate", 7.0, -19.1, 0.05], [&"crate", 8.5, -19.1, 0.2],
+		[&"barrels", 12.2, -20.0, -PI * 0.5], [&"table", 5.0, -31.0, PI * 0.5], [&"bench", 3.9, -31.0, PI * 0.5],
+		[&"bench", 6.1, -31.0, -PI * 0.5], [&"chest", 11.6, -33.6, 0.0], [&"low_shelf", 12.58, -30.0, -PI * 0.5],
 	],
+	# The tavern: the hearth on the west wall between two tables, the counter down the east side
+	# with stools, barrels and shelves behind it, a table by the north door.
 	&"h4": [
-		[&"table", -1.5, -58.0, PI * 0.5], [&"cloth_table", -1.5, -55.6, PI * 0.5], [&"bench", -2.45, -58.0, PI * 0.5],
-		[&"bench", -2.45, -55.6, PI * 0.5], [&"chair", -0.55, -58.4, -PI * 0.5], [&"chair", -0.55, -55.2, -PI * 0.5],
-		[&"rug", 2.0, -56.0, PI * 0.5], [&"shelf", 6.58, -60.0, -PI * 0.5], [&"cupboard", 6.58, -58.9, -PI * 0.5],
-		[&"shelf", 6.58, -57.8, -PI * 0.5], [&"chest", 6.6, -50.0, -PI * 0.5], [&"barrels", 5.8, -64.9, 0.0],
-		[&"barrels", 6.2, -63.4, PI * 0.5], [&"crate", 5.0, -64.8, 0.3],
+		[&"table", -1.5, -60.5, PI * 0.5], [&"cloth_table", -1.5, -51.5, PI * 0.5], [&"bench", -2.45, -60.5, PI * 0.5],
+		[&"bench", -2.45, -51.5, PI * 0.5], [&"chair", -0.55, -60.9, -PI * 0.5], [&"chair", -0.55, -60.0, -PI * 0.5],
+		[&"chair", -0.55, -51.1, -PI * 0.5], [&"rug", 2.0, -56.0, PI * 0.5],
+		[&"bar_end", 4.6, -62.3, -PI * 0.5], [&"bar", 4.6, -61.6, -PI * 0.5], [&"bar", 4.6, -60.57, -PI * 0.5],
+		[&"bar", 4.6, -59.54, -PI * 0.5], [&"bar", 4.6, -58.51, -PI * 0.5], [&"bar_end", 4.6, -57.8, -PI * 0.5],
+		[&"stool", 3.75, -61.5, PI * 0.5], [&"stool", 3.75, -60.0, PI * 0.5], [&"stool", 3.75, -58.6, PI * 0.5],
+		[&"barrels", 6.4, -61.8, -PI * 0.5], [&"barrels", 6.4, -60.4, -PI * 0.5], [&"barrel", 5.6, -59.2, 0.0],
+		[&"hutch", 6.58, -58.2, -PI * 0.5], [&"low_shelf", 6.58, -56.8, -PI * 0.5],
+		[&"cross_table", 5.5, -49.5, 0.0], [&"chair", 4.8, -48.6, PI], [&"chair", 6.2, -50.4, 0.0],
+		[&"barrels", 5.8, -64.9, 0.0], [&"barrel", 6.4, -63.6, 0.0], [&"crate", 4.8, -64.9, 0.3], [&"rope_crate", 4.8, -64.9, 0.0, 0.72],
 	],
+	# A home: the hearth on the south wall, a hutch for the bowls, the table, the chest; the beds
+	# up in the loft.
 	&"h5": [
 		[&"round_rug", 18.5, -40.5, 0.0], [&"table", 19.0, -36.5, 0.0], [&"chair", 18.4, -37.5, 0.0], [&"chair", 19.6, -35.5, PI],
-		[&"chest", 18.3, -45.6, 0.0], [&"shelf", 16.43, -43.5, PI * 0.5], [&"cupboard", 21.0, -34.42, PI],
-		# Up in the loft: where they slept.
+		[&"chest", 21.2, -45.55, 0.0], [&"hutch", 16.43, -44.0, PI * 0.5], [&"cupboard", 21.0, -34.42, PI],
+		[&"bench", 16.5, -36.5, PI * 0.5],
 		[&"bed", 17.45, -36.0, PI * 0.5, STOREY], [&"bed", 17.45, -38.6, PI * 0.5, STOREY], [&"chest", 20.4, -34.6, PI, STOREY],
 		[&"rack", 21.2, -37.0, 0.0, STOREY],
 	],
 }
-
+## Hearths: house -> [centre of its back against the wall (x, z), facing (yaw), cauldron].
+const HEARTHS := {
+	&"h3": [Vector2(8.0, -33.85), 0.0, false],
+	&"h4": [Vector2(-2.85, -56.0), PI * 0.5, false],
+	&"h5": [Vector2(19.0, -45.85), 0.0, true],
+}
+## Weapon racks and armour stands in the barracks: [x, z, yaw, kind].
+const ARMS := [[11.2, -31.0, -PI * 0.5, &"spears"], [11.2, -29.4, -PI * 0.5, &"armour"], [12.3, -23.0, -PI * 0.5, &"spears"]]
+## The streets: [model, x, z, yaw, scale, collider (kit units, zero: none)].
+const TK := "res://assets/environment/fantasy-town-kit/%s.glb"
+const STREET_PROPS := [
+	[TK % "cart", -6.5, -4.0, 0.5, 2.2, Vector3(0.89, 0.54, 1.34)],
+	[TK % "wheel", -8.5, -2.5, 1.3, 2.2, Vector3.ZERO],
+	[PIECES_PATH_BARRELS, 9.2, -1.8, 0.0, 2.0, Vector3(0.59, 0.49, 0.3)],
+	[PIECES_PATH_CRATE, 8.2, -1.5, 0.3, 2.4, Vector3(0.3, 0.3, 0.3)],
+	[PIECES_PATH_CRATE, 8.3, -1.6, 0.0, 2.0, Vector3.ZERO, 0.72],
+	[PIECES_PATH_BARRELS, -2.3, -19.5, PI * 0.5, 2.0, Vector3(0.59, 0.49, 0.3)],
+	[PIECES_PATH_CRATE, 2.4, -33.0, 0.4, 2.4, Vector3(0.3, 0.3, 0.3)],
+	[TK % "cart-high", 10.5, -38.0, 1.2, 2.2, Vector3(0.89, 0.86, 1.39)],
+	[PIECES_PATH_BARREL, 12.4, -42.0, 0.0, 2.6, Vector3(0.25, 0.3, 0.25)],
+	[TK % "stall-red", 1.0, -72.4, 0.0, 2.4, Vector3(1.0, 1.24, 1.0)],
+	[TK % "stall-green", 6.5, -72.4, 0.0, 2.4, Vector3(1.0, 1.24, 1.0)],
+	[TK % "stall-stool", 3.6, -70.6, 0.0, 2.4, Vector3.ZERO],
+	[PIECES_PATH_BARRELS, -5.0, -67.0, 0.0, 2.0, Vector3(0.59, 0.49, 0.3)],
+	[TK % "lantern", -2.6, -26.0, 0.0, 1.7, Vector3(0.22, 1.56, 0.22)],
+	[TK % "lantern", 12.6, -52.0, 0.0, 1.7, Vector3(0.22, 1.56, 0.22)],
+	[TK % "lantern", -12.6, -77.0, 0.0, 1.7, Vector3(0.22, 1.56, 0.22)],
+	[TK % "lantern", 12.6, -77.0, 0.0, 1.7, Vector3(0.22, 1.56, 0.22)],
+]
+const PIECES_PATH_BARRELS := "res://assets/environment/retro-fantasy-kit/barrels.glb"
+const PIECES_PATH_BARREL := "res://assets/environment/retro-fantasy-kit/detail-barrel.glb"
+const PIECES_PATH_CRATE := "res://assets/environment/retro-fantasy-kit/detail-crate.glb"
+## Fires in the streets: the yard's watch fire, the square's braziers. [at, size].
+const STREET_FIRES := [[Vector3(18.0, 1.3, -24.0), 1.3], [Vector3(-10.0, 1.25, -80.0), 1.6], [Vector3(12.0, 1.25, -98.0), 1.6]]
+## The lantern hanging in each of them.
+const INNER_LAMPS := {&"h3": Vector3(8.0, 2.1, -24.5), &"h4": Vector3(2.0, 2.1, -56.0), &"h5": Vector3(19.0, 2.2, -43.0)}
+## The tall house's loft runs from here to its north wall, at the first storey's height.
+const GALLERY_Z := -40.0
 signal story(text: String)
 ## The square's fight began (true) or ended (false: won, left, or the hero fell).
 signal boss_fight(on: bool)
@@ -200,6 +258,18 @@ func _layout() -> void:
 			if size.y > 0.5:
 				var floor_y: float = item[4] if item.size() > 4 else 0.0
 				box(Vector3(item[1], floor_y + size.y * 0.5, item[2]), size, null, item[3])
+	for house: StringName in HEARTHS:
+		var spec: Array = HEARTHS[house]
+		var back: Vector2 = spec[0]
+		var facing := Vector3(0, 0, 1).rotated(Vector3.UP, spec[1])
+		box(Vector3(back.x, 0.7, back.y) + facing * 0.45, Vector3(2.2, 1.4, 0.9), null, spec[1])
+	for arm: Array in ARMS:
+		box(Vector3(arm[0], 0.9, arm[1]), Vector3(1.3, 1.8, 0.5), null, arm[2])
+	for prop: Array in STREET_PROPS:
+		var size: Vector3 = prop[5]
+		if size != Vector3.ZERO:
+			var y0: float = prop[6] if prop.size() > 6 else 0.0
+			box(Vector3(prop[1], y0 + size.y * prop[4] * 0.5, prop[2]), size * prop[4], null, prop[3])
 	await pace()
 	_fountain_collision()
 	# The outside stairs from the roof of h6 down into the forecourt.
@@ -214,12 +284,13 @@ func _layout() -> void:
 	lamp(Vector3(7.5, 2.6, -4.0), 6.0, 8.0, Color(1.0, 0.6, 0.28), &"lantern", "Lamp")
 	lamp(Vector3(-2.6, 2.8, -26.0), 4.5, 7.0, Color(1.0, 0.58, 0.26), &"lantern", "Lamp")
 	lamp(Vector3(12.6, 2.8, -52.0), 4.5, 7.0, Color(1.0, 0.58, 0.26), &"lantern", "Lamp")
-	lamp(Vector3(18.0, 2.4, -24.0), 4.0, 6.5, Color(1.0, 0.56, 0.24), &"torch", "WatchFireYard")
 	# Inside the open houses: a lantern under the beams.
 	for house: StringName in INNER_LAMPS:
 		lamp(INNER_LAMPS[house], 2.4, 10.0, Color(1.0, 0.62, 0.3), &"lantern", "Lantern")
-	lamp(Vector3(-10.0, 1.6, -80.0), 6.0, 10.0, Color(1.0, 0.55, 0.22), &"torch", "WatchFireBrazier")
-	lamp(Vector3(12.0, 1.6, -98.0), 6.0, 10.0, Color(1.0, 0.55, 0.22), &"torch", "WatchFireBrazier")
+	# The square's lantern posts by the courtyard (the braziers and the yard's fire are fires,
+	# made with the detail).
+	lamp(Vector3(-12.6, 2.6, -77.0), 3.5, 6.5, Color(1.0, 0.58, 0.26), &"lantern", "Lamp")
+	lamp(Vector3(12.6, 2.6, -77.0), 3.5, 6.5, Color(1.0, 0.58, 0.26), &"lantern", "Lamp")
 	loop_sound("res://assets/audio/ambience/rain.ogg", Vector3(0, 3.0, -30.0), -6.0, 14.0)
 	loop_sound("res://assets/audio/ambience/rain.ogg", Vector3(0, 3.0, -88.0), -6.0, 16.0)
 	await pace()
@@ -258,7 +329,26 @@ func _detail_nodes() -> void:
 		d.attach(leaf, "Leaf")
 		spec.leaf = leaf
 	ambient(Detail.mist(FOUNTAIN + Vector3(0, 0.6, 0), Vector3(12.0, 0.3, 12.0), 10))
+	# Living fires: the braziers, the yard's watch fire, the hearths.
+	for spec: Array in STREET_FIRES:
+		_fire(spec[0], spec[1], 5.5, 10.0)
+	for house: StringName in HEARTHS:
+		var hearth: Array = HEARTHS[house]
+		var back: Vector2 = hearth[0]
+		var facing := Vector3(0, 0, 1).rotated(Vector3.UP, hearth[1])
+		_fire(Vector3(back.x, 0.22, back.y) + facing * 0.5, 0.95, 2.4, 7.5)
 	_apply_progress()
+
+
+func _fire(at: Vector3, size: float, energy: float, reach: float) -> Node3D:
+	var fire := FireFx.new()
+	fire.name = "Fire%d" % _content.get_child_count()
+	fire.size = size
+	fire.light_energy = energy
+	fire.light_range = reach
+	_content.add_child(fire)
+	fire.position = at
+	return fire
 
 
 # ---------------------------------------------------------------- houses
@@ -407,6 +497,15 @@ func _detail_regions() -> Array:
 				d.kit(BANNER, Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 1.3), Vector3(14.0 - 0.45, 2.0, z)), Color(0.42, 0.24, 0.24))
 		if region == &"DetailOutskirts":
 			_outskirts_detail(d, timber)
+			d.frustum(d.opaque, Vector3(18.0, 0, -24.0), 0.18, 0.32, 1.15, 6, Color(0.1, 0.1, 0.11), Color(0.16, 0.15, 0.15))
+		for prop: Array in STREET_PROPS:
+			var z: float = prop[2]
+			var band := &"DetailOutskirts" if z > -36.0 else (&"DetailCorner" if z > -66.0 else &"DetailSquare")
+			if band != region:
+				continue
+			var y0: float = prop[6] if prop.size() > 6 else 0.0
+			var tint := FURNITURE_TINT if (prop[0] as String).contains("fantasy-town") else WOOD_TINT
+			d.kit(prop[0], Transform3D(Basis(Vector3.UP, prop[3]).scaled(Vector3.ONE * prop[4]), Vector3(prop[1], y0, prop[2])), tint)
 		regions.append([d, String(region)])
 	return regions
 
@@ -570,6 +669,51 @@ func _flat_roof(d: Detail, name: StringName, r: Rect2, height: float) -> void:
 			d.kit(KIT % "wall-low", Transform3D(_basis(axis * (length / count), Vector3.UP * (size.y / 0.5), minf(size.x, size.z)), at), STONE_TINT)
 
 
+## A hearth against a wall: a stone fireback and jambs, a timber mantel, the chimney breast up
+## to the ceiling, logs and embers on the hearthstone; a cauldron hung over it in a home.
+func _hearth(d: Detail, spec: Array) -> void:
+	var back: Vector2 = spec[0]
+	var yaw: float = spec[1]
+	var turn := Basis(Vector3.UP, yaw)
+	var origin := Vector3(back.x, 0, back.y)
+	for part: Array in [[Vector3(0, 0, 0.2), Vector3(2.2, 1.6, 0.4)], [Vector3(-0.9, 0, 0.6), Vector3(0.4, 1.25, 0.6)],
+			[Vector3(0.9, 0, 0.6), Vector3(0.4, 1.25, 0.6)], [Vector3(0, 1.6, 0.25), Vector3(1.6, STOREY - 1.6, 0.5)]]:
+		d.kit(KIT % "wall", Transform3D(turn * Basis.from_scale(part[1]), origin + turn * (part[0] as Vector3)), STONE_TINT)
+	d.kit(KIT % "column-wood", Transform3D(turn * _basis(Vector3(-1.0, 0, 0), Vector3(2.4, 0, 0), 1.0), origin + turn * Vector3(1.2, 1.32, 0.75)), WOOD_TINT)
+	d.block(d.opaque, origin + turn * Vector3(0, 0.03, 0.65), Vector3(1.8, 0.06, 1.0), Color(0.16, 0.15, 0.15), turn)
+	for k in 3:
+		d.block(d.opaque, origin + turn * Vector3(-0.25 + k * 0.25, 0.12, 0.55), Vector3(0.12, 0.12, 0.6), Color(0.12, 0.08, 0.06), turn * Basis(Vector3.UP, (k - 1) * 0.5))
+	d.block(d.glow, origin + turn * Vector3(0, 0.07, 0.55), Vector3(0.7, 0.04, 0.45), Color(1.0, 0.36, 0.1), turn)
+	if spec[2]:
+		var pot := origin + turn * Vector3(0, 0.5, 0.55)
+		d.frustum(d.opaque, pot, 0.22, 0.3, 0.4, 8, Color(0.08, 0.08, 0.09), Color(0.14, 0.14, 0.15))
+		d.rod(d.opaque, pot + Vector3(0, 0.4, 0), origin + turn * Vector3(0, 1.25, 0.55), 0.015, 0.015, Color(0.1, 0.1, 0.1))
+
+
+## Arms in the barracks: a rack of spears, or a stand with a mail coat and a helm.
+func _arms(d: Detail, at: Vector3, yaw: float, kind: StringName) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	var wood := Color(0.2, 0.14, 0.1)
+	var iron := Color(0.3, 0.31, 0.33)
+	if kind == &"spears":
+		for x: float in [-0.6, 0.6]:
+			d.block(d.opaque, at + turn * Vector3(x, 0.8, 0), Vector3(0.08, 1.6, 0.08), wood, turn)
+		d.block(d.opaque, at + turn * Vector3(0, 1.3, 0), Vector3(1.3, 0.08, 0.12), wood, turn)
+		d.block(d.opaque, at + turn * Vector3(0, 0.25, 0), Vector3(1.3, 0.08, 0.3), wood, turn)
+		for k in 5:
+			var foot := at + turn * Vector3(-0.48 + k * 0.24, 0.25, 0.06)
+			var tip := at + turn * Vector3(-0.48 + k * 0.24 + 0.03, 2.25, -0.05)
+			d.rod(d.opaque, foot, tip, 0.02, 0.02, wood.lightened(0.1))
+			d.frustum(d.opaque, tip, 0.035, 0.0, 0.22, 4, iron, iron.lightened(0.2))
+		d.block(d.opaque, at + turn * Vector3(0.9, 0.45, 0.1), Vector3(0.6, 0.6, 0.06), Color(0.26, 0.12, 0.1), turn * Basis(Vector3.RIGHT, -0.3))
+	else:
+		d.block(d.opaque, at + Vector3(0, 0.85, 0), Vector3(0.08, 1.7, 0.08), wood)
+		d.block(d.opaque, at + Vector3(0, 0.04, 0), Vector3(0.5, 0.08, 0.5), wood)
+		d.block(d.opaque, at + turn * Vector3(0, 1.3, 0), Vector3(0.62, 0.7, 0.32), iron, turn)
+		d.block(d.opaque, at + turn * Vector3(0, 1.62, 0), Vector3(0.75, 0.1, 0.3), iron.darkened(0.2), turn)
+		d.frustum(d.opaque, at + Vector3(0, 1.72, 0), 0.16, 0.12, 0.26, 6, iron.darkened(0.1), iron.lightened(0.1))
+
+
 ## The tall house's loft: a plank floor on beams, a rail along its edge, and the hatch in the
 ## roof over the top of the stairs, its lid thrown back.
 func _loft(d: Detail, r: Rect2) -> void:
@@ -611,6 +755,11 @@ func _interior(d: Detail, name: StringName, r: Rect2, height: float) -> void:
 	d.rod(d.opaque, lantern + Vector3(0, 0.2, 0), Vector3(lantern.x, height - (0.3 if HOUSES[name][4] == &"gable" else 0.0), lantern.z), 0.02, 0.02, Color(0.1, 0.1, 0.1))
 	if name == &"h5":
 		_loft(d, r)
+	if HEARTHS.has(name):
+		_hearth(d, HEARTHS[name])
+	if name == &"h3":
+		for arm: Array in ARMS:
+			_arms(d, Vector3(arm[0], 0, arm[1]), arm[2], arm[3])
 	d.block(d.opaque, lantern + Vector3(0, 0.2, 0), Vector3(0.3, 0.06, 0.3), Color(0.1, 0.09, 0.08))
 	d.block(d.glow, lantern, Vector3(0.2, 0.32, 0.2), Color(1.0, 0.68, 0.32))
 	var beams := int(r.size.y / 2.5)
@@ -641,7 +790,7 @@ func _fountain_detail(d: Detail) -> void:
 	d.flagstones(FOUNTAIN + Vector3(0, -0.01, 0), Vector2(FOUNTAIN_RADIUS - 0.4, FOUNTAIN_RADIUS - 0.4), Vector2(0.6, 0.6), Color(0.12, 0.12, 0.13), 0.2)
 	for brazier: Vector3 in [Vector3(-10.0, 0, -80.0), Vector3(12.0, 0, -98.0)]:
 		d.frustum(d.opaque, brazier, 0.2, 0.35, 1.2, 6, Color(0.1, 0.1, 0.11), Color(0.16, 0.15, 0.15))
-		d.block(d.glow, brazier + Vector3(0, 1.3, 0), Vector3(0.45, 0.2, 0.45), Color(1.0, 0.55, 0.22))
+		d.block(d.opaque, brazier + Vector3(0, 1.2, 0), Vector3(0.6, 0.12, 0.6), Color(0.08, 0.07, 0.07))
 
 
 func _stairs_detail(d: Detail, timber: Color) -> void:
@@ -906,4 +1055,7 @@ func _warmup_samples(holder: Node3D) -> void:
 	d.kit(BANNER, small, Color(0.42, 0.24, 0.24))
 	for piece: StringName in PIECES:
 		d.kit(PIECES[piece][0], small, FURNITURE_TINT)
+	d.kit(TK % "cart", small, FURNITURE_TINT)
 	d.attach(holder, "Kit")
+	var fire := FireFx.new()
+	holder.add_child(fire)

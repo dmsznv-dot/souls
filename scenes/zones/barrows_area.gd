@@ -21,7 +21,7 @@ const DEPTH := 121.0
 const RIDGE_X := -22.0
 const HOLLOW_X := 16.0
 const CIRCLE := Vector2(0.0, -98.0)
-const CIRCLE_Y := 3.0
+const CIRCLE_Y := 1.6
 const CIRCLE_RADIUS := 9.5
 const FENCE_Z := -9.0
 ## The tear the player walks through, and the latched gate for the way back.
@@ -38,6 +38,27 @@ const GROUPS := {
 	&"circle": [Vector2(0.0, -98.0), 14.0, 3, [&"husk", &"husk", &"husk"]],
 }
 
+## Kenney's Graveyard Kit (CC0): headstones in rows over the downs, iron borders, small crypts,
+## the great crypt at the far end, and the fire baskets that burn violet as the dead stir.
+const GY := "res://assets/environment/graveyard-kit/%s.glb"
+const FireFx = preload("res://scenes/fx/fire_fx.gd")
+const KIT_SCALE := 2.0
+const STONE_TINT := Color(0.34, 0.33, 0.33)
+const DARK_TINT := Color(0.24, 0.22, 0.22)
+const HEADSTONES := ["gravestone-bevel", "gravestone-round", "gravestone-roof", "gravestone-cross", "gravestone-cross-large",
+		"gravestone-wide", "gravestone-decorative", "gravestone-broken", "cross", "cross-wood", "gravestone-round", "gravestone-bevel"]
+## Kit footprints (x, y, z) for colliders, in kit units.
+const FOOTPRINTS := {
+	"gravestone-bevel": Vector3(0.45, 0.53, 0.25), "gravestone-round": Vector3(0.45, 0.58, 0.25), "gravestone-roof": Vector3(0.49, 0.61, 0.25),
+	"gravestone-cross": Vector3(0.45, 0.91, 0.33), "gravestone-cross-large": Vector3(0.45, 0.94, 0.33), "gravestone-wide": Vector3(0.85, 0.57, 0.3),
+	"gravestone-decorative": Vector3(0.51, 0.59, 0.25), "gravestone-broken": Vector3(0.51, 0.34, 0.39), "cross": Vector3(0.67, 1.05, 0.25),
+	"cross-wood": Vector3(0.43, 1.04, 0.43), "pillar-obelisk": Vector3(0.35, 1.01, 0.35), "pillar-square": Vector3(0.35, 1.15, 0.35),
+	"crypt-small": Vector3(1.35, 1.7, 1.4), "crypt-large": Vector3(1.85, 1.76, 2.4), "urn-round": Vector3(0.26, 0.38, 0.26),
+}
+## The great crypt beyond the circle, its door toward it.
+const CRYPT := Vector2(0.0, -114.0)
+const CRYPT_SCALE := 4.2
+
 signal story(text: String)
 
 var emergence: Emergence
@@ -47,6 +68,13 @@ var _gate_body: CollisionShape3D
 var _gate_panel: Node3D
 var _prompt: Label3D
 var _turning := false
+## The graveyard's placements, made once (main thread) and read by the colliders and by the
+## detail builders: [kit path, transform, collider size (zero: none), tint].
+var _plan: Array = []
+var _plots: Array[Vector2] = []
+## Fire baskets: [ground point, group id or &""].
+var _fire_spots: Array = []
+var _fires: Array = []
 
 
 func _init() -> void:
@@ -65,25 +93,28 @@ func _init() -> void:
 # ---------------------------------------------------------------- terrain
 
 func height(x: float, z: float) -> float:
-	var h := 1.1 * _noise.get_noise_2d(x, z)
-	# The ridge: rising from the entrance yard to an 8 m crest, falling again to the circle.
+	var h := 0.5 * _noise.get_noise_2d(x, z)
+	# The ridge: rising gently from the entrance yard to a 3 m crest, falling again to the circle.
 	var ridge_top := 0.0
 	if z < -8.0:
-		ridge_top = 8.0 * smoothstep(-8.0, -40.0, z) * (1.0 - smoothstep(-80.0, -96.0, z)) + CIRCLE_Y * smoothstep(-80.0, -96.0, z)
+		ridge_top = 3.0 * smoothstep(-8.0, -40.0, z) * (1.0 - smoothstep(-80.0, -96.0, z)) + CIRCLE_Y * smoothstep(-80.0, -96.0, z)
 	h += ridge_top * (1.0 - smoothstep(3.0, 20.0, absf(x - ridge_x(z))))
-	# The hollow: 2.5 m down between the barrows.
+	# The hollow: a little over a metre down between the barrows.
 	var hollow := smoothstep(-8.0, -22.0, z) * (1.0 - smoothstep(-80.0, -92.0, z))
-	h -= 2.5 * hollow * (1.0 - smoothstep(4.0, 14.0, absf(x - hollow_x(z))))
+	h -= 1.2 * hollow * (1.0 - smoothstep(4.0, 14.0, absf(x - hollow_x(z))))
 	for mound: Vector4 in MOUNDS:
 		var d := Vector2(x - mound.x, z - mound.y).length()
 		if d < mound.z:
-			h += mound.w * (0.5 + 0.5 * cos(PI * d / mound.z))
+			h += mound.w * 0.55 * (0.5 + 0.5 * cos(PI * d / mound.z))
 	# The circle stands on a level rise.
 	var to_circle := Vector2(x, z).distance_to(CIRCLE)
 	h = lerpf(h, CIRCLE_Y, 1.0 - smoothstep(CIRCLE_RADIUS + 2.5, CIRCLE_RADIUS + 7.0, to_circle))
 	# Steep banks close the downs at the sides and the far end.
 	var edge := minf(HALF_WIDTH - absf(x), DEPTH + z)
 	h += 7.0 * (1.0 - smoothstep(0.0, 8.0, edge))
+	# The great crypt stands on a level pad cut into the far bank.
+	var pad := (1.0 - smoothstep(6.0, 9.0, absf(x - CRYPT.x))) * (1.0 - smoothstep(-106.0, -103.0, z))
+	h = lerpf(h, CIRCLE_Y, pad)
 	# The entrance yard, level with the side way out of the forest.
 	return lerpf(h, 0.0, 1.0 - smoothstep(-5.0, -13.0, z))
 
@@ -133,7 +164,7 @@ func _terrain() -> void:
 	_geometry.add_child(holder)
 	holder.position = Vector3(0, 0, -1.0 - (depth - 1) * 0.5)
 	# Visual: chunks of 30 m, so no mesh spans more lights than the renderer gives one object.
-	var chunk := 30
+	var chunk := 15
 	var ground := Props.vertex_material(0.95)
 	for ci in range(0, width - 1, chunk):
 		for cj in range(0, depth - 1, chunk):
@@ -176,6 +207,15 @@ func _warmup_samples(holder: Node3D) -> void:
 	ground.material_override = Props.vertex_material(0.95)
 	holder.add_child(ground)
 	holder.add_child(Detail.mist(Vector3.ZERO, Vector3.ONE, 2))
+	holder.add_child(Detail.fireflies(Vector3.ZERO, Vector3.ONE, 2))
+	var d: Detail = Detail.new(3)
+	var small := Transform3D(Basis.from_scale(Vector3.ONE * 0.1), Vector3.ZERO)
+	for kind: String in ["gravestone-round", "grave", "iron-fence-border", "crypt-small", "fire-basket", "pillar-square"]:
+		d.kit(GY % kind, small, STONE_TINT)
+	d.attach(holder, "Kit")
+	var fire := FireFx.new()
+	fire.palette = &"violet"
+	holder.add_child(fire)
 
 
 func _layout() -> void:
@@ -195,6 +235,19 @@ func _layout() -> void:
 	await pace()
 	_graves()
 	await pace()
+	_plan_graveyard()
+	var made := 0
+	for item: Array in _plan:
+		var size: Vector3 = item[2]
+		if size == Vector3.ZERO:
+			continue
+		var t: Transform3D = item[1]
+		var yaw := t.basis.get_euler().y
+		box(t.origin + Vector3(0, size.y * 0.5, 0), size, null, yaw)
+		made += 1
+		if made % 80 == 0:
+			await pace()
+	await pace()
 	_ridge_cover()
 	await pace()
 	_trees()
@@ -206,8 +259,13 @@ func _layout() -> void:
 
 
 func _detail_nodes() -> void:
+	_light_fires()
 	ambient(Detail.mist(Vector3(hollow_x(-50.0), -1.2, -50.0), Vector3(10.0, 0.4, 30.0), 18))
 	ambient(Detail.mist(point(CIRCLE.x, CIRCLE.y) + Vector3(0, 0.5, 0), Vector3(9.0, 0.3, 9.0), 8))
+	# Rare fireflies over the wet hollow and round the circle.
+	for z: float in [-32.0, -58.0, -78.0]:
+		ambient(Detail.fireflies(point(hollow_x(z), z) + Vector3(0, 1.0, 0), Vector3(5.0, 0.7, 7.0), 6))
+	ambient(Detail.fireflies(point(CIRCLE.x, CIRCLE.y) + Vector3(0, 1.2, 0), Vector3(10.0, 0.8, 10.0), 8))
 	_prompt = Label3D.new()
 	_prompt.name = "StonePrompt"
 	_prompt.text = "E / A   Turn the marked stone"
@@ -384,6 +442,198 @@ func _graves() -> void:
 	d.attach(_visual, "GraveEarth")
 
 
+# ---------------------------------------------------------------- the graveyard
+
+## The whole graveyard, laid out once: plots of graves in rows on a grid over the downs (kept off
+## both paths, the circle, the waking groups, the barrows and the banks), iron borders round some,
+## small crypts, the fire baskets along the paths and round the waking graves, and the great crypt.
+func _plan_graveyard() -> void:
+	if not _plan.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7301
+	for gz in range(-17, -106, -9):
+		for gx in range(-40, 41, 9):
+			var c := Vector2(gx + rng.randf_range(-1.2, 1.2), gz + rng.randf_range(-1.2, 1.2))
+			if not _plot_free(c) or rng.randf() < 0.1:
+				continue
+			_plots.append(c)
+			if rng.randf() < 0.14:
+				_crypt_plot(c, rng)
+			else:
+				_grave_plot(c, rng)
+	# Fire baskets: along both paths every 15 m, sides alternating; round each waking group; round
+	# the circle; either side of the great crypt's door.
+	for path in 2:
+		var side := 1.0
+		for z in range(-20, -86, -15):
+			var x: float = (ridge_x(z) if path == 0 else hollow_x(z)) + side * 3.3
+			_fire_spots.append([point(x, z), _nearest_group(Vector2(x, z))])
+			side = -side
+	for id: StringName in GROUPS:
+		var center: Vector2 = GROUPS[id][0]
+		if id == &"circle":
+			continue
+		for k in 3:
+			var angle := TAU * k / 3.0 + 0.5
+			var at := center + Vector2(cos(angle), sin(angle)) * 7.0
+			_fire_spots.append([point(at.x, at.y), id])
+	for k in 4:
+		var angle := TAU * k / 4.0 + PI * 0.25
+		var at := CIRCLE + Vector2(cos(angle), sin(angle)) * (CIRCLE_RADIUS + 2.6)
+		_fire_spots.append([point(at.x, at.y), &"circle"])
+	for side: float in [-1.0, 1.0]:
+		_fire_spots.append([point(CRYPT.x + side * 5.4, CRYPT.y + 6.2), &"circle"])
+	for spot: Array in _fire_spots:
+		var at: Vector3 = spot[0]
+		_place("pillar-square", at, 0.0, 1.5, true)
+		_place("fire-basket", at + Vector3(0, 1.15 * 1.5, 0), 0.0, 2.2, false, DARK_TINT)
+	# The great crypt: its door toward the circle, iron borders running off either side.
+	var base := point(CRYPT.x, CRYPT.y)
+	_place("crypt-large", base, PI, CRYPT_SCALE, true)
+	_place("crypt-large-roof", base + Vector3(0, 1.0 * CRYPT_SCALE, 0), PI, CRYPT_SCALE, false)
+	_place("crypt-large-door", base + Vector3(0, 0, 1.2 * CRYPT_SCALE + 0.05), PI, CRYPT_SCALE, false, DARK_TINT)
+	for side: float in [-1.0, 1.0]:
+		for k in 4:
+			var at := point(CRYPT.x + side * (4.6 + k * 2.0), CRYPT.y + 3.0)
+			_place("iron-fence-border" if k < 3 else "iron-fence-border-column", at, PI, KIT_SCALE, true, DARK_TINT)
+		_place("lightpost-single", point(CRYPT.x + side * 3.0, CRYPT.y + 7.5), 0.0, 2.0, true, DARK_TINT)
+
+
+func _nearest_group(at: Vector2) -> StringName:
+	for id: StringName in GROUPS:
+		if (GROUPS[id][0] as Vector2).distance_to(at) < 16.0:
+			return id
+	return &""
+
+
+func _plot_free(c: Vector2) -> bool:
+	if c.y > -15.0 or c.y < -DEPTH + 12.0 or absf(c.x) > HALF_WIDTH - 9.0:
+		return false
+	if absf(c.x - ridge_x(c.y)) < 7.0 or absf(c.x - hollow_x(c.y)) < 7.0:
+		return false
+	if c.distance_to(CIRCLE) < CIRCLE_RADIUS + 7.0 or (absf(c.x - CRYPT.x) < 11.0 and c.y < -100.0):
+		return false
+	for id: StringName in GROUPS:
+		if (GROUPS[id][0] as Vector2).distance_to(c) < 9.0:
+			return false
+	for mound: Vector4 in MOUNDS:
+		if Vector2(mound.x, mound.y).distance_to(c) < mound.z + 3.5:
+			return false
+	return true
+
+
+## A plot of graves: up to three rows of four, headstones at the head, earth or a stone border
+## over each grave; candles on a few; now and then an iron border round the plot.
+func _grave_plot(c: Vector2, rng: RandomNumberGenerator) -> void:
+	var turn := rng.randf_range(-0.25, 0.25)
+	var basis := Basis(Vector3.UP, turn)
+	for row in 3:
+		for col in 4:
+			if rng.randf() < 0.18:
+				continue
+			var local := Vector3((col - 1.5) * 2.1 + rng.randf_range(-0.15, 0.15), 0, (row - 1) * 3.0 - 1.0)
+			var head := c + Vector2((basis * local).x, (basis * local).z)
+			var yaw := turn + rng.randf_range(-0.12, 0.12)
+			var kind: String = HEADSTONES[rng.randi() % HEADSTONES.size()]
+			var lean := Basis(Vector3.RIGHT, rng.randf_range(-0.12, 0.08)) * Basis(Vector3.FORWARD, rng.randf_range(-0.08, 0.08))
+			_place(kind, point(head.x, head.y) + Vector3(0, -0.04, 0), yaw, KIT_SCALE * rng.randf_range(0.95, 1.2), true, STONE_TINT, lean)
+			var front := Vector3(0, 0, 1.4).rotated(Vector3.UP, yaw)
+			var grave := point(head.x + front.x, head.y + front.z)
+			var roll := rng.randf()
+			if roll < 0.55:
+				_place("grave", grave + Vector3(0, -0.03, 0), yaw, KIT_SCALE, false, Color(0.3, 0.26, 0.24))
+			elif roll < 0.85:
+				_place("grave-border", grave + Vector3(0, -0.02, 0), yaw, KIT_SCALE, false, STONE_TINT)
+			elif roll < 0.9:
+				_place("coffin-old", grave + Vector3(0, -0.02, 0), yaw, KIT_SCALE, false, DARK_TINT)
+			var extra := rng.randf()
+			if extra < 0.08:
+				_place("candle-multiple", point(head.x, head.y) + front * 0.45, yaw, KIT_SCALE, false, STONE_TINT)
+			elif extra < 0.14:
+				_place("urn-round", point(head.x, head.y) + front * 0.4 + Vector3(0.5, 0, 0), yaw, KIT_SCALE, false, STONE_TINT)
+			elif extra < 0.17:
+				_place("shovel-dirt", grave + Vector3(0.9, 0, 0), yaw, KIT_SCALE, false, DARK_TINT)
+	if rng.randf() < 0.35:
+		# An iron border, open in the middle of the front.
+		var half := Vector2(4.6, 5.0)
+		for edge: Array in [[Vector3(-half.x, 0, -half.y), Vector3(1, 0, 0), half.x * 2.0], [Vector3(-half.x, 0, -half.y), Vector3(0, 0, 1), half.y * 2.0],
+				[Vector3(half.x, 0, -half.y), Vector3(0, 0, 1), half.y * 2.0], [Vector3(-half.x, 0, half.y), Vector3(1, 0, 0), half.x * 2.0]]:
+			var start: Vector3 = edge[0]
+			var along: Vector3 = edge[1]
+			var length: float = edge[2]
+			var count := roundi(length / 2.0)
+			for k in count:
+				var u := length / count * (k + 0.5)
+				if along.x != 0.0 and start.z > 0.0 and absf(u - length * 0.5) < 1.2:
+					continue
+				var local := start + along * u
+				var at := c + Vector2((basis * local).x, (basis * local).z)
+				var yaw := turn + (0.0 if along.x != 0.0 else PI * 0.5)
+				_place("iron-fence-border" if rng.randf() < 0.8 else "iron-fence-damaged", point(at.x, at.y), yaw, KIT_SCALE * Vector3(length / count / 2.0, 1.0, 1.0).x, true, DARK_TINT)
+	if rng.randf() < 0.25:
+		_place("pillar-obelisk", point(c.x + 4.0, c.y + 4.4), rng.randf() * TAU, KIT_SCALE, true, STONE_TINT)
+
+
+## A small crypt with its roof, a couple of headstones beside it.
+func _crypt_plot(c: Vector2, rng: RandomNumberGenerator) -> void:
+	var yaw := rng.randf_range(-0.2, 0.2)
+	var at := point(c.x, c.y) + Vector3(0, -0.05, 0)
+	_place("crypt-small", at, yaw, 2.8, true, STONE_TINT)
+	_place("crypt-small-roof", at + Vector3(0, 1.0 * 2.8, 0), yaw, 2.8, false, DARK_TINT)
+	for side: float in [-1.0, 1.0]:
+		var stone := c + Vector2(side * 3.4, 1.6)
+		_place(HEADSTONES[rng.randi() % HEADSTONES.size()], point(stone.x, stone.y), yaw + rng.randf_range(-0.2, 0.2), KIT_SCALE, true, STONE_TINT)
+
+
+func _place(kind: String, at: Vector3, yaw: float, size: float, solid: bool, tint := STONE_TINT, extra := Basis.IDENTITY) -> void:
+	var basis := (Basis(Vector3.UP, yaw) * extra).scaled(Vector3.ONE * size)
+	var collider := Vector3.ZERO
+	if solid:
+		var foot: Vector3 = FOOTPRINTS.get(kind, Vector3(1.0, 0.88, 0.2) if kind.begins_with("iron") else Vector3(0.3, 0.8, 0.3))
+		collider = foot * size
+	_plan.append([GY % kind, Transform3D(basis, at), collider, tint])
+
+
+func _detail_regions() -> Array:
+	# Bands across the downs: no merged multimesh spans more fires than one object gets lights.
+	var bands := [-30.0, -50.0, -70.0, -90.0, -200.0]
+	var regions := []
+	for i in bands.size():
+		regions.append([Detail.new(640 + i), "Graveyard%d" % i])
+	for item: Array in _plan:
+		var z: float = (item[1] as Transform3D).origin.z
+		for i in bands.size():
+			if z > bands[i]:
+				(regions[i][0] as Detail).kit(item[0], item[1], item[3])
+				break
+	return regions
+
+
+## The violet fires: unlit until the hero comes near or the dead of their group stir.
+func _light_fires() -> void:
+	_fires.clear()
+	for spot: Array in _fire_spots:
+		var fire := FireFx.new()
+		fire.name = "GraveFire%d" % _fires.size()
+		fire.palette = &"violet"
+		fire.size = 1.6
+		fire.light_energy = 2.6
+		fire.light_range = 9.0
+		fire.lit = false
+		_content.add_child(fire)
+		fire.position = (spot[0] as Vector3) + Vector3(0, 1.15 * 1.5 + 0.3, 0)
+		_fires.append([fire, spot[1]])
+	if emergence != null:
+		emergence.group_woken.connect(func(group: StringName) -> void:
+			for entry: Array in _fires:
+				if entry[1] == group:
+					(entry[0] as Node).kindle())
+	if progress.get("west_done", false):
+		for entry: Array in _fires:
+			(entry[0] as Node).kindle()
+
+
 ## Kenney's bright stone, weathered to the project's: under the moon it glowed like bone.
 func _weather_stone(root: Node) -> void:
 	for view in root.find_children("*", "MeshInstance3D", true, false):
@@ -420,6 +670,9 @@ func _trees() -> void:
 		for id: StringName in GROUPS:
 			if (GROUPS[id][0] as Vector2).distance_to(Vector2(x, z)) < 8.0:
 				close = true
+		for plot: Vector2 in _plots:
+			if plot.distance_to(Vector2(x, z)) < 7.0:
+				close = true
 		if close:
 			continue
 		var tree := MeshInstance3D.new()
@@ -445,6 +698,11 @@ func _physics_process(_delta: float) -> void:
 	if not active or not prepared or not is_instance_valid(player) or _prompt == null:
 		return
 	_prompt.visible = can_turn_stone()
+	var here := to_local(player.global_position)
+	for entry: Array in _fires:
+		var fire: Node3D = entry[0]
+		if is_instance_valid(fire) and not fire.is_lit() and fire.position.distance_to(here) < 15.0:
+			fire.kindle()
 
 
 ## The stone can be turned once, close to it, when no foe near the circle is still fighting.
@@ -477,6 +735,8 @@ func turn_stone() -> void:
 	tween.tween_callback(func() -> void:
 		_turning = false
 		_apply_progress()
+		for entry: Array in _fires:
+			(entry[0] as Node).kindle()
 		story.emit("Far to the east, a gate answers"))
 	var voice := AudioStreamPlayer3D.new()
 	voice.stream = load("res://assets/audio/sfx/bell_echo.wav")
@@ -502,4 +762,8 @@ func _apply_progress() -> void:
 func reset_foes(paced: bool = false) -> void:
 	if emergence != null and prepared:
 		emergence.reset(false)
+	if not progress.get("west_done", false):
+		for entry: Array in _fires:
+			if is_instance_valid(entry[0]):
+				(entry[0] as Node).snuff()
 	await super(paced)

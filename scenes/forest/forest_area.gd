@@ -145,6 +145,9 @@ func _build(tree: SceneTree) -> void:
 	add_child(_bonfire)
 	_attach_bonfire_fire()
 	_bonfire.position = world.point(World.CLEARING.x, World.CLEARING.z)
+	# A few fireflies over the clearing, low and slow.
+	var flies := preload("res://scenes/zones/zone_detail.gd").fireflies(_bonfire.position + Vector3(0, 1.2, 0), Vector3(9.0, 0.8, 9.0), 9)
+	add_child(flies)
 	_prompt = Label3D.new()
 	_prompt.name = "RestPrompt"
 	_prompt.text = "E / A   Rest at the bonfire"

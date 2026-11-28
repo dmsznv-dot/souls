@@ -32,15 +32,24 @@ Follows the specification for the west and east branches from the Thornwood bonf
 ## West: the Barrow Downs (`scenes/zones/barrows_area.gd`)
 
 About 92 x 120 m on its own height field (collision is one height map, the visible ground is
-drawn in 30 m chunks), 8 m of rise from the hollow to the crest.
+drawn in 15 m chunks so no chunk spans more fires than an object gets lights). Gentle: the crest
+is 3 m over the entrance, the hollow 1.2 m below it.
 
-| Part | Layout |
-| --- | --- |
-| Chain-link | Iron posts every 4.5 m across the downs' mouth, panels with a large diamond wire (big enough not to shimmer under the retro filter), sagging, two torn ones beside the entrance; each whole panel has a collider. A wide tear is the way in; further along a latched gate (solid until the stone is turned) is the short way back to the bonfire. A lantern at the tear, a torch at the gate. |
-| Ridge (left) | A long crest rising to 8 m, rocks on both edges for short cover, one grave group, a view over the hollow to the circle. |
-| Hollow (right) | 2.5 m down between barrows, mist, three grave groups; mounds leave a branch between two of them. The slopes between ridge and hollow can be climbed anywhere, so no ambush leaves only a queue of narrow fights. |
-| Stone circle | 19 m across on a level rise, twelve standing stones with lintels over some pairs, gaps between them; a violet light; the marked stone at the centre. |
-| Event | Close to the marked stone, with no foe fighting within 18 m: E / A turns it a quarter round, a bell-like echo answers, "Far to the east, a gate answers". Sets `west_done` once; the latched gate opens and stays open after rests, deaths and unloading. |
+The whole downs are a graveyard (Kenney's Graveyard Kit, laid out once in `_plan_graveyard`):
+plots of up to twelve graves in rows on a 9 m grid, kept off both paths, the circle, the waking
+groups, the barrows and the banks; each grave a headstone (twelve kinds, leaning a little) with
+earth, a stone border or an open coffin before it, candles and urns on a few; an iron border
+round about a third of the plots; small crypts in some; obelisks. Headstones, crypts, fences and
+posts have colliders; the visuals are one multimesh per model and band of the downs.
+
+Fire baskets on stone posts line both paths every 15 m and stand round each waking group, round
+the circle and before the great crypt. They burn violet (`scenes/fx/fire_fx.gd`) and start cold:
+each catches when the hero comes within 15 m, and all of a group's catch at once when its dead
+begin to rise. Turning the marked stone lights them all; a rest puts them out again until the
+stone has been turned. Rare fireflies drift over the hollow and the circle.
+
+Beyond the circle, cut into the far bank, stands the great crypt (4.2 times the kit's size), its
+door toward the circle, iron borders and lamp posts before it: the end of the downs.
 
 Weather preset `barrows`: a cold open wind with strong gusts and a little rain.
 
@@ -83,9 +92,22 @@ houses by the square. Kit models go through `ZoneDetail.kit()`: one MultiMesh pe
 (a few dozen draw calls per region), materials copied once, darkened, nearest-filtered, toon-lit,
 two-sided for thin panes; the hamlet's warm-up samples hold one of each.
 
-Inside the three open houses: plank floors and ceilings, beams, a hanging lantern (one light per
-house) and furniture from Kenney's Furniture Kit with colliders (tables, chairs, benches, beds,
-shelves, chests, barrels, rugs, candles on the tables), kept off the ways between the doors.
+Inside the three open houses: plank floors and ceilings, beams, a hanging lantern, a stone hearth
+with a living fire, and furniture from Kenney's Furniture Kit with colliders, kept off the ways
+between the doors. The layouts follow what is recorded of such rooms (the hearth as the room's
+centre of life, trestle tables with benches, chests doubling as seats and storage; soldiers
+sleeping in a row opposite the fire with arms on racks; drink kept in barrels behind the bar):
+
+| House | Room |
+| --- | --- |
+| Off the main street (h3) | Barracks: four bunks along the north wall, a locker at each foot; the hearth on the south wall, the soldiers' table with benches beside it; two spear racks and an armour stand. |
+| Long house (h4) | Tavern: the hearth mid-way along the west wall between two tables with benches and chairs; a counter down the east side with stools, barrels, a hutch and shelves behind it; a table by the north door; casks and crates at the south end. |
+| Tall house (h5) | Home: the hearth with a cauldron on the south wall, a hutch for the bowls, a chest, a table with chairs and a bench; two beds, a chest and a rack up in the loft. |
+
+The streets: a cart and a loose wheel in the yard, barrels and crates against the walls, a high
+cart at the corner, two market stalls and a stool in the courtyard before the square, lantern
+posts by the streets' lamps and at the square's corners (Fantasy Town Kit). The square's braziers
+and the yard's watch fire are living fires.
 
 | Part | Layout |
 | --- | --- |

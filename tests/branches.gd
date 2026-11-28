@@ -75,12 +75,12 @@ func _test_routes() -> void:
 	var map: RID = (area.get_node("Content/Navigation") as NavigationRegion3D).get_navigation_map()
 	var start: Vector3 = area.to_global(Vector3(0, 0, -3))
 	var circle: Vector3 = area.to_global(area.point(0, -88))
-	for route: Array in [["ridge", area.ridge_x(-55.0), 7.0], ["hollow", area.hollow_x(-55.0), -1.5]]:
+	for route: Array in [["ridge", area.ridge_x(-55.0), 2.0], ["hollow", area.hollow_x(-55.0), -0.5]]:
 		var via: Vector3 = area.to_global(area.point(route[1], -55.0))
 		var first := NavigationServer3D.map_get_path(map, start, via, true)
 		var second := NavigationServer3D.map_get_path(map, via, circle, true)
 		var ok: bool = first.size() > 1 and second.size() > 1 and first[-1].distance_to(via) < 1.0 and second[-1].distance_to(circle) < 1.0
-		var high: bool = via.y > 5.0 if route[2] > 0.0 else via.y < -1.0
+		var high: bool = via.y > route[2] if route[2] > 0.0 else via.y < route[2]
 		_check(ok and high, "the %s leads to the circle (at %.1f m)" % [route[0], via.y])
 
 

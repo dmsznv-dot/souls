@@ -5,6 +5,7 @@ extends RefCounted
 ## MultiMesh place thousands of them in a handful of draw calls.
 
 const NoirLighting = preload("res://scenes/fx/noir_lighting.gd")
+const FireFx = preload("res://scenes/fx/fire_fx.gd")
 
 
 static func vertex_material(roughness: float = 0.9) -> StandardMaterial3D:
@@ -298,8 +299,21 @@ static func flames(lifetime: float, amount: int, size: float, spread_radius: flo
 	glow.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	glow.vertex_color_use_as_albedo = true
 	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# The same soft tongue as the living fires (scenes/fx/fire_fx.gd), added over what is behind.
+	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow.albedo_texture = FireFx._texture(&"tongue" if size > 0.05 else &"spark")
+	glow.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	glow.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	quad.size = Vector2(size, size * (1.5 if size > 0.05 else 1.0))
 	quad.material = glow
 	fire.mesh = quad
+	fire.angle_min = -15.0
+	fire.angle_max = 15.0
+	var shape := Curve.new()
+	shape.add_point(Vector2(0.0, 0.6))
+	shape.add_point(Vector2(0.3, 1.0))
+	shape.add_point(Vector2(1.0, 0.3))
+	fire.scale_amount_curve = shape
 	fire.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	fire.emission_sphere_radius = spread_radius
 	fire.direction = Vector3.UP

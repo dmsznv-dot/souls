@@ -33,6 +33,14 @@ plant keeps its place (checked against the old layout: identical trunk list).
   light stands, flames lean with the wind (torches up to 22 degrees), and lantern glass and
   bonfire embers glow with a smaller swing from their own material copy. Profiles: lantern
   (sheltered), torch, bonfire. The bonfire's kindling tweens `ignition` from 0.13 to 1.
+- `scenes/fx/fire_fx.gd`: a living fire at any size, orange or violet. Soft textured tongues
+  (a small pixel teardrop, additive, growing then shrinking as they rise and lean with the
+  wind), a hot core at the root, sparks drifting up and out, a thin wisp of smoke, and a
+  `fire_light.gd` light. `kindle()` brings an unlit fire up over about a second with a puff of
+  sparks, `snuff()` puts it out. The hamlet's braziers, watch fire and hearths and the barrows'
+  violet grave fires use it; every older flame (`ForestProps.flames`: torches, campfires, the
+  bonfire) draws the same tongue texture. Rare fireflies drift over the bonfire's clearing, the
+  barrows' hollow and their circle.
 - `scenes/forest/foliage_wind.gdshader` sways firs, oaks and ferns from two global shader
   parameters (`forest_wind_xz`, `forest_gust`) that `Weather` sets from the shared wind. The
   bottom fifth of a tree barely moves; each instance has its own phase in `INSTANCE_CUSTOM`.

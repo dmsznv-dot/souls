@@ -35,14 +35,14 @@ const PALETTES := {
 
 func _ready() -> void:
 	var colors: Array = PALETTES.get(palette, PALETTES[&"orange"])
-	var tongues := _particles("Flames", _texture(&"tongue"), maxi(6, int(9 * size)), 0.62, 0.26 * size, true)
+	var tongues := _particles("Flames", _texture(&"tongue"), maxi(8, int(14 * size)), 0.62, 0.32 * size, true)
 	tongues.emission_sphere_radius = 0.06 * size
 	tongues.initial_velocity_min = 0.35 * size
 	tongues.initial_velocity_max = 0.8 * size
 	tongues.gravity = Vector3(0, 1.4 * size, 0)
 	tongues.color_ramp = _ramp([[0.0, Color(colors[0], 0.0)], [0.12, Color(colors[0], 0.95)], [0.45, Color(colors[1], 0.8)], [1.0, Color(colors[2], 0.0)]])
 	tongues.scale_amount_curve = _curve([[0.0, 0.55], [0.3, 1.0], [1.0, 0.35]])
-	var core := _particles("CoreFlames", _texture(&"glow"), 3, 0.32, 0.3 * size, true)
+	var core := _particles("CoreFlames", _texture(&"glow"), 4, 0.32, 0.42 * size, true)
 	core.emission_sphere_radius = 0.03 * size
 	core.initial_velocity_min = 0.05
 	core.initial_velocity_max = 0.2 * size

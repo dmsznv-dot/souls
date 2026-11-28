@@ -11,13 +11,14 @@ Kenney created the models below and released these packs under Creative Commons 
 | Pack | Files under `assets/environment/` | Use in the game |
 | --- | --- | --- |
 | [Modular Dungeon Kit](https://kenney.nl/assets/modular-dungeon-kit) | `modular-dungeon-kit/gate.glb`, `modular-dungeon-kit/template-floor.glb`, `modular-dungeon-kit/template-wall-half.glb` | Return gate, memorial terraces and burial walls |
-| [Graveyard Kit](https://kenney.nl/assets/graveyard-kit) | `graveyard-kit/iron-fence.glb`, `graveyard-kit/gravestone-decorative.glb`, `graveyard-kit/urn-round.glb` | Cloister railings, weathered memorials and urns |
+| [Graveyard Kit](https://kenney.nl/assets/graveyard-kit) | `graveyard-kit/` (the whole kit with `Textures/colormap.png`; `iron-fence`, `gravestone-decorative` and `urn-round` are the earlier copies) | Cloister railings, weathered memorials and urns; the Barrow Downs' graves, borders, crypts, the great crypt, fire baskets and lamp posts |
 | [Prototype Kit](https://kenney.nl/assets/prototype-kit) | `prototype-kit/column-rounded-low.glb` | Scale reference retained as a pair of urn supports |
 | [Retro Fantasy Kit](https://kenney.nl/assets/retro-fantasy-kit) 2.0 | `retro-fantasy-kit/` (the whole kit with its `Textures/`) | The Ashen Hamlet's walls, windows, roofs, beams, floors, stairs, parapets, gate wall, barrels and crates |
 | [Castle Kit](https://kenney.nl/assets/castle-kit) 2.0 | `castle-kit/flag-banner-long.glb` and five more pieces (door, gate, metal gate, short and wide flags) with `Textures/colormap.png` | The hamlet's banners (the rest is kept for later zones) |
-| [Furniture Kit](https://kenney.nl/assets/furniture-kit) 2.0 | `furniture-kit/`: beds, benches, bookcases, chairs, tables, side tables, coat rack, rugs, books, pillow | Furniture inside the hamlet's three open houses |
+| [Furniture Kit](https://kenney.nl/assets/furniture-kit) 2.0 | `furniture-kit/`: beds, bunk bed, benches, bookcases (open, closed, wide, low), chairs, tables, side tables, bar counter and stools, coat rack, rugs, books, pillow | Furniture inside the hamlet's barracks, tavern and home |
+| [Fantasy Town Kit](https://kenney.nl/assets/fantasy-town-kit) 2.0 | `fantasy-town-kit/` (the whole kit with `Textures/colormap.png`) | The hamlet's carts, market stalls, stools and lantern posts (the rest is kept for later zones) |
 
-The Retro Fantasy, Castle and Furniture kits were downloaded from kenney.nl; each folder keeps the kit's `License.txt`. Their materials are copied at run time, darkened, switched to nearest filtering and the project's toon light; the files are unchanged.
+The Retro Fantasy, Castle, Furniture, Fantasy Town and (full) Graveyard kits were downloaded from kenney.nl; each folder keeps the kit's `License.txt`. Their materials are copied at run time, darkened, switched to nearest filtering and the project's toon light; the files are unchanged.
 
 The Modular Dungeon GLBs came from the [aya-assets snapshot](https://github.com/alexan11111/aya-assets/tree/20cbf1b40c4d55f31039cd9c546ebbb4ad99e3d1/kenney/modular-dungeon-kit). Their source filenames have the prefix `modular-dungeon-kit--`. The Graveyard and Prototype files came from the [tge-assets snapshot](https://github.com/Hidencod/tge-assets/tree/e5bd31ec8b339b25d66dd5816a21dd517bd1ae87/packs). The GLBs retain their original embedded colormaps. Godot uses project-authored limestone, aged iron and old bronze materials to match the surrounding ruin.
 
