@@ -85,6 +85,24 @@ everything a foe holds.
 - Sightings: a player who vanished behind a wall between two sight checks was remembered on the
   far side.
 
+## Fixes from playing past the bonfire
+
+Foes past the bonfire got lost, walked past the hero, struck at nothing or the wrong way. An
+audit of every kind in every zone inside the forest (where the Barrow Downs and the Ashen Hamlet
+sit turned 90 degrees across its axis) found five causes, all fixed:
+
+| Cause | Fix |
+| --- | --- |
+| The AI aims with world directions but wrote them to the heading's local yaw; under a turned zone every foe faced 90 degrees off (strikes 60-170 degrees from the hero). | `guard.gd` levels a foe's body with the world when it enters it and hands the zone's turn to the heading, so local yaw is world yaw everywhere. |
+| Sight ran hip to hip: every headstone, low wall or rise of the ground hid a standing hero; foes in the downs did not see a hero 7 m in front of them. | Sight from the eyes (1.55 m) to the hero's head or chest: low cover hides only what is low. |
+| Move ranges were longer than the blows: a husk struck from 1.85 m with claws reaching 1.12 m, a ghoul from 1.85 with 0.94. | Every range's far end is the strike's measured reach (blade or claws ahead of the body in the cutting window) plus the hero's 0.39 m capsule, less a margin. |
+| A pounce's hop (a fixed 4.2 m/s up) kept the ghoul in the air past its cutting window, and its pace, recomputed over the whole flight each tick, slowed it a metre short. | The hop is timed to come down mid-window; the pace is what is left of the way over what is left of the time; it lands 0.85 m before the hero. |
+| A body risen from a grave or through a door only heard an alarm and went to look where the hero had stood. | Risen bodies turn to the hero and fight at once (`rouse`); an alert foe (searching) sees all round within its notice distance. |
+
+`tests/zone_foes.gd` (9) runs every kind in both turned zones inside the forest: noticed within
+1.5 s from 5 m, every blow facing the hero (within 15 degrees), every kind wounding a hero in
+reach, and the risen hunting at once.
+
 ## Checks
 
 `tests/tactics.gd` (23): solver scoring, legality, variation and replay with one seed; the last

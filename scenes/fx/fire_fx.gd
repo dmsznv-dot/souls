@@ -73,6 +73,10 @@ func _ready() -> void:
 	light.omni_attenuation = 1.1
 	light.position = Vector3(0, 0.35 * size, 0)
 	add_child(light)
+	if light_energy <= 0.0:
+		# A fire that only shows (many fires near each other share the lights of a few).
+		light.visible = false
+		light.light_energy = 0.0
 	_flicker = FireLight.new()
 	_flicker.name = "Flicker"
 	_flicker.profile = profile
@@ -112,7 +116,7 @@ func _apply() -> void:
 		part.emitting = _level > 0.05
 	if _flicker != null:
 		_flicker.ignition = _level
-	light.visible = _level > 0.01
+	light.visible = _level > 0.01 and light_energy > 0.0
 	if _level < 1.0 and _flicker == null:
 		light.light_energy = light_energy * _level
 

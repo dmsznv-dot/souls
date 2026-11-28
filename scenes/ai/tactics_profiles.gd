@@ -2,7 +2,10 @@ extends RefCounted
 ## The tactics of each kind of foe, from the enemy AI specification (starting values for
 ## tuning on Ash Court, Outer Ruins and Thornwood). A move's attack is &"light" or &"heavy" (the
 ## foe's own, set by its scene or weapon) or a DuelAttack. Ranges are start distances in metres
-## (capsule centres, XZ), cooldowns in physics ticks from the end of the move.
+## (capsule centres, XZ), cooldowns in physics ticks from the end of the move. A range's far
+## end is what the strike really reaches (its blade or claws ahead of the body in the cutting
+## window, measured on the rig) plus the hero's 0.39 m capsule, less a margin: beyond it the
+## blow cuts air.
 ##
 ## Roles without a profile (the courtyard watcher) and the Gatekeeper keep their own planning.
 
@@ -29,28 +32,28 @@ static func _make(role: StringName) -> Profile:
 		&"husk":
 			# I: walks in, rakes, reaches after a target that just stepped out of range.
 			p.tier = Profile.Tier.INSTINCT
-			p.band = Vector2(1.2, 1.8)
+			p.band = Vector2(0.9, 1.35)
 			p.can_reposition = false
 			p.can_retreat = false
 			p.variation = false
 			p.moves = [
-				{id = &"claw", attack = &"light", range = Vector2(1.0, 1.85), cooldown = 45, cost = 1, base = 40.0, tags = []},
-				{id = &"reach", attack = &"heavy", range = Vector2(1.7, 2.6), cooldown = 100, cost = 1, base = 34.0, tags = [&"reach"]},
+				{id = &"claw", attack = &"light", range = Vector2(0.7, 1.45), cooldown = 45, cost = 1, base = 40.0, tags = []},
+				{id = &"reach", attack = &"heavy", range = Vector2(1.45, 2.3), cooldown = 100, cost = 1, base = 34.0, tags = [&"reach"]},
 			]
 		&"spearman":
 			# II: holds its distance, counters with the thrust, lunges along an open line.
 			p.band = Vector2(2.1, 3.0)
 			p.moves = [
-				{id = &"thrust", attack = &"light", range = Vector2(1.5, 2.65), cooldown = 55, cost = 1, base = 44.0, tags = []},
+				{id = &"thrust", attack = &"light", range = Vector2(1.4, 2.55), cooldown = 55, cost = 1, base = 44.0, tags = []},
 				{id = &"lunge", attack = SPEAR_LUNGE, range = Vector2(2.4, 3.9), cooldown = 150, cost = 1, base = 32.0, tags = [&"lunge"]},
 			]
 		&"shield":
 			# II: shield up, short diagonal steps, a readable answer after a blocked blow.
-			p.band = Vector2(1.4, 2.3)
+			p.band = Vector2(1.2, 1.9)
 			p.moves = [
-				{id = &"strike", attack = &"light", range = Vector2(1.1, 2.05), cooldown = 50, cost = 1, base = 42.0, tags = []},
-				{id = &"heavy", attack = &"heavy", range = Vector2(1.3, 2.4), cooldown = 90, cost = 1, base = 30.0, tags = [&"distinct"]},
-				{id = &"counter", attack = &"light", range = Vector2(1.1, 2.05), cooldown = 120, cost = 1, base = 40.0, tags = [&"counter"]},
+				{id = &"strike", attack = &"light", range = Vector2(0.9, 1.75), cooldown = 50, cost = 1, base = 42.0, tags = []},
+				{id = &"heavy", attack = &"heavy", range = Vector2(1.0, 1.75), cooldown = 90, cost = 1, base = 30.0, tags = [&"distinct"]},
+				{id = &"counter", attack = &"light", range = Vector2(0.9, 1.75), cooldown = 120, cost = 1, base = 40.0, tags = [&"counter"]},
 			]
 		&"thrower":
 			# II: throws along a clear line, then moves to the next firing spot.
@@ -65,7 +68,7 @@ static func _make(role: StringName) -> Profile:
 			p.reaction_ticks = Vector2i(9, 13)
 			p.memory = true
 			p.moves = [
-				{id = &"claws", attack = &"light", range = Vector2(1.0, 1.85), cooldown = 55, cost = 1, base = 40.0, tags = []},
+				{id = &"claws", attack = &"light", range = Vector2(0.6, 1.25), cooldown = 55, cost = 1, base = 40.0, tags = []},
 				{id = &"pounce", attack = &"heavy", range = Vector2(2.3, 4.3), cooldown = 180, cost = 1, base = 40.0, tags = [&"leap"]},
 			]
 		&"brute":
@@ -75,7 +78,7 @@ static func _make(role: StringName) -> Profile:
 			p.memory = true
 			p.can_retreat = false
 			p.moves = [
-				{id = &"strike", attack = &"light", range = Vector2(1.6, 2.9), cooldown = 75, cost = 2, base = 42.0, tags = []},
+				{id = &"strike", attack = &"light", range = Vector2(1.3, 2.65), cooldown = 75, cost = 2, base = 42.0, tags = []},
 				{id = &"sweep", attack = BRUTE_SWEEP, range = Vector2(1.5, 3.0), cooldown = 210, cost = 2, base = 24.0, tags = [&"sweep"]},
 				{id = &"slam", attack = &"heavy", range = Vector2(1.7, 3.2), cooldown = 240, cost = 2, base = 30.0, tags = []},
 			]

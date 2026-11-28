@@ -144,6 +144,16 @@ var _approach_check_at := 0
 
 func _ready() -> void:
 	add_to_group(&"foes")
+	# Foes live under areas that may be turned in the world (the Barrow Downs and the Ashen
+	# Hamlet sit across the forest's axis). The body is levelled with the world and the turn
+	# handed to its heading, so a heading's own yaw is its world yaw everywhere: the AI aims
+	# with world directions and writes them to the heading.
+	var world_yaw := global_basis.get_euler().y
+	if absf(world_yaw) > 0.0001:
+		var at := global_position
+		global_basis = Basis.IDENTITY
+		global_position = at
+		_heading.rotation.y = wrapf(_heading.rotation.y + world_yaw, -PI, PI)
 	_post = global_position
 	_strafe_dir = 1.0 if randf() < 0.5 else -1.0
 	if not boss_enabled:
@@ -177,6 +187,20 @@ func is_engaged() -> bool:
 
 
 ## An ally raised the alarm: go and look where it was.
+## Risen for the hero (out of a grave, through a door): it turns to the hero and fights at once,
+## where an alarm only sends it to look. Sent to look, risen foes used to walk to where the
+## hero had stood and past a hero who had moved.
+func rouse() -> void:
+	if not ai_enabled or _combat.health <= 0.0 or not is_instance_valid(player):
+		return
+	var offset := player.global_position - global_position
+	_heading.rotation.y = atan2(-offset.x, -offset.z)
+	_last_seen = player.global_position
+	_sighted = player.global_position
+	_known = player.global_position
+	_engage()
+
+
 func hear_alarm(at: Vector3) -> void:
 	if not ai_enabled or _combat.health <= 0.0 or mode == Mode.HUNT:
 		return
@@ -352,6 +376,20 @@ func _after_action(previous: StringName) -> void:
 		_retreat = retreat_after_attack
 
 
+## From its eyes to the player's head or chest: low cover (headstones, a parapet, a rise of the
+## ground) hides a crouching body, not a standing one. The ray from the hips used to stop at
+## every gravestone, and foes walked past a player in plain view.
+func _line_of_sight() -> bool:
+	var space := get_world_3d().direct_space_state
+	var eye := global_position + Vector3.UP * 1.55
+	for height: float in [1.5, 1.05]:
+		var sight := PhysicsRayQueryParameters3D.create(eye, player.global_position + Vector3.UP * height, 1)
+		sight.exclude = [get_rid()]
+		if space.intersect_ray(sight).is_empty():
+			return true
+	return false
+
+
 func _think(delta: float) -> Vector3:
 	var offset := player.global_position - global_position
 	offset.y = 0.0
@@ -360,16 +398,17 @@ func _think(delta: float) -> Vector3:
 	if _sight_delay <= 0.0:
 		# Every 6-10 ticks within fighting distance, every 15-24 further out.
 		_sight_delay = (0.1 + 0.067 * _rng.randf()) if distance < 12.0 else (0.25 + 0.15 * _rng.randf())
-		var sight := PhysicsRayQueryParameters3D.create(
-			global_position + Vector3.UP, player.global_position + Vector3.UP, 1)
-		_visible = get_world_3d().direct_space_state.intersect_ray(sight).is_empty()
+		_visible = _line_of_sight()
 		if _visible:
 			# The last trustworthy sighting: where the ray actually reached the player.
 			_sighted = player.global_position
 	var facing := -_heading.global_basis.z
 	var in_cone := distance < 2.0 or facing.angle_to(offset.normalized()) <= deg_to_rad(view_angle * 0.5)
 	var heard := distance < 5.0 and bool(player.get(&"sprinting"))
-	var sees := _visible and distance <= notice_distance * (1.6 if mode == Mode.HUNT else 1.0) and (in_cone or mode == Mode.HUNT)
+	# Alert (searching after an alarm or a lost sight) it looks all round within its notice
+	# distance: a hero beside or behind an alert foe is found, not walked past.
+	var alert := mode == Mode.SEARCH and distance <= notice_distance * 0.85
+	var sees := _visible and distance <= notice_distance * (1.6 if mode == Mode.HUNT else 1.0) and (in_cone or mode == Mode.HUNT or alert)
 	var player_from_post := player.global_position.distance_to(_post)
 	match mode:
 		Mode.IDLE, Mode.RETURN, Mode.SEARCH:
@@ -748,14 +787,19 @@ func _leap_motion(_delta: float) -> Vector3:
 	if _combat.action_age < start or _combat.action_age > land:
 		return Vector3.INF
 	if is_on_floor() and _combat.action_age < start + 0.05:
-		velocity.y = 4.2
+		# A hop timed to come down at the middle of the cutting window: up at 1.3 g, down at
+		# 1.8 g (as _physics_process falls), so the airtime is vy / g x 1.423. A fixed 4.2 m/s
+		# kept a ghoul in the air past its window and every pounce landed harmless.
+		velocity.y = (land - start) * get_gravity().length() / 1.423
 	var to_target := _leap_target - global_position
 	to_target.y = 0.0
 	# A profiled leap aims at a checked landing spot; the old kind aims at the player.
 	var span: float = minf(to_target.length() - (0.0 if attack.landing_strike else 1.0), attack.leap)
 	if span <= 0.0:
 		return Vector3.ZERO
-	return to_target.normalized() * span / (land - start)
+	# What is left of the way over what is left of the time: dividing by the whole flight
+	# slowed the leap as it closed, and pounces came down a metre short of their mark.
+	return to_target.normalized() * span / maxf(land - _combat.action_age, 0.05)
 
 
 func _spin(delta: float) -> void:
@@ -1246,7 +1290,9 @@ func _line_clear(point: Vector3) -> bool:
 func _landing_for(target: Vector3) -> Vector3:
 	var flat := target - global_position
 	flat.y = 0.0
-	var span := flat.length() - 1.0
+	# Down 0.85 m before the target: bodies all but touching, the claws (0.77 m ahead of the
+	# body, the hero's capsule 0.39 m wide) well inside reach.
+	var span := flat.length() - 0.85
 	if span < 0.8:
 		return Vector3.INF
 	var direction := flat.normalized()

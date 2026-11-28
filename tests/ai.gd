@@ -54,8 +54,8 @@ func _test_tokens_and_spacing() -> void:
 	waiting_distances.sort()
 	var low: float = waiting_distances[int(waiting_distances.size() * 0.1)] if not waiting_distances.is_empty() else 0.0
 	# Husks waiting their turn keep pressing (the enemy AI spec), but stay outside their reach
-	# (1.85 m) instead of crowding the hero.
-	_check(mean > 1.9 and low > 1.3, "foes without a token wait just outside their reach (mean %.1f m, 10th percentile %.1f m)" % [mean, low])
+	# (their claws reach 1.45 m, measured on the rig) instead of crowding the hero.
+	_check(mean > 1.6 and low > 1.2, "foes without a token wait just outside their reach (mean %.1f m, 10th percentile %.1f m)" % [mean, low])
 
 
 func _test_perception() -> void:

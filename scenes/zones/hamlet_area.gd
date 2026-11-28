@@ -178,6 +178,8 @@ const PIECES_PATH_BARREL := "res://assets/environment/retro-fantasy-kit/detail-b
 const PIECES_PATH_CRATE := "res://assets/environment/retro-fantasy-kit/detail-crate.glb"
 ## Fires in the streets: the yard's watch fire, the square's braziers. [at, size].
 const STREET_FIRES := [[Vector3(18.0, 1.3, -24.0), 1.3], [Vector3(-10.0, 1.25, -80.0), 1.6], [Vector3(12.0, 1.25, -98.0), 1.6]]
+## Shut houses the fire has gutted: the gable segments of their roofs that have fallen in.
+const RUINED := {&"h2": [1], &"h9": [0, 1], &"h10": [0]}
 ## The lantern hanging in each of them.
 const INNER_LAMPS := {&"h3": Vector3(8.0, 2.1, -24.5), &"h4": Vector3(2.0, 2.1, -56.0), &"h5": Vector3(19.0, 2.2, -43.0)}
 ## The tall house's loft runs from here to its north wall, at the first storey's height.
@@ -326,12 +328,27 @@ func _detail_nodes() -> void:
 		var d: Detail = Detail.new(720 + _doors.keys().find(key))
 		for k in 3:
 			d.block(d.opaque, Vector3(0.25 + k * 0.5, DOOR_HEIGHT * 0.5, 0), Vector3(0.48, DOOR_HEIGHT, 0.08), d._jitter(Color(0.18, 0.13, 0.1), 0.1))
+		# Boarded shut from outside: planks nailed across (they go with the door when the dead
+		# inside force it).
+		for board: Array in [[0.55, 0.5], [1.5, -0.45], [2.1, 0.08]]:
+			for side: float in [-1.0, 1.0]:
+				d.block(d.opaque, Vector3(DOOR_WIDTH * 0.5, board[0], side * 0.07), Vector3(DOOR_WIDTH + 0.25, 0.16, 0.05),
+						d._jitter(Color(0.22, 0.17, 0.12), 0.1), Basis(Vector3(0, 0, 1), board[1]))
 		d.attach(leaf, "Leaf")
 		spec.leaf = leaf
 	ambient(Detail.mist(FOUNTAIN + Vector3(0, 0.6, 0), Vector3(12.0, 0.3, 12.0), 10))
 	# Living fires: the braziers, the yard's watch fire, the hearths.
 	for spec: Array in STREET_FIRES:
 		_fire(spec[0], spec[1], 5.5, 10.0)
+	# The dead town burns: flames out of broken windows (the first few cast light, the rest
+	# glow), and out of the gutted houses whose roofs have fallen in.
+	var lit := 0
+	for at: Vector3 in _burning_windows():
+		_fire(at, 1.9, 2.8 if lit < 5 else 0.0, 6.5)
+		lit += 1
+	for house: StringName in RUINED:
+		var r: Rect2 = HOUSES[house][0]
+		_fire(Vector3(r.get_center().x, STOREY * HOUSES[house][1] - 0.4, r.get_center().y), 2.8, 3.5, 11.0)
 	for house: StringName in HEARTHS:
 		var hearth: Array = HEARTHS[house]
 		var back: Vector2 = hearth[0]
@@ -516,8 +533,8 @@ func _house_detail(d: Detail, name: StringName, timber: Color) -> void:
 	var storeys: int = spec[1]
 	var enterable: bool = spec[2]
 	var height: float = STOREY * storeys
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(name)
+	for cell: Dictionary in _cells(name):
+		_wall_cell(d, cell, enterable)
 	var faces := _faces(r)
 	for face: StringName in faces:
 		var f: Array = faces[face]
@@ -525,22 +542,11 @@ func _house_detail(d: Detail, name: StringName, timber: Color) -> void:
 		var along: Vector3 = f[1]
 		var out: Vector3 = f[2]
 		var length: float = f[3]
-		var gaps := []
-		for door: Array in spec[3]:
-			if door[0] == face:
-				var u: float = door[1] if face in [&"n", &"w"] else length - float(door[1])
-				gaps.append(Vector2(u - DOOR_WIDTH * 0.5, u + DOOR_WIDTH * 0.5))
-		gaps.sort()
+		for gap: Vector2 in _gaps(spec, face, length):
+			_doorway(d, start, along, out, gap, enterable, timber)
 		for storey in storeys:
 			var y0 := STOREY * storey
-			var cursor := 0.0
-			for gap: Vector2 in (gaps if storey == 0 else []) + [Vector2(length, length)]:
-				if gap.x > cursor + 0.05:
-					_wall_cells(d, rng, start, along, out, cursor, gap.x, y0, storey, enterable)
-				if gap.y < length:
-					_doorway(d, start, along, out, gap, enterable, timber)
-				cursor = gap.y
-			# A beam along each storey, a little proud of the wall.
+	# A beam along each storey, a little proud of the wall.
 			var beam_at := start + along * (length * 0.5) + Vector3(0, y0 + STOREY - 0.31, 0) + out * (WALL * 0.5 + 0.12)
 			d.kit(KIT % "overhang", Transform3D(_basis(along * (length + 0.5), Vector3.UP, 1.0), beam_at), WOOD_TINT)
 	# Timber posts at the corners and a stone plinth.
@@ -554,8 +560,18 @@ func _house_detail(d: Detail, name: StringName, timber: Color) -> void:
 		var along: Vector3 = piece[1]
 		var size := Vector3(piece[2] + 0.4, 0.4, WALL + 0.36) if along.x != 0.0 else Vector3(WALL + 0.36, 0.4, piece[2] + 0.4)
 		d.block(d.opaque, piece[0] + Vector3(0, 0.2, 0), size, Color(0.2, 0.19, 0.18))
+	if not enterable:
+		# Nothing to see inside a shut house: a dark, burnt-out shell behind its walls (what
+		# shows through a forced door, or down into a house whose roof has fallen in).
+		var floor_top := height - (0.8 if RUINED.has(name) else 0.0)
+		d.block(d.opaque, Vector3(r.get_center().x, floor_top * 0.5, r.get_center().y), Vector3(r.size.x - 0.7, floor_top, r.size.y - 0.7), Color(0.025, 0.022, 0.02))
+		if RUINED.has(name):
+			for k in 7:
+				var spot := Vector3(r.position.x + 1.0 + fmod(k * 3.7, r.size.x - 2.0), floor_top, r.position.y + 1.0 + fmod(k * 2.3, r.size.y - 2.0))
+				d.blob(d.opaque, spot, 0.6, Vector3(1.4, 0.5, 1.1), Color(0.06, 0.05, 0.045))
+			d.block(d.glow, Vector3(r.get_center().x, floor_top + 0.03, r.get_center().y), Vector3(r.size.x * 0.4, 0.02, r.size.y * 0.3), Color(0.7, 0.22, 0.06))
 	if spec[4] == &"gable":
-		_gable(d, r, height)
+		_gable(d, r, height, RUINED.get(name, []))
 	else:
 		_flat_roof(d, name, r, height)
 	if enterable:
@@ -578,37 +594,119 @@ static func _basis(along: Vector3, up: Vector3, depth: float) -> Basis:
 	return Basis(along, up, along.cross(up).normalized() * depth)
 
 
-## One storey of wall between u0 and u1 on a face: panes about 2 m wide, stone below and
-## plaster above, windows in some (dark, a few lit, a few boarded). Open houses get the same
-## panes inside.
-func _wall_cells(d: Detail, rng: RandomNumberGenerator, start: Vector3, along: Vector3, out: Vector3,
-		u0: float, u1: float, y0: float, storey: int, inside: bool) -> void:
-	var count := maxi(1, roundi((u1 - u0) / 2.0))
-	var width := (u1 - u0) / count
-	var lower := storey == 0
-	for k in count:
-		var u := u0 + width * (k + 0.5)
-		var window := width > 1.2 and rng.randf() < (0.45 if lower else 0.65)
-		var kind := ("wall-pane-wood" if lower else "wall-pane-painted-wood") + ("-window" if window else "")
-		var tint := STONE_TINT if lower else PLASTER_TINT
-		var base := start + along * u + Vector3(0, y0, 0)
-		d.kit(KIT % kind, Transform3D(_basis(along * width, Vector3.UP * STOREY, 1.0), base + out * (WALL * 0.5 + 0.01)), tint)
-		if inside:
-			d.kit(KIT % kind, Transform3D(_basis(-along * width, Vector3.UP * STOREY, 1.0), base - out * (WALL * 0.5 + 0.01)), tint)
-		if not window:
-			continue
-		var glass := base + Vector3(0, STOREY * 0.505, 0) + out * (WALL * 0.5 + 0.07)
-		var face := _basis(along, Vector3.UP, 1.0)
-		var roll := rng.randf()
-		if roll < 0.22 or inside:
-			d.block(d.glow, glass, Vector3(width * 0.27, STOREY * 0.25, 0.02), Color(0.85, 0.55, 0.25) * (1.0 if roll < 0.22 else 0.6), face)
+func _gaps(spec: Array, face: StringName, length: float) -> Array:
+	var gaps := []
+	for door: Array in spec[3]:
+		if door[0] == face:
+			var u: float = door[1] if face in [&"n", &"w"] else length - float(door[1])
+			gaps.append(Vector2(u - DOOR_WIDTH * 0.5, u + DOOR_WIDTH * 0.5))
+	gaps.sort()
+	return gaps
+
+
+## Every wall pane of a house, storey by storey, cut round its doors into panes about 2 m wide:
+## {base (bottom middle, on the wall line), along, out, width, storey, window}. Pure and
+## deterministic: the detail (on a worker thread) draws them, the main thread finds the burning
+## windows among them.
+func _cells(name: StringName) -> Array:
+	var spec: Array = HOUSES[name]
+	var r: Rect2 = spec[0]
+	var cells := []
+	var faces := _faces(r)
+	for face: StringName in faces:
+		var f: Array = faces[face]
+		var start: Vector3 = f[0]
+		var along: Vector3 = f[1]
+		var out: Vector3 = f[2]
+		var length: float = f[3]
+		var gaps := _gaps(spec, face, length)
+		for storey in int(spec[1]):
+			var cursor := 0.0
+			var index := 0
+			for gap: Vector2 in (gaps if storey == 0 else []) + [Vector2(length, length)]:
+				if gap.x > cursor + 0.05:
+					var count := maxi(1, roundi((gap.x - cursor) / 2.0))
+					var width := (gap.x - cursor) / count
+					for k in count:
+						var u := cursor + width * (k + 0.5)
+						cells.append({base = start + along * u + Vector3(0, STOREY * storey, 0), along = along, out = out,
+								width = width, storey = storey, window = _window_kind(name, face, storey, index, width)})
+						index += 1
+				cursor = gap.y
+	return cells
+
+
+## A cell's window, from a hash of where it is (the same every build). Open houses glow from
+## inside; the dead town's shut houses are boarded, their glass broken, a few burning.
+func _window_kind(name: StringName, face: StringName, storey: int, index: int, width: float) -> StringName:
+	var roll := float(hash([String(name), String(face), storey, index]) % 1000) / 1000.0
+	var chance := 0.45 if storey == 0 else 0.65
+	if width <= 1.2 or roll >= chance:
+		return &""
+	var kind := float(hash([String(name), String(face), storey, index, 7]) % 1000) / 1000.0
+	if HOUSES[name][2]:
+		return &"lit" if kind < 0.35 else &"inner"
+	if storey > 0 and kind < 0.16:
+		return &"fire"
+	if kind < 0.55:
+		return &"boarded"
+	if kind < 0.85:
+		return &"broken"
+	return &"dark"
+
+
+func _wall_cell(d: Detail, cell: Dictionary, inside: bool) -> void:
+	var lower: bool = cell.storey == 0
+	var window: StringName = cell.window
+	var along: Vector3 = cell.along
+	var out: Vector3 = cell.out
+	var width: float = cell.width
+	var base: Vector3 = cell.base
+	var kind := ("wall-pane-wood" if lower else "wall-pane-painted-wood") + ("-window" if window != &"" else "")
+	var tint := STONE_TINT if lower else PLASTER_TINT
+	d.kit(KIT % kind, Transform3D(_basis(along * width, Vector3.UP * STOREY, 1.0), base + out * (WALL * 0.5 + 0.01)), tint)
+	if inside:
+		d.kit(KIT % kind, Transform3D(_basis(-along * width, Vector3.UP * STOREY, 1.0), base - out * (WALL * 0.5 + 0.01)), tint)
+	if window == &"":
+		return
+	var glass := base + Vector3(0, STOREY * 0.505, 0) + out * (WALL * 0.5 + 0.07)
+	var face := _basis(along, Vector3.UP, 1.0)
+	var pane := Vector3(width * 0.27, STOREY * 0.25, 0.02)
+	var frame := Color(0.12, 0.09, 0.07)
+	match window:
+		&"lit", &"inner":
+			d.block(d.glow, glass, pane, Color(0.85, 0.55, 0.25) * (1.0 if window == &"lit" else 0.6), face)
 			# The window's cross in front of the light.
-			d.block(d.opaque, glass + out * 0.02, Vector3(0.06, STOREY * 0.25, 0.03), Color(0.12, 0.09, 0.07), face)
-			d.block(d.opaque, glass + out * 0.02, Vector3(width * 0.27, 0.06, 0.03), Color(0.12, 0.09, 0.07), face)
-		elif roll < 0.4:
-			# Boarded up: two planks across.
-			for tilt: float in [-0.35, 0.3]:
-				d.block(d.opaque, glass + out * 0.04, Vector3(width * 0.42, 0.14, 0.05), d._jitter(Color(0.16, 0.12, 0.09), 0.1), face * Basis(Vector3(0, 0, 1), tilt))
+			d.block(d.opaque, glass + out * 0.02, Vector3(0.06, pane.y, 0.03), frame, face)
+			d.block(d.opaque, glass + out * 0.02, Vector3(pane.x, 0.06, 0.03), frame, face)
+		&"boarded":
+			# Nailed shut: three planks across, one askew.
+			d.block(d.opaque, glass + out * 0.01, pane + Vector3(0, 0, 0.01), Color(0.02, 0.02, 0.025), face)
+			for tilt: float in [-0.35, 0.05, 0.3]:
+				d.block(d.opaque, glass + out * 0.05 + Vector3(0, tilt * 0.25, 0), Vector3(width * 0.44, 0.13, 0.05), d._jitter(Color(0.17, 0.13, 0.1), 0.1),
+						face * Basis(Vector3(0, 0, 1), tilt))
+		&"broken", &"fire":
+			# The glass gone: a black hole, shards left in the frame, soot above.
+			d.block(d.opaque, glass + out * 0.01, pane + Vector3(0, 0, 0.01), Color(0.01, 0.01, 0.012), face)
+			var half := Vector2(pane.x, pane.y) * 0.5
+			for corner: Vector2 in [Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:
+				var c := glass + out * 0.035 + along * corner.x * half.x + Vector3(0, corner.y * half.y, 0)
+				d.triangle(d.opaque, c, c - along * corner.x * half.x * 0.55, c - Vector3(0, corner.y * half.y * 0.7, 0), Color(0.42, 0.46, 0.5))
+			var soot := 0.9 if window == &"fire" else 0.45
+			d.block(d.opaque, glass + Vector3(0, pane.y * 0.5 + soot * 0.5, 0) + out * 0.015, Vector3(pane.x * 1.3, soot, 0.01), Color(0.035, 0.03, 0.03), face)
+			if window == &"fire":
+				d.block(d.glow, glass + out * 0.02 + Vector3(0, -pane.y * 0.25, 0), Vector3(pane.x * 0.9, pane.y * 0.5, 0.01), Color(1.0, 0.45, 0.12), face)
+
+
+## The windows that burn: the main thread puts a living fire in each, a few with their light.
+func _burning_windows() -> Array:
+	var spots := []
+	for name: StringName in HOUSES:
+		for cell: Dictionary in _cells(name):
+			if cell.window == &"fire":
+				var at: Vector3 = cell.base + Vector3(0, STOREY * 0.505 - 0.25, 0) + (cell.out as Vector3) * (WALL * 0.5 + 0.12)
+				spots.append(at)
+	return spots
 
 
 ## A doorway: the wall over it, timber jambs and a lintel.
@@ -627,7 +725,7 @@ func _doorway(d: Detail, start: Vector3, along: Vector3, out: Vector3, gap: Vect
 
 ## A gable of the kit's slate roof: one piece across the house (eaves 0.5 m past the walls),
 ## repeated along the ridge so the slates keep their proportions.
-func _gable(d: Detail, r: Rect2, height: float) -> void:
+func _gable(d: Detail, r: Rect2, height: float, fallen: Array = []) -> void:
 	var ridge_along_z := r.size.y >= r.size.x
 	var span := (r.size.x if ridge_along_z else r.size.y) + 1.0
 	var run := (r.size.y if ridge_along_z else r.size.x) + 0.3
@@ -639,6 +737,16 @@ func _gable(d: Detail, r: Rect2, height: float) -> void:
 	var center := Vector3(r.get_center().x, height - 0.05, r.get_center().y)
 	for k in count:
 		var at := center + ridge * (-run * 0.5 + segment * (k + 0.5))
+		if k in fallen:
+			# Fallen in: charred rafters left standing against the sky, one snapped.
+			for j in 3:
+				var along := at + ridge * segment * (-0.35 + 0.35 * j)
+				for side: float in [-1.0, 1.0]:
+					var foot := along + across * side * span * 0.5
+					var top := along + Vector3.UP * rise * (0.55 if (j + int(side > 0)) % 3 == 0 else 1.0) + across * side * (0.0 if (j + int(side > 0)) % 3 else span * 0.22)
+					d.rod(d.opaque, foot, top, 0.09, 0.07, Color(0.05, 0.04, 0.035))
+			d.rod(d.opaque, at - ridge * segment * 0.5 + Vector3.UP * rise, at + ridge * segment * 0.2 + Vector3.UP * rise * 0.7, 0.1, 0.1, Color(0.05, 0.04, 0.035))
+			continue
 		d.kit(KIT % "roof", Transform3D(Basis(across * span, Vector3.UP * rise, ridge * segment), at), STONE_TINT)
 
 

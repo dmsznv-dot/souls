@@ -186,8 +186,8 @@ func _finish_emerging(point: Dictionary) -> void:
 	body.get_node(^"LockPoint").visible = true
 	body.ai_enabled = area.active
 	body.hold_attacks(_rng.randf_range(FIRST_BLOW.x, FIRST_BLOW.y))
-	if body.has_method(&"hear_alarm"):
-		body.hear_alarm(area.player.global_position)
+	if body.has_method(&"rouse"):
+		body.rouse()
 	point.state = State.ACTIVE
 
 
