@@ -83,18 +83,20 @@ static func _make(role: StringName) -> Profile:
 			# IV: the boss in the hamlet's square. Its second phase (at 55% health, after the
 			# blow in hand, with a change of stance) adds the turn and the long step.
 			p.tier = Profile.Tier.BOSS
-			p.band = Vector2(2.4, 4.2)
+			# Distances from its capsule centre (1 m wide) to the hero's: its claws reach about
+			# 2.3 m from its centre, so it closes in before it strikes.
+			p.band = Vector2(1.6, 2.4)
 			p.memory = true
 			p.can_retreat = false
 			p.can_reposition = false
 			p.reaction_ticks = Vector2i(12, 16)
 			p.moves = [
-				{id = &"sweep", attack = load(GROWN + "sweep.tres"), range = Vector2(1.6, 3.6), cooldown = 60, cost = 2, base = 40.0, tags = []},
-				{id = &"double", attack = load(GROWN + "double_a.tres"), follow = load(GROWN + "double_b.tres"), range = Vector2(1.4, 2.9),
+				{id = &"sweep", attack = load(GROWN + "sweep.tres"), range = Vector2(1.3, 2.5), cooldown = 60, cost = 2, base = 40.0, tags = []},
+				{id = &"double", attack = load(GROWN + "double_a.tres"), follow = load(GROWN + "double_b.tres"), range = Vector2(1.2, 2.3),
 						cooldown = 110, cost = 2, base = 38.0, tags = []},
-				{id = &"slam", attack = load(GROWN + "slam.tres"), range = Vector2(1.5, 3.3), cooldown = 200, cost = 2, base = 32.0, tags = []},
-				{id = &"spin", attack = load(GROWN + "spin.tres"), range = Vector2(1.2, 3.3), cooldown = 240, cost = 2, base = 30.0, tags = [&"phase2", &"spin"]},
-				{id = &"step", attack = load(GROWN + "step.tres"), range = Vector2(3.5, 5.0), cooldown = 180, cost = 2, base = 36.0, tags = [&"phase2", &"lunge"]},
+				{id = &"slam", attack = load(GROWN + "slam.tres"), range = Vector2(1.3, 2.8), cooldown = 200, cost = 2, base = 32.0, tags = []},
+				{id = &"spin", attack = load(GROWN + "spin.tres"), range = Vector2(1.2, 2.5), cooldown = 240, cost = 2, base = 30.0, tags = [&"phase2", &"spin"]},
+				{id = &"step", attack = load(GROWN + "step.tres"), range = Vector2(2.6, 4.2), cooldown = 180, cost = 2, base = 36.0, tags = [&"phase2", &"lunge"]},
 			]
 		_:
 			return null

@@ -89,14 +89,18 @@ shelves, chests, barrels, rugs, candles on the tables), kept off the ways betwee
 
 | Part | Layout |
 | --- | --- |
-| Outskirts | A yard with an awning and a lantern, two facades; the gate in a stone wall. Shut until `west_done` (its leaves carry the west stone's mark), then it swings open and stays open. |
+| Outskirts | A walled yard with an awning and a lantern; the town wall (battlements both sides) 2 m in front of the first houses, the gate between two stubby towers with banners. Shut until `west_done` (its leaves carry the west stone's mark), then it swings open and stays open. |
 | Main street | 6 m wide, houses both sides; a corner where it widens to 10 x 16 m for a fight; the second street 6 m wide. |
 | Houses | 10 silhouettes, 3 to walk through: off the main street into the back yard; the long house from the corner to the courtyard before the square (a second link); the tall house from the alley, stairs inside to its flat roof. Closed houses are solid to the eaves with boarded or dark windows. Doors 1.5 x 2.5 m. |
+| Tall house | Two storeys: a loft over its north half (two beds, a chest), reached from the stairs half way up; the stairs go on to a hatch in the roof, its lid thrown back. |
 | Roofs | The tall house's roof and the next one share an edge; low parapets keep the player up there; a lookout over the square; outside stairs (with a rail) run down into the courtyard. |
 | Before the square | A courtyard 28 x 8 m where the street, the long house and the roof stairs all arrive. |
 | Square | 28 x 28 m, two braziers, the dry fountain off centre (basin 0.85 m high, 6 m across, a pillar and a bowl) with 9 and 13 m to the sides. The boss comes in the next stage. |
 
-Doors and corners use the same emergence system as the graves (cap 6): a closed door swings
+Nine of the dead stand about the town from the start (two husks in the yard, husks in the main
+street, the long house and the house off the street, a crawler and a husk in the long house, a
+spearman in the second street and one on the roofs, a shieldbearer before the square).
+Doors and corners use the same emergence system as the graves (cap 8): a closed door swings
 open as the warning and the foe steps out over the threshold; at a corner the foe steps out
 from behind it. Groups: the main street (two doors), the corner (a door, a spearman by the long
 house, a crawler from the alley's end), the back yard (a husk from behind the shed), the
@@ -108,7 +112,7 @@ bake, so foes can path through them once they are open.
 
 ## Checks
 
-`tests/branches.gd` (42): the bonfire does not build the downs; the way stays shut until they
+`tests/branches.gd` (43): the bonfire does not build the downs; the way stays shut until they
 are built; the side way is clear; walking it builds them; inside, the zone, its activation and
 the place to rise; near the bonfire they stay, further back they are freed; both routes reach
 the circle on the navigation (ridge at about 8 m, hollow below 0); the cap holds; each route
@@ -119,26 +123,30 @@ while the story stays; the town gate shut before the west's event and open after
 and the houses-and-roofs way both reach the courtyard before the square, and it opens onto the
 square; walking the main street wakes its doors and foes step out; the east way builds the town;
 the boss lies in its pile, the courtyard does not start the fight, the square does (once);
-every move strikes with a limb; the slam's wave stops at the basin; the second phase comes
+every move strikes with the main body's claws, well out from its body; a hero standing in front of it is struck by its claws; the slam's wave stops at the basin; the second phase comes
 once; leaving the square calls the fight off; the fall is recorded once and the boss does not
 come back.
 
 ## The boss: the Grown-Together
 
-`scenes/characters/grown_rig.gd`: several bodies grown into one, built in code. A main torso
-hunched on two thick legs, a second torso out of its right shoulder, a third out of its back,
-five arms with their own poses. One body (a capsule 1 m wide, 3.6 m tall), one health pool
-(300), one lock point on the main torso; it does not stagger (steady, poise 100). Poses are key
-frames on the combat clock, so the limb that strikes on screen is the one that can hit: its
-forearm and hand are the blade segment.
+`scenes/characters/grown_rig.gd`: several dead bodies grown into one, built from the same jointed
+rig as the husks in the streets. The main body is a husk 1.7 times a man's size; a second husk
+grows out of its right shoulder, a third out of its left, a fourth out of its back (no legs,
+reaching), and a fifth hangs from its hip, its legs still walking in the air. Swollen flesh and
+wounds where they meet; soot-darkened skin. The main body strikes with mocap blows; the grown
+bodies writhe in their own rhythms (faster in the second phase) and the shoulder body joins its
+blows a beat behind. One body (a capsule 1 m wide, 3.6 m tall), one health pool (300), one lock
+point; it does not stagger (steady, poise 100). The main body's right claws are the blade, so
+the blow on screen is the blow that lands; it closes to 1.6-2.4 m before it strikes (its claws
+reach about 2.3 m from its centre).
 
 | Move | W / A / R | Notes |
 | --- | --- | --- |
-| Low sweep | 0.50 / 0.15 / 0.70 | the outer hand touches the cobbles, then sweeps across |
-| Double blow | 0.65 / 0.12, then 0.16 / 0.13 / 0.90 | the main torso chops, the shoulder body hooks 0.28 s later; if the player has left the front sector or the reach the string ends at the first blow |
-| Ground slam | 0.80 / 0.13 / 1.00 | all arms rise and come down; wave 2.7 m; the fountain's basin stops it |
-| Turn (phase 2) | 0.70 / 0.30 / 1.05 | the back arms open first, the body turns 330 degrees through the cut; only with the player at its side or close |
-| Long step (phase 2) | 0.75 / 0.15 / 0.95 | the main torso throws itself about 1.4 m forward along an open line |
+| Low sweep | 0.50 / 0.15 / 0.70 | a wide hook across (mocap); the shoulder body hooks with it |
+| Double blow | 0.65 / 0.12, then 0.16 / 0.13 / 0.90 | a raking scratch, then a cross blow 0.28 s later; if the player has left the front sector or the reach the string ends at the first blow |
+| Ground slam | 0.80 / 0.13 / 1.00 | an overhead blow into the cobbles; wave 2.7 m; the fountain's basin stops it |
+| Turn (phase 2) | 0.70 / 0.30 / 1.05 | the hook while the body turns 330 degrees through the cut; only with the player at its side or close |
+| Long step (phase 2) | 0.75 / 0.15 / 0.95 | it throws itself about 1.4 m forward along an open line, raking |
 
 At 55% health, after the blow in hand, it changes its stance (the back arms rise) and its second
 phase adds the turn and the step. It lies in a pile by the fountain until the player steps into

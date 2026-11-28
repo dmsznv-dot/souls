@@ -25,6 +25,8 @@ const RISE_TIME := 0.8
 var area: Node3D
 ## Most foes up at once in this zone (risen and rising).
 var cap := 7
+## A group's dead began to rise (by sight, by noise, or woken on purpose).
+signal group_woken(group: StringName)
 ## Shared with the forest: {"spent": {id: true}, "woken": {group: true}}.
 var state: Dictionary = {}
 var points: Array[Dictionary] = []
@@ -63,6 +65,7 @@ func wake(group: StringName, count: int = -1) -> int:
 	if not groups.has(group):
 		return 0
 	state["woken"][group] = true
+	group_woken.emit(group)
 	var dormant: Array = points.filter(func(p: Dictionary) -> bool: return p.group == group and p.state == State.DORMANT)
 	if dormant.is_empty():
 		return 0

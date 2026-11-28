@@ -239,6 +239,10 @@ func _test_boss() -> void:
 	hero_combat.max_health = 100000.0
 	hero_combat.health = 100000.0
 	var boss: CharacterBody3D = area.boss
+	# The town's other dead stand aside: only the boss's blows count here.
+	for foe in area.enemies():
+		if foe != boss:
+			foe.queue_free()
 	var rig = boss.get_node("Heading/Rig")
 	_check(is_instance_valid(boss) and not boss.ai_enabled and rig.risen < 0.1, "the boss lies in its pile by the fountain")
 	hero.global_position = area.to_global(Vector3(4, 0.1, -70))
@@ -260,9 +264,11 @@ func _test_boss() -> void:
 		while combat.action_age < attack.windup + attack.active * 0.5:
 			await physics_frame
 		var segment: PackedVector3Array = rig.blade_segment()
-		if segment.size() != 2 or segment[0].distance_to(segment[1]) < 0.8:
+		var reach := Vector2(segment[1].x - boss.global_position.x, segment[1].z - boss.global_position.z).length() if segment.size() == 2 else 0.0
+		if reach < 1.2:
 			limbs_ok = false
-	_check(limbs_ok, "every move strikes with a limb (a forearm and hand in its cutting window)")
+			printerr("  ", move, " reach ", reach)
+	_check(limbs_ok, "every move strikes with the main body's claws, well out from its body")
 	# The slam's wave does not cross the fountain's basin.
 	await _until(func() -> bool: return combat.action == &"")
 	boss.global_position = area.to_global(area.FOUNTAIN + Vector3(0, 0, 5.2))
@@ -275,6 +281,20 @@ func _test_boss() -> void:
 	await _ticks(130)
 	_check(hero_combat.health == before, "crouched behind the basin, the slam's wave does not reach")
 	hero.set_physics_process(true)
+	# Standing still in front of it, the hero is caught by its claws, not only by the wave.
+	boss.global_position = area.to_global(Vector3(-4, 0.0, -83))
+	hero.global_position = area.to_global(Vector3(-4, 0.1, -80.6))
+	boss.ai_enabled = true
+	var clawed := false
+	for i in 900:
+		var health: float = hero_combat.health
+		await physics_frame
+		if hero_combat.health < health and combat.action != &"grown_slam":
+			clawed = true
+			break
+	boss.ai_enabled = false
+	_check(clawed, "a hero standing in front of it is struck by its claws")
+	await _until(func() -> bool: return combat.action == &"")
 	# The second phase, once.
 	var phases := []
 	boss.phase_changed.connect(func(phase: int) -> void: phases.append(phase))
