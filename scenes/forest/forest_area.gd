@@ -23,6 +23,7 @@ const Compositions = preload("res://scenes/forest/thornwood_compositions.gd")
 const Crossing = preload("res://scenes/zones/crossing_area.gd")
 const Belfry = preload("res://scenes/zones/belfry_area.gd")
 const Barrows = preload("res://scenes/zones/barrows_area.gd")
+const Hamlet = preload("res://scenes/zones/hamlet_area.gd")
 const Props = preload("res://scenes/forest/forest_props.gd")
 const NoirLighting = preload("res://scenes/fx/noir_lighting.gd")
 const Combatant = preload("res://scenes/duel/combat/combatant.gd")
@@ -59,6 +60,7 @@ var compositions
 var crossing: Crossing
 var belfry: Belfry
 var barrows: Barrows
+var hamlet: Hamlet
 ## Story flags and per-zone state that outlive the zones (they are freed when far behind):
 ## "west_done", "boss_done", spent graves...
 var progress: Dictionary = {}
@@ -186,6 +188,14 @@ func _build_zones(_tree: SceneTree) -> void:
 	barrows.rotation.y = PI * 0.5
 	barrows.story.connect(func(text: String) -> void: story.emit(text))
 	_side_gate(barrows, World.MIN.x + 3.0, World.WEST_Z)
+	# East: the Ashen Hamlet, facing east (their -Z is the forest's +X).
+	hamlet = Hamlet.new()
+	hamlet.name = "AshenHamlet"
+	add_child(hamlet)
+	hamlet.position = world.point(World.MAX.x - 1.0, World.EAST_Z)
+	hamlet.rotation.y = -PI * 0.5
+	hamlet.story.connect(func(text: String) -> void: story.emit(text))
+	_side_gate(hamlet, World.MAX.x - 3.0, World.EAST_Z)
 	for area in zone_areas():
 		area.progress = progress
 		area.foe_spawned.connect(func(foe: CharacterBody3D) -> void: foe_spawned.emit(foe))
@@ -208,7 +218,7 @@ func _side_gate(area: Node3D, x: float, z: float) -> void:
 
 
 func zone_areas() -> Array:
-	return [crossing, belfry, barrows].filter(func(area: Node3D) -> bool: return area != null)
+	return [crossing, belfry, barrows, hamlet].filter(func(area: Node3D) -> bool: return area != null)
 
 
 ## The zones are built when the player comes near and freed when they are far behind (with a

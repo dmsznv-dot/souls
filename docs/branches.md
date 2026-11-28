@@ -65,19 +65,46 @@ The ridge wakes only its own group; the hollow wakes all three of its groups. Sp
 spent through unloading within an attempt; a rest at the bonfire (or a rise) puts them all back
 to sleep. The story is not reset.
 
+## East: the Ashen Hamlet (`scenes/zones/hamlet_area.gd`)
+
+About 48 x 106 m, flat, built from one description of the town: the same house list gives the
+colliders (main thread, paced) and the visuals (a worker thread). Soot-stained plaster, dark
+timber, slate and wet cobbles; the warmth is in the windows and the lamps. Weather preset
+`hamlet`: steady rain.
+
+| Part | Layout |
+| --- | --- |
+| Outskirts | A yard with an awning and a lantern, two facades; the gate in a stone wall. Shut until `west_done` (its leaves carry the west stone's mark), then it swings open and stays open. |
+| Main street | 6 m wide, houses both sides; a corner where it widens to 10 x 16 m for a fight; the second street 6 m wide. |
+| Houses | 10 silhouettes, 3 to walk through: off the main street into the back yard; the long house from the corner to the courtyard before the square (a second link); the tall house from the alley, stairs inside to its flat roof. Closed houses are solid to the eaves with boarded or dark windows. Doors 1.5 x 2.5 m. |
+| Roofs | The tall house's roof and the next one share an edge; low parapets keep the player up there; a lookout over the square; outside stairs (with a rail) run down into the courtyard. |
+| Before the square | A courtyard 28 x 8 m where the street, the long house and the roof stairs all arrive. |
+| Square | 28 x 28 m, two braziers, the dry fountain off centre (basin 0.85 m high, 6 m across, a pillar and a bowl) with 9 and 13 m to the sides. The boss comes in the next stage. |
+
+Doors and corners use the same emergence system as the graves (cap 6): a closed door swings
+open as the warning and the foe steps out over the threshold; at a corner the foe steps out
+from behind it. Groups: the main street (two doors), the corner (a door, a spearman by the long
+house, a crawler from the alley's end), the back yard (a husk from behind the shed), the
+second street (a door), the courtyard before the square (a door, a spearman). The square's
+houses stay shut.
+
+Gates that open later (the town gate, the downs' latched gate) are kept out of the navigation
+bake, so foes can path through them once they are open.
+
 ## Checks
 
-`tests/branches.gd` (23): the bonfire does not build the downs; the way stays shut until they
+`tests/branches.gd` (33): the bonfire does not build the downs; the way stays shut until they
 are built; the side way is clear; walking it builds them; inside, the zone, its activation and
 the place to rise; near the bonfire they stay, further back they are freed; both routes reach
 the circle on the navigation (ridge at about 8 m, hollow below 0); the cap holds; each route
 raises the dead; the ridge wakes only its group, the hollow all three of its own; the stone
 turns once, opens the gate and tells the story once; after unloading and building again the gate
 is open, the stone turned and spent graves spent; a rest wakes nothing but puts graves to sleep
-while the story stays.
+while the story stays; the town gate shut before the west's event and open after; the streets
+and the houses-and-roofs way both reach the courtyard before the square, and it opens onto the
+square; walking the main street wakes its doors and foes step out; the east way builds the town.
 
 ## Next
 
-The east branch (the Ashen Hamlet: gate shut until `west_done`, the main street, two houses to
-walk through, a chain of roofs, the courtyard before the square), doors and corners for the
-emergence system, the square with the fountain and the boss.
+The boss in the square (the Grown-Together), its arena trigger, leaving and returning, and the
+victory flag.

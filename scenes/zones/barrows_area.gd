@@ -246,13 +246,7 @@ func _fence() -> void:
 	_gate_panel.position = point(GATE.x, FENCE_Z)
 	var view := _panel(mesh, Vector3.ZERO, Vector3(GATE.y - GATE.x, 0, 0), 2.1, false)
 	view.reparent(_gate_panel, false)
-	var holder := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(GATE.y - GATE.x, 2.4, 0.2)
-	holder.shape = shape
-	_geometry.add_child(holder)
-	holder.position = point((GATE.x + GATE.y) * 0.5, FENCE_Z) + Vector3(0, 1.2, 0)
-	_gate_body = holder
+	_gate_body = movable(point((GATE.x + GATE.y) * 0.5, FENCE_Z) + Vector3(0, 1.2, 0), Vector3(GATE.y - GATE.x, 2.4, 0.2))
 	d.attach(_visual, "FencePosts")
 	_apply_progress()
 

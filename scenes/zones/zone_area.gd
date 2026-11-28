@@ -353,6 +353,21 @@ func box(center: Vector3, size: Vector3, mat: Material, yaw: float = 0.0, solid:
 	return view
 
 
+## A solid shape on its own body, outside the navigation bake: a gate that opens later.
+func movable(center: Vector3, size: Vector3) -> CollisionShape3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	_content.add_child(body)
+	var holder := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	holder.shape = shape
+	body.add_child(holder)
+	holder.position = center
+	return holder
+
+
 ## A sloped slab from `from` to `to` (centres of its top edge ends), width across.
 func ramp(from: Vector3, to: Vector3, width: float, thickness: float, mat: Material) -> void:
 	var run := to - from
@@ -479,7 +494,8 @@ func _bake_navigation(streamed: bool = false) -> void:
 	mesh.cell_size = 0.25
 	mesh.cell_height = 0.25
 	var data := NavigationMeshSourceGeometryData3D.new()
-	NavigationServer3D.parse_source_geometry_data(mesh, data, self)
+	# Only the zone's lasting geometry: gates that open later are kept out (see movable()).
+	NavigationServer3D.parse_source_geometry_data(mesh, data, _geometry)
 	if streamed:
 		# On a worker thread while the player is elsewhere; this frame stays light.
 		NavigationServer3D.bake_from_source_geometry_data_async(mesh, data, func() -> void: _navigation_baked.emit.call_deferred())

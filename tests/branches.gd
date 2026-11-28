@@ -4,6 +4,7 @@ extends SceneTree
 
 const FOREST := "res://scenes/forest/forest.tscn"
 const BARROWS := "res://scenes/zones/barrows.tscn"
+const HAMLET := "res://scenes/zones/hamlet.tscn"
 
 var _checks := 0
 var _failures := 0
@@ -18,6 +19,9 @@ func _run() -> void:
 	await _test_routes()
 	await _test_graves_by_route()
 	await _test_stone_and_progress()
+	await _test_hamlet_gate_and_routes()
+	await _test_hamlet_doors()
+	await _test_east_way()
 	print("Branches: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 
@@ -146,6 +150,78 @@ func _test_stone_and_progress() -> void:
 	await _ticks(2)
 	_check(area.emergence.points[0].state == area.emergence.State.DORMANT and area.progress.get("west_done", false),
 		"a rest puts the graves back to sleep; the story stays")
+
+
+## The town's gate is shut until the west's stone is turned; then it opens for good. Two ways
+## lead to the courtyard before the square: the streets, and through houses and over roofs.
+func _test_hamlet_gate_and_routes() -> void:
+	change_scene_to_file(HAMLET)
+	await scene_changed
+	var area := current_scene.get_node("Area")
+	await _until(func() -> bool: return area.prepared)
+	await _ticks(30)
+	var space := (area as Node3D).get_world_3d().direct_space_state
+	var through := PhysicsRayQueryParameters3D.create(area.to_global(Vector3(0, 1.2, -11.0)), area.to_global(Vector3(0, 1.2, -17.0)), 1)
+	_check(not space.intersect_ray(through).is_empty() and not area._gate_body.disabled, "before the west's event the town gate is shut")
+	area.progress["west_done"] = true
+	await _ticks(60)
+	_check(space.intersect_ray(through).is_empty(), "after it the gate stands open")
+	var map: RID = (area.get_node("Content/Navigation") as NavigationRegion3D).get_navigation_map()
+	var start: Vector3 = area.to_global(Vector3(0, 0, -3))
+	var forecourt: Vector3 = area.to_global(Vector3(4, 0, -70))
+	var street := NavigationServer3D.map_get_path(map, start, forecourt, true)
+	_check(street.size() > 1 and street[-1].distance_to(forecourt) < 1.0, "the streets lead to the courtyard before the square")
+	var roof: Vector3 = area.to_global(Vector3(17.0, area.ROOF_Y + 0.2, -56.0))
+	var up := NavigationServer3D.map_get_path(map, area.to_global(Vector3(17, 0, -25)), roof, true)
+	var down := NavigationServer3D.map_get_path(map, roof, forecourt, true)
+	_check(up.size() > 1 and up[-1].distance_to(roof) < 1.0, "from the back yard the tall house's stairs lead onto the roofs")
+	_check(down.size() > 1 and down[-1].distance_to(forecourt) < 1.0, "and the outside stairs lead down into the courtyard")
+	var square: Vector3 = area.to_global(Vector3(-8, 0, -88))
+	var arena := NavigationServer3D.map_get_path(map, forecourt, square, true)
+	_check(arena.size() > 1 and arena[-1].distance_to(square) < 1.0, "the courtyard opens onto the square, round the fountain")
+
+
+## Walking the main street wakes its doors: a door swings, then a foe steps over the threshold.
+func _test_hamlet_doors() -> void:
+	change_scene_to_file(HAMLET)
+	await scene_changed
+	var area := current_scene.get_node("Area")
+	area.progress["west_done"] = true
+	await _until(func() -> bool: return area.prepared)
+	var hero := current_scene.get_node("Player") as CharacterBody3D
+	var combat := hero.get_node("Combat")
+	combat.max_health = 100000.0
+	combat.health = 100000.0
+	hero.set_physics_process(false)
+	for z in range(-10, -34, -2):
+		hero.global_position = area.to_global(Vector3(0, 0.1, z))
+		await _ticks(6)
+	await _ticks(60)
+	_check(area.emergence.state["woken"].has(&"street_a"), "walking the main street wakes its houses")
+	var opened := false
+	for key in area._doors:
+		var leaf = area._doors[key].leaf
+		if key.begins_with("h1") or key.begins_with("h2"):
+			opened = opened or (is_instance_valid(leaf) and absf(angle_difference(leaf.rotation.y, area._doors[key].yaw)) > 0.5)
+	var up: int = area.emergence.up_count()
+	_check(opened and up >= 1 and up <= area.emergence.cap, "a door swings open and foes step out (%d up)" % up)
+
+
+## The east way out of the clearing builds the town as the player walks it.
+func _test_east_way() -> void:
+	change_scene_to_file(FOREST)
+	await scene_changed
+	var area := current_scene.get_node("Area")
+	while not area.built:
+		await physics_frame
+	var hero := current_scene.get_node("Player") as CharacterBody3D
+	var world = area.world
+	hero.global_position = area.to_global(world.point(40.0, world.EAST_Z)) + Vector3(0, 1.0, 0)
+	await _until(func() -> bool: return area.hamlet.prepared)
+	_check(area.hamlet.prepared and area._side_gates[area.hamlet].disabled, "walking the east way builds the Ashen Hamlet")
+	hero.global_position = area.hamlet.entrance_transform().origin + Vector3(0, 0.3, 0)
+	await _ticks(20)
+	_check(area.zone == &"hamlet" and hero.is_on_floor(), "its outskirts are reached on foot from the bonfire")
 
 
 func _until(done: Callable, limit: int = 900) -> void:
