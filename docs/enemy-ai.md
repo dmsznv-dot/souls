@@ -1,0 +1,105 @@
+# Enemy AI
+
+Follows the enemy AI specification (code snapshot `53a7f66`). Numbers are starting values for
+tuning; HP, armour and damage are unchanged.
+
+## Layers
+
+- `scenes/duel/guard.gd` keeps the outer modes (IDLE, HUNT, SEARCH, RETURN), perception,
+  alarms, leash and the motor. In HUNT a foe with a tactics profile runs the tactics layer; the
+  courtyard watcher (no profile) and the Ash Gatekeeper keep their own planning.
+- `scenes/ai/tactics_profile.gd` (`EnemyTacticsProfile`): tier, working band, hysteresis,
+  reaction ticks, whether it may reposition or retreat, memory, variation, and the moves (attack,
+  start range, cooldown, token cost, base score, tags).
+- `scenes/ai/tactics_profiles.gd`: the profiles per role.
+- `scenes/ai/tactics_solver.gd`: `base + 25 range_fit + 20 cue + 15 space + 10 role -
+  repeat_penalty - risk` (last move -20, twice in three -12 more); picks among moves within 8
+  points of the best with the foe's own seeded generator, or the best when variation is off.
+
+| Role | Tier | Band | Moves |
+| --- | --- | --- | --- |
+| Husk / Hollow | I | 1.2-1.8 m | claw; reach (the lunge) only after the target stepped out of the near band. No reposition, no retreat, no variation |
+| Spearman | II | 2.1-3.0 m | thrust; long lunge (new `spear_lunge.tres`) only along an open corridor; steps back when crowded, then decides again |
+| Shieldbearer / Bone Sentry | II | 1.4-2.3 m | strike; the sentry's own heavy; the shield's answer within 1 s of a blocked blow, player in front |
+| Cinder Thrower | II | 5-8 m | throw only along a line clear of walls and allies; after a throw it moves to another spot; one step away when crowded |
+| Crawler (ghoul) | III | 2.5-4.7 m | claws; pounce only with a checked landing; reacts in 9-13 ticks; remembers |
+| Brute | III | 2.1-3.4 m | stepping blow; slam; wide sweep (new `brute_sweep.tres`, body turns 150 degrees through the cut) only against a flank and with the sides clear; remembers |
+
+## Perception and reactions
+
+- Sight is sampled every 6-10 ticks near, 15-24 far, phases spread by instance id. The last
+  sighting is where the ray actually reached the player; between samples the live position is
+  used only while it stays within 1.5 m of it, and for 0.25 s after sight is lost. After that the
+  foe goes to the last sighting; there (or after 6 s) it searches for 5 s, then returns. A foe
+  that cannot move searches after 2.5 s. Allies' alarms give a place, not the player.
+- A cue (a windup by its action serial, a stumble, a recovery) is recorded the first time it is
+  seen with one reaction time drawn for it (12-17 ticks, 9-13 for quick foes). A dodge and a
+  punish are decided once per cue; a swing the foe cannot see is no cue. The roll checks its way
+  out (capsule and floor) before it starts and may begin up to 0.07 s before the blow.
+- Tier III-IV remember up to four facts for 5 s: the player backing off (+8 to the lunge or the
+  pounce after two) and working one flank (+10 to the sweep after two).
+
+## Intents and motor
+
+Re-decided every 6-10 ticks or on an event (sight changed, the chosen move became illegal, the
+player left the band past its hysteresis). Intents last 14-27 ticks; a retreat or a reposition
+runs to its point (or its time) and then the foe decides again: a step back is never followed
+by an automatic lunge.
+
+- Close: a straight step in sight when the capsule probe is clear (checked every 6 ticks), the
+  navigation path otherwise; it eases off before the stop. Without a token it stops at the
+  outer edge of its band.
+- Attack: a short step into range, a token, a beat of reaction, a fresh check of the move
+  (range, sight, the corridor, the landing, the arc), then the start. Waiting for a token it
+  keeps just outside its reach and keeps its place in the queue; quick foes shift sideways.
+- Reposition: 2-4 side spots at 65-115 degrees, 0.7-1.5 m, the current side first, checked by
+  probe and clear of allies.
+- Retreat: 0.6-1.1 m straight back or on a back diagonal, only onto checked ground.
+- Probes (`_probe`): the foe's own capsule cast along the way on the world layer, then floor rays
+  at half and full length (no drop or rise over 0.3 m). `_landing_for`: a spot a metre short of
+  the player, floor within 0.6 m, no ceiling, the arc sampled against walls.
+
+## Special moves
+
+- Combat leaps (`landing_strike`): damage only after a real touchdown inside the active window;
+  a leap that never lands does none. The forest's `leap_in` ambush is not an attack and never
+  hurts.
+- The Gatekeeper's backstep-and-charge decides again after the step (only across an open gap
+  of 2.6-6.5 m); with no room behind it uses its close cuts instead.
+
+## Director
+
+Reservations for a move a short step away, lapsing after 15 ticks unless the attack starts; one
+pending reservation at a time; starts of different foes 27+ ticks apart; budget 3 (ordinary 1,
+heavy 2) with no exceptions; a foe waiting 3 s with a legal move goes before newer requests and
+keeps its place for 1.5 s if it steps aside. Death, leaving the fight, AI off and unloading clear
+everything a foe holds.
+
+## Fixed along the way
+
+- Zone foes took their post (the leash centre) at the zone's origin because they were placed
+  after entering the tree: they walked home instead of fighting.
+- Husks and crawlers missed every blow: the husk's rake reached furthest before the cutting
+  window opened (the clip is now retimed), and crawlers used a sword clip that kept their claws
+  behind them (they rake now).
+- Sightings: a player who vanished behind a wall between two sight checks was remembered on the
+  far side.
+
+## Checks
+
+`tests/tactics.gd` (23): solver scoring, legality, variation and replay with one seed; the last
+sighting behind a wall; one reaction per seen swing and none for a hidden one; no straight
+retreat into a wall; pounce landing short of the player, damage only on landing, a wall rules it
+out; the sweep only against a flank, turning the body; reservations, the 27-tick spacing and the
+budget in a pack. `tests/ai.gd` now checks that waiting husks stay outside their reach (the spec
+lets them press) and the spec's G2 (a heavy's queue wait) instead of the time between its swings.
+
+## Not done yet
+
+- Sector reservation around the target (one melee claimant per place) beyond keeping waiting
+  foes outside their reach and clear of allies.
+- Hitstop-aware scheduling of dangerous windows and an "overlapping AoE" check.
+- Replay of recorded player input (R1) and the per-foe decision log file; F2 shows the nearest
+  foe's mode, intent, sight, token and refused moves.
+- Retimed windows from the spec's attack matrix for existing moves (the current, already tuned
+  timings are kept; the new lunge and sweep use the spec's).

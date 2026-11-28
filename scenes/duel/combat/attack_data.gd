@@ -45,6 +45,12 @@ enum DamageType { SLASH, PIERCE, IMPACT, MAGIC }
 @export_range(0.0, 2.0, 0.05, "suffix:s") var delay: float = 0.0
 ## The body turns a full circle during the active window.
 @export var spin: bool = false
+## A wide sweep: the body turns this many degrees through the active window, toward the side
+## the attacker chose at the start (a brute answering a flank). 0 for ordinary swings.
+@export_range(0.0, 360.0, 1.0, "degrees") var sweep_turn: float = 0.0
+## Damage only from a confirmed landing: the attacker must touch the floor inside the active
+## window (combat leaps). Leaping in from an ambush is not an attack and never hurts.
+@export var landing_strike: bool = false
 ## Horizontal distance closed in a leap during the end of the windup.
 @export_range(0.0, 12.0, 0.1, "suffix:m") var leap: float = 0.0
 @export_range(1, 7) var projectile_count: int = 1

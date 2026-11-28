@@ -80,6 +80,8 @@ var action: StringName
 var action_age: float
 var action_duration: float
 var attack: AttackData
+## Set by the body when a landing_strike attack touches down; until then it cannot hurt.
+var leap_landed := false
 var blocking: bool
 var dodge_direction: Vector3
 ## Roll profile of the roll in progress, fixed when it starts.
@@ -187,7 +189,7 @@ func advance(delta: float) -> void:
 				_emit(&"heavy" if attack.impact >= 0.6 else &"swing", attack.impact)
 			if attack.projectile_speed > 0.0:
 				_launch_bolt()
-		if attack.projectile_speed <= 0.0:
+		if attack.projectile_speed <= 0.0 and (not attack.landing_strike or leap_landed):
 			_strike()
 		# The ground is struck as the swing bottoms out, at the end of the active window.
 		if attack != null and attack.shockwave_radius > 0.0 and action_age >= attack.windup + attack.active:
@@ -211,6 +213,7 @@ func start_attack(definition: AttackData) -> bool:
 		_focus_wait = 1.0
 	_set_action(definition.clip, definition.windup + definition.active + definition.recovery)
 	attack = definition
+	leap_landed = false
 	_blade_previous = _blade()
 	if opponent_mask == 2:
 		_emit(&"windup", definition.impact)

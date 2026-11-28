@@ -11,6 +11,12 @@ extends CharacterBody3D
 const Combatant = preload("res://scenes/duel/combat/combatant.gd")
 const BOSS_WEAPON = preload("res://scenes/combat/weapons/greatsword.tres")
 const BOSS := "res://scenes/expedition/enemies/boss/"
+const TacticsProfiles = preload("res://scenes/ai/tactics_profiles.gd")
+const Solver = preload("res://scenes/ai/tactics_solver.gd")
+const TacticsProfile = preload("res://scenes/ai/tactics_profile.gd")
+## After losing sight the foe still acts on where the player is for this long (a branch
+## swaying across the line must not break its intent), then on where it last saw them.
+const SIGHT_GRACE := 0.25
 
 signal phase_changed(phase: int)
 signal noticed
@@ -18,7 +24,11 @@ signal noticed
 enum Mode { IDLE, HUNT, SEARCH, RETURN }
 
 @export var player: CharacterBody3D
-@export var ai_enabled: bool = true
+@export var ai_enabled: bool = true:
+	set(value):
+		ai_enabled = value
+		if not value:
+			_forget_fight()
 @export var pursuit_speed: float = 2.85
 @export var notice_distance: float = 6.2
 @export var role: StringName = &"watcher"
@@ -91,6 +101,41 @@ var _counter_ready: bool
 ## Which branch of the decision made the last move (debug overlay, diagnostics).
 var debug_branch: StringName
 
+# Tactics (foes with a profile): the intent the motor carries out and the move it is for.
+var _profile: TacticsProfile
+var _rng := RandomNumberGenerator.new()
+var _tick := 0
+var _intent: StringName = &"close"
+var _intent_since := 0
+var _intent_hold := 20
+var _decide_at := 0
+var _chosen: Dictionary = {}
+var _move_target := Vector3.INF
+var _move_until := 0
+## move id -> tick it may be used again
+var _ready_at: Dictionary = {}
+## Moves actually started, newest last (for the repeat penalty).
+var _history: Array[StringName] = []
+## Why each move was refused at the last decision (debug overlay and tests).
+var rejections: Dictionary = {}
+## Cue records: key -> [tick it was first seen, tick the foe may react, tick it lapses, decided]
+var _cues: Dictionary = {}
+## What a tier III-IV foe noticed lately: [tick, kind].
+var _facts: Array = []
+var _known := Vector3.ZERO
+var _sighted := Vector3.ZERO
+var _was_seeing := false
+var _last_decision_distance := -1.0
+var _close_band_tick := -1000
+var _counter_until := 0
+var _sweep_sign := 1.0
+var _escaped := false
+var _took_off := false
+## After a throw the thrower moves to the next firing spot before throwing again.
+var _reline := false
+var _approach_clear := false
+var _approach_check_at := 0
+
 @onready var _combat: Combatant = $Combat
 @onready var _heading: Node3D = $Heading
 @onready var _rig: Node3D = $Heading/Rig
@@ -101,12 +146,19 @@ func _ready() -> void:
 	add_to_group(&"foes")
 	_post = global_position
 	_strafe_dir = 1.0 if randf() < 0.5 else -1.0
+	if not boss_enabled:
+		_profile = TacticsProfiles.for_role(role)
+	# One generator per foe, seeded by what it is and where it stands: the same fight replays
+	# the same decisions.
+	_rng.seed = hash([String(role), _post.snappedf(0.1)])
+	# Sight checks of a group spread over different ticks.
+	_sight_delay = float(get_instance_id() % 8) / 60.0
 	_combat.feedback.connect(_on_own_feedback)
 	if boss_enabled:
 		# A boss is never bowled over, and only heavy, repeated blows make it flinch.
 		_combat.steady = true
 		_combat.poise = 100.0
-	_combat.defeated.connect(func() -> void: _director_release())
+	_combat.defeated.connect(func() -> void: _forget_fight())
 	if boss_enabled:
 		_combat.max_health = 154.0
 		_combat.health = _combat.max_health
@@ -134,6 +186,7 @@ func hear_alarm(at: Vector3) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_tick += 1
 	var previous := _combat.action
 	_combat.blocking = (role == &"shield" and previous == &"" and _combat.stamina > 0.0
 			and (mode == Mode.HUNT or not ai_enabled))
@@ -185,6 +238,7 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity += get_gravity() * delta * (1.3 if velocity.y > 0.0 else 1.8)
 	move_and_slide()
+	_watch_landing()
 	_watch_progress(motion, delta)
 	var local_velocity := _heading.global_basis.inverse() * get_real_velocity()
 	# A foe told to stand (pursuit_speed 0) must not divide by zero: that fed NaN into the rig.
@@ -214,6 +268,19 @@ func leap_in(target: Vector3, duration: float = 0.8) -> void:
 	_post = target
 	_engage()
 	_last_seen = player.global_position if is_instance_valid(player) else target
+
+
+## A combat leap hurts only once it has really landed: off the floor after the take-off, then
+## on it again inside the active window. A leap that falls short or never lands does nothing.
+func _watch_landing() -> void:
+	var attack := _combat.attack
+	if attack == null or not attack.landing_strike or _combat.leap_landed:
+		return
+	if not is_on_floor():
+		_took_off = true
+	elif _took_off and _combat.action_age >= attack.windup * 0.55:
+		_combat.leap_landed = true
+		_rig.absorb(0.6)
 
 
 func _watch_progress(wanted: Vector3, delta: float) -> void:
@@ -288,10 +355,14 @@ func _think(delta: float) -> Vector3:
 	var distance := offset.length()
 	_sight_delay -= delta
 	if _sight_delay <= 0.0:
-		_sight_delay = 0.15
+		# Every 6-10 ticks within fighting distance, every 15-24 further out.
+		_sight_delay = (0.1 + 0.067 * _rng.randf()) if distance < 12.0 else (0.25 + 0.15 * _rng.randf())
 		var sight := PhysicsRayQueryParameters3D.create(
 			global_position + Vector3.UP, player.global_position + Vector3.UP, 1)
 		_visible = get_world_3d().direct_space_state.intersect_ray(sight).is_empty()
+		if _visible:
+			# The last trustworthy sighting: where the ray actually reached the player.
+			_sighted = player.global_position
 	var facing := -_heading.global_basis.z
 	var in_cone := distance < 2.0 or facing.angle_to(offset.normalized()) <= deg_to_rad(view_angle * 0.5)
 	var heard := distance < 5.0 and bool(player.get(&"sprinting"))
@@ -306,19 +377,33 @@ func _think(delta: float) -> Vector3:
 				debug_branch = &"wander"
 				return _wander(delta)
 	if sees:
-		_last_seen = player.global_position
+		_last_seen = _sighted
 		_lost_time = 0.0
 	else:
 		_lost_time += delta
-		if _lost_time > 2.5 and not boss_enabled:
+		# Out of sight it goes to where it last saw the player; once there (or after a long
+		# while) it searches, then gives up.
+		var arrived := global_position.distance_to(_last_seen) < 1.2
+		# A foe that cannot go there (a sentry told to stand) searches from where it is.
+		var stuck := pursuit_speed <= 0.1 and _lost_time > 2.5
+		if not boss_enabled and _lost_time > SIGHT_GRACE and (arrived or stuck or _lost_time > 6.0):
 			mode = Mode.SEARCH
 			_search_time = 0.0
-			_director_release()
+			_forget_fight()
 			return Vector3.ZERO
 	if not boss_enabled and global_position.distance_to(_post) > leash and player_from_post > leash * 0.9:
 		mode = Mode.RETURN
-		_director_release()
+		_forget_fight()
 		return Vector3.ZERO
+	# What it acts on: the player while seen and for a short grace, then the last seen spot.
+	# Where the player went behind the wall is not known.
+	# Between sight checks the live position is used only while it stays near the last sighting:
+	# a player who vanished behind a wall is not followed through it.
+	var near_sighting := player.global_position.distance_to(_last_seen) < 1.5
+	_known = player.global_position if ((sees or _lost_time < SIGHT_GRACE) and near_sighting) or boss_enabled else _last_seen
+	offset = _known - global_position
+	offset.y = 0.0
+	distance = offset.length()
 
 	var aim := atan2(-offset.x, -offset.z)
 	_heading.rotation.y = rotate_toward(_heading.rotation.y, aim, turn_rate * delta)
@@ -331,10 +416,18 @@ func _think(delta: float) -> Vector3:
 	if _backstep > 0.0:
 		_backstep -= delta
 		if _backstep <= 0.0:
-			_attack_now()
-		return away * pursuit_speed * 1.6 if _clear(away) else Vector3.ZERO
+			# The lunge is its own decision: only if the player is still across an open gap.
+			var gap_ok := _visible and distance > 2.6 and distance < 6.5 and _probe(offset.normalized(), minf(distance - 1.2, 3.0))
+			if gap_ok:
+				_attack_now()
+			else:
+				_plan.clear()
+				boss_move = &""
+		return away * pursuit_speed * 1.6 if _probe(away, 0.6) else Vector3.ZERO
 	if _try_evade(distance, away):
 		return Vector3.ZERO
+	if _profile != null:
+		return _tactics(delta, distance, offset)
 	if _plan.is_empty():
 		_plan = _choose_plan(distance)
 	var definition: DuelAttack = _plan[0]
@@ -355,7 +448,7 @@ func _think(delta: float) -> Vector3:
 			debug_branch = &"close_in"
 			return offset.normalized() * pursuit_speed
 		debug_branch = &"path"
-		return _navigate_to(player.global_position)
+		return _navigate_to(_known)
 	_has_path = false
 	debug_branch = &"in_range"
 	if _hesitate < 0.0:
@@ -365,9 +458,12 @@ func _think(delta: float) -> Vector3:
 	if _hesitate <= 0.0 and absf(angle_difference(_heading.rotation.y, aim)) < 0.25:
 		_counter_ready = false
 		if boss_move == &"charge" and distance < 4.2:
-			# Give ground first, then drive the thrust across the gap.
-			_backstep = 0.42
-			return away * pursuit_speed
+			if _probe(away, 1.0):
+				# Give ground first, then decide again whether to drive the thrust across the gap.
+				_backstep = 0.42
+				return away * pursuit_speed
+			# Nowhere to step back to: the close cuts instead.
+			_plan = _boss_plan(1.0)
 		_attack_now()
 	return Vector3.ZERO
 
@@ -410,7 +506,7 @@ func _circle(distance: float, definition: DuelAttack, delta: float) -> Vector3:
 		if role == &"thrower":
 			ring = 7.0
 	if distance > ring + 3.0 or not _visible:
-		return _navigate_to(player.global_position)
+		return _navigate_to(_known)
 	_strafe_timer -= delta
 	if _strafe_timer <= 0.0:
 		var roll := randf()
@@ -436,43 +532,67 @@ func _circle(distance: float, definition: DuelAttack, delta: float) -> Vector3:
 
 
 ## Rolls away from a swing about to land, if it will reach and the foe is quick enough.
+## One decision per seen swing (its action serial), made once the foe's reaction time has passed
+## since it first saw the windup: a long windup does not mean more chances to dodge.
 func _try_evade(distance: float, away: Vector3) -> bool:
-	if evade_chance <= 0.0 or _evade_cooldown > 0.0:
+	if evade_chance <= 0.0 or _evade_cooldown > 0.0 or not _visible:
 		return false
 	var threat: Node = player.get_node_or_null("Combat")
-	if threat == null or threat.attack == null or threat.action_age > threat.attack.windup * 0.7:
+	# Too late once the blow is about to land (a roll needs a few ticks to clear the arc).
+	if threat == null or threat.attack == null or threat.action_age > threat.attack.windup - 0.07:
 		return false
-	# It has to see the windup first: 12-17 ticks for ordinary foes, 9-13 for quick ones. Then
-	# one decision per attack, so the chance does not depend on how long the windup lasts.
-	if threat.action_age < _reaction_delay() or threat.action_serial == _evaded_serial:
+	var key := "swing:%d" % threat.action_serial
+	if not _cue_ready(key) or threat.action_serial == _evaded_serial:
 		return false
 	_evaded_serial = threat.action_serial
 	if distance > threat.attack.reach + 0.6:
 		return false
-	_evade_cooldown = 1.4
-	if randf() >= evade_chance:
+	if _rng.randf() >= evade_chance:
 		return false
-	var side := away.cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0)
+	var side := away.cross(Vector3.UP) * (1.0 if _rng.randf() < 0.5 else -1.0)
 	var direction := (away + side * 0.8).normalized()
-	if not _clear(direction):
+	# The way out is checked before the roll: a wall or a drop behind means no roll.
+	if not _probe(direction, 1.4):
 		direction = away
+		if not _probe(direction, 1.4):
+			return false
+	_evade_cooldown = 1.5 + _rng.randf()
 	return _combat.start_roll(direction)
 
 
-func _reaction_delay() -> float:
-	var quick := pursuit_speed >= 4.0 or evade_chance >= 0.5
-	return (randf_range(9.0, 13.0) if quick else randf_range(12.0, 17.0)) / 60.0
+## A cue the foe sees (a windup, a stumble, a recovery) is recorded the first time it is seen;
+## the foe may act on it only after its reaction time, drawn once per cue.
+func _cue_ready(key: String) -> bool:
+	if not _cues.has(key):
+		var span := _profile.reaction_ticks if _profile != null else (Vector2i(9, 13) if pursuit_speed >= 4.0 or evade_chance >= 0.5 else Vector2i(12, 17))
+		_cues[key] = [_tick, _tick + _rng.randi_range(span.x, span.y), _tick + 120, -1]
+	return _tick >= _cues[key][1]
 
 
+func _prune_cues() -> void:
+	for key in _cues.keys():
+		if _tick > _cues[key][2]:
+			_cues.erase(key)
+
+
+## Only what can be seen: a reeling hero or a swing in recovery, judged once per such moment.
+## The hero's stamina and queued commands are not read.
 func _player_opening() -> bool:
-	var threat: Node = player.get_node_or_null("Combat")
-	if threat == null or randf() > punish_chance:
+	if not _visible:
 		return false
-	# Only what can be seen: a reeling hero or a swing in recovery. The hero's stamina and
-	# queued commands are not read.
+	var threat: Node = player.get_node_or_null("Combat")
+	if threat == null:
+		return false
+	var key := ""
 	if threat.action in [&"flinch", &"stagger", &"dazed", &"knockdown"]:
-		return true
-	return threat.attack != null and threat.action_age > threat.attack.windup + threat.attack.active
+		key = "reel:%d" % threat.action_serial
+	elif threat.attack != null and threat.action_age > threat.attack.windup + threat.attack.active:
+		key = "open:%d" % threat.action_serial
+	if key.is_empty() or not _cue_ready(key):
+		return false
+	if _cues[key][3] < 0:
+		_cues[key][3] = 1 if _rng.randf() <= punish_chance else 0
+	return _cues[key][3] == 1
 
 
 ## Swings track the player through the early windup, then commit.
@@ -498,9 +618,12 @@ func _on_own_feedback(cue: StringName, _at: Vector3, _strength: float) -> void:
 	if cue in [&"hit", &"block", &"guard_break"] and ai_enabled and is_instance_valid(player) and _combat.health > 0.0:
 		_engage()
 		_last_seen = player.global_position
-	if cue == &"block" and role == &"shield" and randf() < 0.6:
+	if cue == &"block" and role == &"shield" and _rng.randf() < 0.6:
 		_counter_ready = true
 		_cooldown = 0.0
+		# A blocked blow opens a short window for the shield's answer (if the player is in front).
+		_counter_until = _tick + 60
+		_decide_at = _tick
 
 
 func _face(target: Vector3, delta: float) -> void:
@@ -543,6 +666,8 @@ func _attack_now() -> void:
 		return
 	var definition: DuelAttack = _plan.pop_front()
 	if _combat.start_attack(definition):
+		if not boss_enabled:
+			Director.confirm(self)
 		_blows = 1
 		_last_impact = definition.impact
 		_next_thrust = not _next_thrust
@@ -623,7 +748,8 @@ func _leap_motion(_delta: float) -> Vector3:
 		velocity.y = 4.2
 	var to_target := _leap_target - global_position
 	to_target.y = 0.0
-	var span := minf(to_target.length() - 1.0, attack.leap)
+	# A profiled leap aims at a checked landing spot; the old kind aims at the player.
+	var span: float = minf(to_target.length() - (0.0 if attack.landing_strike else 1.0), attack.leap)
 	if span <= 0.0:
 		return Vector3.ZERO
 	return to_target.normalized() * span / (land - start)
@@ -631,7 +757,501 @@ func _leap_motion(_delta: float) -> Vector3:
 
 func _spin(delta: float) -> void:
 	var attack := _combat.attack
-	if attack == null or not attack.spin or _combat.contact_frozen:
+	if attack == null or _combat.contact_frozen:
+		return
+	if attack.sweep_turn > 0.0:
+		# The sweep turns the body through its arc while it cuts, toward the side chosen at the
+		# start: the arc follows the swing, not the player.
+		if _combat.action_age >= attack.windup and _combat.action_age < attack.windup + attack.active:
+			_heading.rotation.y = wrapf(_heading.rotation.y + deg_to_rad(attack.sweep_turn) * _sweep_sign * delta / attack.active, -PI, PI)
+		return
+	if not attack.spin:
 		return
 	if _combat.action_age >= attack.windup and _combat.action_age < attack.windup + attack.active:
 		_heading.rotation.y = wrapf(_heading.rotation.y + TAU * delta / attack.active, -PI, PI)
+
+
+# ---------------------------------------------------------------- tactics (profiled foes)
+
+## The hunt for a foe with a tactics profile: an intent (close, hold, reposition, retreat,
+## attack) chosen every 6-10 ticks or when something changes, carried out by the motor below.
+func _tactics(delta: float, distance: float, offset: Vector3) -> Vector3:
+	var seeing := _visible
+	var band: Vector2 = _profile.band
+	var outside := distance > band.y + _profile.hysteresis or distance < band.x - _profile.hysteresis
+	var event := seeing != _was_seeing
+	_was_seeing = seeing
+	if distance < band.x + 0.1:
+		_close_band_tick = _tick
+	if _intent == &"attack" and not _chosen.is_empty() and not _legal(_chosen, distance, true):
+		event = true
+	if (_intent in [&"hold", &"close"] and outside and _tick - _intent_since > 6):
+		event = true
+	var travelling := _intent in [&"reposition", &"retreat"] and _tick < _move_until and _move_target != Vector3.INF
+	if not travelling and (_tick >= _decide_at or event):
+		_decide(distance, offset)
+	match _intent:
+		&"attack":
+			return _commit(delta, distance, offset)
+		&"reposition", &"retreat":
+			return _travel(distance, offset)
+		&"hold":
+			debug_branch = &"hold"
+			_face(_known, delta)
+			return Vector3.ZERO
+	debug_branch = &"close"
+	# Without a turn to attack it closes only to the edge of its band; the last step is the
+	# attack's own (with a token).
+	return _approach(distance, offset, band.y - 0.2 if _has_token() else band.y + 0.4)
+
+
+func _decide(distance: float, offset: Vector3) -> void:
+	_decide_at = _tick + 6 + int(get_instance_id() % 5)
+	_prune_cues()
+	_remember(distance, offset)
+	_last_decision_distance = distance
+	var choice := _choose_move(distance, offset)
+	var previous := _intent
+	if choice != &"":
+		_chosen = _profile.move(choice)
+		_set_intent(&"attack")
+		return
+	_chosen = {}
+	var band: Vector2 = _profile.band
+	if _reline and _plan_side(offset):
+		_reline = false
+		_set_intent(&"reposition")
+		return
+	# Tight quarters for a thrower: one step out of reach, then it stands its ground.
+	if _profile.role == &"thrower" and distance < 3.1 and not _escaped:
+		if _plan_retreat(offset):
+			_escaped = true
+			_set_intent(&"retreat")
+			return
+	if distance > band.y + (_profile.hysteresis if previous == &"close" else 0.0):
+		_set_intent(&"close")
+	elif distance < band.x - _profile.hysteresis and _profile.can_retreat and _plan_retreat(offset):
+		_set_intent(&"retreat")
+	elif _profile.can_reposition and _rng.randf() < 0.55 and _plan_side(offset):
+		_set_intent(&"reposition")
+	elif _profile.tier == TacticsProfile.Tier.INSTINCT:
+		# A husk keeps pressing in.
+		_set_intent(&"close")
+	else:
+		_set_intent(&"hold")
+	if distance >= band.x - _profile.hysteresis:
+		_escaped = false
+
+
+func _set_intent(intent: StringName) -> void:
+	if intent != _intent:
+		_intent = intent
+		_intent_since = _tick
+		_intent_hold = _rng.randi_range(14, 27)
+	if intent != &"attack" and Director.holds(self) and _combat.action == &"":
+		# A reservation for a move no longer wanted goes back at once.
+		Director.release(self)
+
+
+## Scores every move the foe may make now; returns the chosen move's id or &"".
+func _choose_move(distance: float, offset: Vector3) -> StringName:
+	var candidates := []
+	rejections.clear()
+	var opening := _player_opening()
+	var space := _space_score(offset)
+	for entry: Dictionary in _profile.moves:
+		var reason := _rejection(entry, distance, offset)
+		if not reason.is_empty():
+			rejections[entry.id] = reason
+			candidates.append({id = entry.id, legal = false, score = 0.0})
+			continue
+		var tags: Array = entry.tags
+		var cue := 1.0 if opening else 0.0
+		var role_bonus := 0.0
+		if &"counter" in tags:
+			cue = 1.0
+		if &"sweep" in tags and _flank_side(offset) != 0.0:
+			role_bonus = 1.0
+		if &"reach" in tags or &"lunge" in tags:
+			# Answers a target stepping back out of the near band.
+			role_bonus = 1.0 if _tick - _close_band_tick < 40 else 0.3
+		var bonus := 0.0
+		if _profile.memory:
+			if (&"lunge" in tags or &"leap" in tags) and _count_facts(&"retreat") >= 2:
+				bonus += 8.0
+			if &"sweep" in tags and (_count_facts(&"flank_l") >= 2 or _count_facts(&"flank_r") >= 2):
+				bonus += 10.0
+		var recent := _history.slice(maxi(0, _history.size() - 3))
+		var repeats := recent.count(entry.id)
+		var used_last: bool = not _history.is_empty() and _history[-1] == entry.id
+		var value := Solver.score(float(entry.base), Solver.range_fit(distance, entry.range), cue, space, role_bonus,
+				repeats, used_last, 0.0) + bonus
+		candidates.append({id = entry.id, legal = true, score = value})
+	return Solver.pick(candidates, _rng, _profile.variation)
+
+
+## Empty when the move may be started (soon), else why not.
+func _rejection(entry: Dictionary, distance: float, offset: Vector3) -> String:
+	var attack := _attack_of(entry)
+	if attack == null:
+		return "no attack"
+	if _tick < int(_ready_at.get(entry.id, 0)):
+		return "cooldown"
+	if not _visible:
+		return "no sight"
+	var start: Vector2 = entry.range
+	if distance < start.x - 0.25:
+		return "too close"
+	# Out of range by more than a short step: close in first.
+	if distance > start.y + 1.2:
+		return "too far"
+	var tags: Array = entry.tags
+	var direction := offset.normalized()
+	if &"counter" in tags and (_tick > _counter_until or absf(_bearing(offset)) > deg_to_rad(50.0)):
+		return "no blocked blow to answer"
+	if &"distinct" in tags and _combat.heavy_attack == _combat.light_attack:
+		return "same as the strike"
+	if &"reach" in tags and _tick - _close_band_tick > 60:
+		return "target did not step away"
+	if &"lunge" in tags and not _probe(direction, minf(maxf(distance - 1.1, 0.4), 1.35)):
+		return "no open line for the lunge"
+	if &"projectile" in tags and not _line_clear(player.global_position + Vector3.UP * 1.1):
+		return "line of fire blocked"
+	if &"leap" in tags:
+		var landing := _landing_for(_known)
+		if landing == Vector3.INF:
+			return "no safe landing"
+	if &"sweep" in tags:
+		if _flank_side(offset) == 0.0 and not (_count_facts(&"flank_l") >= 2 or _count_facts(&"flank_r") >= 2):
+			return "no flank to answer"
+		if not _probe(-_heading.global_basis.z, 1.0) or not _sides_clear():
+			return "wall in the arc"
+	if attack.stamina_cost > 0.0 and _combat.stamina < attack.stamina_cost:
+		return "out of stamina"
+	return ""
+
+
+func _legal(entry: Dictionary, distance: float, committed: bool) -> bool:
+	if entry.is_empty():
+		return false
+	var start: Vector2 = entry.range
+	# Hysteresis on a move already chosen: small changes in distance do not make it waver.
+	var slack := _profile.hysteresis if committed else 0.0
+	return _visible and distance >= start.x - 0.25 - slack and distance <= start.y + 1.2 + slack \
+			and _tick >= int(_ready_at.get(entry.id, 0))
+
+
+func _attack_of(entry: Dictionary) -> DuelAttack:
+	var attack = entry.attack
+	if attack is DuelAttack:
+		return attack
+	if attack == &"heavy":
+		return _combat.heavy_attack
+	return _combat.light_attack
+
+
+## Carries out an attack intent: a last short step into range, a token, a beat, the start.
+func _commit(delta: float, distance: float, offset: Vector3) -> Vector3:
+	var entry := _chosen
+	var start: Vector2 = entry.range
+	var reach_at := start.y - 0.15
+	# Waiting its turn it keeps a short step outside its reach (pressure, not a crowd on the
+	# hero) and keeps asking from there, so it holds its place in the queue.
+	var ring: float = start.y + 0.6
+	var have := _has_token()
+	if not have and distance <= ring:
+		have = Director.request(self, int(entry.cost))
+	if not have and distance <= ring:
+		debug_branch = &"wait_token"
+		_face(_known, delta)
+		if distance < ring - 0.25:
+			var away := -offset.normalized()
+			return away * pursuit_speed * 0.5 if _probe(away, 0.5) else Vector3.ZERO
+		# Quick foes shift to a side spot while they wait; a heavy holds its ground and its place.
+		if int(entry.cost) < 2 and _profile.can_reposition and _tick - _intent_since > 30 and _plan_side(offset):
+			_set_intent(&"reposition")
+			return _travel(distance, offset)
+		return Vector3.ZERO
+	if distance > reach_at:
+		debug_branch = &"step_in"
+		return _approach(distance, offset, reach_at - 0.1)
+	debug_branch = &"commit"
+	var aim := atan2(-offset.x, -offset.z)
+	if _hesitate < 0.0:
+		_hesitate = (_rng.randi_range(_profile.reaction_ticks.x, _profile.reaction_ticks.y) / 60.0) * 0.6
+	_hesitate -= delta
+	if _hesitate > 0.0 or absf(angle_difference(_heading.rotation.y, aim)) > 0.3:
+		return Vector3.ZERO
+	_hesitate = -1.0
+	_start_move(entry, offset)
+	return Vector3.ZERO
+
+
+func _start_move(entry: Dictionary, offset: Vector3) -> void:
+	# A fresh look before committing: the line, the landing, the arc.
+	var distance := offset.length()
+	if not _rejection(entry, distance, offset).is_empty():
+		_decide_at = _tick
+		Director.release(self)
+		return
+	var attack := _attack_of(entry)
+	var tags: Array = entry.tags
+	if &"leap" in tags:
+		_leap_target = _landing_for(_known)
+	if &"sweep" in tags:
+		var side := _flank_side(offset)
+		_sweep_sign = side if side != 0.0 else (1.0 if _rng.randf() < 0.5 else -1.0)
+	if _combat.start_attack(attack):
+		Director.confirm(self)
+		_took_off = false
+		_history.append(entry.id)
+		if _history.size() > 6:
+			_history.pop_front()
+		var duration := attack.windup + attack.active + attack.recovery
+		_ready_at[entry.id] = _tick + int(duration * 60.0) + int(entry.cooldown)
+		_blows = 1
+		_last_impact = attack.impact
+		if &"counter" in tags:
+			_counter_until = 0
+		if &"projectile" in tags:
+			_reline = true
+	else:
+		Director.release(self)
+	_chosen = {}
+	_intent = &"hold"
+	_decide_at = _tick + int((attack.windup + attack.active + attack.recovery) * 60.0)
+
+
+## Walks toward the known position: a straight step in plain sight when the way is free,
+## the navigation path otherwise; eases off before the stop distance.
+func _approach(distance: float, offset: Vector3, stop: float) -> Vector3:
+	if distance <= stop:
+		return Vector3.ZERO
+	var ease_off := clampf((distance - stop) / 0.85, 0.35, 1.0)
+	if _tick >= _approach_check_at:
+		# The straight way is checked every 6 ticks, not every tick.
+		_approach_check_at = _tick + 6
+		_approach_clear = distance < 6.0 and _probe(offset.normalized(), minf(distance - stop + 0.3, 1.2))
+	if _visible and distance < 6.0 and _approach_clear:
+		return offset.normalized() * pursuit_speed * ease_off
+	return _navigate_to(_known) * ease_off
+
+
+## Moves to the planned point; when it gets there (or the time is up, or the way closes) it
+## decides afresh: a step back is not followed by an automatic lunge.
+func _travel(distance: float, offset: Vector3) -> Vector3:
+	debug_branch = _intent
+	if _move_target == Vector3.INF:
+		_decide_at = _tick
+		_set_intent(&"hold")
+		return Vector3.ZERO
+	var to := _move_target - global_position
+	to.y = 0.0
+	if to.length() < 0.15 or _tick >= _move_until:
+		_move_target = Vector3.INF
+		_decide_at = _tick
+		_set_intent(&"hold")
+		return Vector3.ZERO
+	if not _probe(to.normalized(), minf(to.length(), 0.5)):
+		# Cut short by a wall, an ally or the edge: hold and think again, no back-and-forth.
+		_move_target = Vector3.INF
+		_decide_at = _tick + 10
+		_set_intent(&"hold")
+		return Vector3.ZERO
+	var speed := pursuit_speed * (0.85 if _intent == &"retreat" else 0.6)
+	return to.normalized() * speed
+
+
+## A safe spot 0.6-1.1 m behind, else on a back diagonal; false if all are closed.
+func _plan_retreat(offset: Vector3) -> bool:
+	var away := -offset.normalized()
+	var step := _rng.randf_range(0.6, 1.1)
+	for turn in [0.0, 0.6, -0.6]:
+		var direction := away.rotated(Vector3.UP, turn)
+		if _probe(direction, step):
+			_move_target = global_position + direction * step
+			_move_until = _tick + _rng.randi_range(15, 25)
+			return true
+	return false
+
+
+## A side spot: 2-4 samples ahead-side, side and behind-side (25-65 degrees off the line),
+## 0.7-1.5 m away, the current side first. False if none is open.
+func _plan_side(offset: Vector3) -> bool:
+	var toward := offset.normalized()
+	for sign in [_strafe_dir if _strafe_dir != 0.0 else 1.0, -_strafe_dir if _strafe_dir != 0.0 else -1.0]:
+		for angle in [65.0, 90.0, 115.0]:
+			var direction := toward.rotated(Vector3.UP, deg_to_rad(angle) * sign)
+			var step := _rng.randf_range(0.7, 1.5)
+			if _probe(direction, step) and not _ally_near(global_position + direction * step):
+				_move_target = global_position + direction * step
+				_move_until = _tick + _rng.randi_range(18, 36)
+				_strafe_dir = sign
+				return true
+	return false
+
+
+## Free room to the sides, 0..1 (for the score's space term).
+func _space_score(offset: Vector3) -> float:
+	var side := offset.normalized().cross(Vector3.UP)
+	return (0.5 if _probe(side, 0.9) else 0.0) + (0.5 if _probe(-side, 0.9) else 0.0)
+
+
+func _sides_clear() -> bool:
+	var side := -_heading.global_basis.x
+	return _probe(side, 0.9) and _probe(-side, 0.9)
+
+
+func _ally_near(point: Vector3) -> bool:
+	for other in get_tree().get_nodes_in_group(&"foes"):
+		if other != self and other is Node3D and (other as Node3D).global_position.distance_to(point) < 1.0:
+			return true
+	return false
+
+
+## Signed angle of the player from where the foe faces (radians, + to its left).
+func _bearing(offset: Vector3) -> float:
+	var facing := -_heading.global_basis.z
+	return facing.signed_angle_to(offset.normalized(), Vector3.UP)
+
+
+## -1 or 1 when the player stands well off to a side (flanking), 0 in front.
+func _flank_side(offset: Vector3) -> float:
+	var angle := _bearing(offset)
+	if absf(angle) < deg_to_rad(55.0):
+		return 0.0
+	return signf(angle)
+
+
+## What a tier III-IV foe notices: the player backing off, the player working one flank.
+func _remember(distance: float, offset: Vector3) -> void:
+	if not _profile.memory or not _visible:
+		return
+	for i in range(_facts.size() - 1, -1, -1):
+		if _tick - int(_facts[i][0]) > 300:
+			_facts.remove_at(i)
+	if _last_decision_distance > 0.0 and distance - _last_decision_distance > 0.6 and distance < _profile.band.y + 2.0:
+		_note(&"retreat")
+	var side := _flank_side(offset)
+	if side != 0.0:
+		_note(&"flank_l" if side > 0.0 else &"flank_r")
+
+
+func _note(kind: StringName) -> void:
+	_facts.append([_tick, kind])
+	while _facts.size() > 4:
+		_facts.pop_front()
+
+
+func _count_facts(kind: StringName) -> int:
+	var count := 0
+	for fact: Array in _facts:
+		if fact[1] == kind:
+			count += 1
+	return count
+
+
+## Keeps the foe from starting attacks for a while (tests, scripted moments).
+func hold_attacks(seconds: float) -> void:
+	_cooldown = seconds
+	if _profile != null:
+		for entry: Dictionary in _profile.moves:
+			_ready_at[entry.id] = _tick + int(seconds * 60.0)
+
+
+## Everything the foe holds for a fight is dropped: tokens, intent, cues, memory.
+func _forget_fight() -> void:
+	if is_inside_tree():
+		Director.forget(self)
+	_intent = &"close"
+	_chosen = {}
+	_move_target = Vector3.INF
+	_cues.clear()
+	_facts.clear()
+	_hesitate = -1.0
+
+
+# ---------------------------------------------------------------- probes
+
+var _probe_shape: Shape3D
+
+
+## The capsule can move this far in this direction on the level, and there is ground under the
+## way (no drop of more than 0.3 m or step up of more than 0.3 m). Allies are checked apart.
+func _probe(direction: Vector3, distance: float) -> bool:
+	if direction.length_squared() < 0.0001 or distance <= 0.0:
+		return true
+	direction.y = 0.0
+	direction = direction.normalized()
+	var space := get_world_3d().direct_space_state
+	if _probe_shape == null:
+		var holder := get_node_or_null(^"Collision") as CollisionShape3D
+		_probe_shape = holder.shape if holder != null else CapsuleShape3D.new()
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _probe_shape
+	query.collision_mask = 1
+	query.exclude = [get_rid()]
+	var lift := Vector3.UP * 0.35
+	var holder_offset := (get_node(^"Collision") as Node3D).position if has_node(^"Collision") else Vector3.UP * 0.9
+	query.transform = Transform3D(Basis.IDENTITY, global_position + holder_offset + lift)
+	query.motion = direction * distance
+	var fraction := space.cast_motion(query)
+	if fraction.size() == 2 and fraction[0] < 1.0:
+		return false
+	for t in [0.5, 1.0]:
+		var at: Vector3 = global_position + direction * distance * t
+		var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 0.6, 1, [get_rid()])
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty() or absf((hit.position as Vector3).y - global_position.y) > 0.3:
+			return false
+	return true
+
+
+## Nothing solid (walls, allies) on the line from the chest to the point.
+func _line_clear(point: Vector3) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.1, point, 1 | 4, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return hit.is_empty() or hit.collider == player
+
+
+## Where a leap at the target would land: a metre short of the player (never on the body),
+## on floor no higher or lower than 0.6 m, under no ceiling, with the arc clear of walls.
+## INF if there is no such spot.
+func _landing_for(target: Vector3) -> Vector3:
+	var flat := target - global_position
+	flat.y = 0.0
+	var span := flat.length() - 1.0
+	if span < 0.8:
+		return Vector3.INF
+	var direction := flat.normalized()
+	var landing := global_position + direction * minf(span, 4.0)
+	var space := get_world_3d().direct_space_state
+	var floor_ray := PhysicsRayQueryParameters3D.create(landing + Vector3.UP * 1.0, landing + Vector3.DOWN * 1.2, 1, [get_rid()])
+	var ground := space.intersect_ray(floor_ray)
+	if ground.is_empty() or absf((ground.position as Vector3).y - global_position.y) > 0.6:
+		return Vector3.INF
+	landing = ground.position
+	var peak := global_position.lerp(landing, 0.5) + Vector3.UP * 1.3
+	var ceiling := PhysicsRayQueryParameters3D.create(peak, peak + Vector3.UP * 1.4, 1, [get_rid()])
+	if not space.intersect_ray(ceiling).is_empty():
+		return Vector3.INF
+	# The arc, sampled: chest-high points along a parabola must not pass through walls.
+	var previous := global_position + Vector3.UP * 1.0
+	for i in range(1, 6):
+		var t := i / 5.0
+		var point := global_position.lerp(landing, t) + Vector3.UP * (1.0 + 1.2 * 4.0 * t * (1.0 - t))
+		var segment := PhysicsRayQueryParameters3D.create(previous, point, 1, [get_rid()])
+		if not space.intersect_ray(segment).is_empty():
+			return Vector3.INF
+		previous = point
+	return landing
+
+
+## One line for the F2 overlay: what the foe is doing and why.
+func debug_line() -> String:
+	var refused := []
+	for id in rejections:
+		refused.append("%s: %s" % [id, rejections[id]])
+	return "%s  %s  %s (%d)  sees %s  token %s  %s" % [title if not title.is_empty() else String(role),
+			Mode.keys()[mode], _intent, _tick - _intent_since, "yes" if _visible else "no",
+			"yes" if Director.holds(self) else "no", " · ".join(refused)]

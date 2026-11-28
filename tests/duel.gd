@@ -185,8 +185,14 @@ func _test_guard_routes_around_cover() -> void:
 	_guard.ai_enabled = true
 	await _ticks(9)
 	_guard.global_position = Vector3(-4.0, 0.02, -2.2)
-	_player.global_position = Vector3(-8.0, 0.02, -2.2)
-	await _ticks(340)
+	# The player walks off behind the pier in the guard's view (the spec: a foe follows to
+	# where it saw the player go, it does not know where they went behind cover).
+	var path := [Vector3(-4.0, 0.02, 0.8), Vector3(-7.6, 0.02, 0.8), Vector3(-8.0, 0.02, -2.2)]
+	for leg in 2:
+		for i in 24:
+			_player.global_position = path[leg].lerp(path[leg + 1], (i + 1) / 24.0)
+			await physics_frame
+	await _ticks(300)
 	_check(_guard.global_position.x < -6.6 and _hero_combat.health < 100.0,
 		"alerted guard round the pier and reach a player behind it")
 

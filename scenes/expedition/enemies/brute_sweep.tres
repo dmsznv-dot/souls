@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="DuelAttack" format=3]
+
+[ext_resource type="Script" path="res://scenes/duel/combat/attack_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+clip = &"enemy_slash"
+windup = 0.65
+active = 0.23
+recovery = 0.8
+damage = 26.0
+stamina_cost = 0.0
+block_cost = 36.0
+posture_damage = 40.0
+reach = 3.0
+arc = 180.0
+lunge_speed = 0.6
+impact = 0.85
+hyper_armor = true
+damage_type = 2
+sweep_turn = 150.0

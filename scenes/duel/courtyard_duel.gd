@@ -71,6 +71,14 @@ func _process(delta: float) -> void:
 	if _debug_enabled:
 		_debug.text = "Hero  %s   |   Watcher  %s   |   Buffer  %s" % [
 			_hero.phase_name(), _guard.phase_name(), $Player.buffer_status()]
+		# The nearest foe with tactics: mode, intent and its age, sight, token, refused moves.
+		var nearest: Node3D = null
+		for foe in get_tree().get_nodes_in_group(&"foes"):
+			if foe.has_method(&"debug_line") and foe.get(&"_profile") != null and (nearest == null
+					or foe.global_position.distance_to($Player.global_position) < nearest.global_position.distance_to($Player.global_position)):
+				nearest = foe
+		if nearest != null:
+			_debug.text += "\n" + nearest.debug_line()
 		_draw_attack(_hero, _hero_arc)
 		_draw_attack(_guard, _guard_arc)
 

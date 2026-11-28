@@ -51,7 +51,11 @@ func _test_tokens_and_spacing() -> void:
 	for d in waiting_distances:
 		mean += d
 	mean /= maxf(waiting_distances.size(), 1)
-	_check(mean > 2.3, "foes without a token hold a spacing ring (mean %.1f m)" % mean)
+	waiting_distances.sort()
+	var low: float = waiting_distances[int(waiting_distances.size() * 0.1)] if not waiting_distances.is_empty() else 0.0
+	# Husks waiting their turn keep pressing (the enemy AI spec), but stay outside their reach
+	# (1.85 m) instead of crowding the hero.
+	_check(mean > 1.9 and low > 1.3, "foes without a token wait just outside their reach (mean %.1f m, 10th percentile %.1f m)" % [mean, low])
 
 
 func _test_perception() -> void:
@@ -86,12 +90,12 @@ func _test_evasion_and_tracking() -> void:
 	var spear := _spawn("spearman", Vector3(0, 0, -1.9), true)
 	spear.evade_chance = 1.0
 	await _ticks(25)
-	spear._cooldown = 10.0
+	spear.hold_attacks(10.0)
 	for i in 120:
 		if spear.get_node("Combat").action == &"":
 			break
 		await physics_frame
-	spear._cooldown = 10.0
+	spear.hold_attacks(10.0)
 	spear._evade_cooldown = 0.0
 	var rolled := false
 	_hero.get_node("Heading").rotation.y = 0.0
@@ -157,17 +161,23 @@ func _test_starvation() -> void:
 		quick.retreat_after_attack = 0.0
 		quick.attack_rest = 0.1
 	# Longest stretch without an attack from the brute over half a minute of crowding.
-	var since := 0
+	# The spec's G2: once a heavy with a legal move has waited 3 s in the queue, it gets the next
+	# slot that frees up (its own swings and cooldowns are not waiting).
+	var director := root.get_node("Director")
 	var longest := 0
+	var turns := 0
+	var was_attacking := false
 	for i in 1800:
 		await physics_frame
 		_hero.get_node("Combat").health = 100.0
-		if brute.get_node("Combat").attack != null:
-			since = 0
-		else:
-			since += 1
-			longest = maxi(longest, since)
-	_check(longest < 600, "a heavy that needs two tokens keeps getting turns among quick foes (longest wait %.1f s)" % (longest / 60.0))
+		var waiter: Dictionary = director._waiting.get(brute.get_instance_id(), {})
+		if not waiter.is_empty():
+			longest = maxi(longest, int(waiter.waited))
+		var attacking: bool = brute.get_node("Combat").attack != null
+		if attacking and not was_attacking:
+			turns += 1
+		was_attacking = attacking
+	_check(longest < 300 and turns >= 3, "a heavy that needs two tokens gets the next free slot among quick foes (longest queue wait %.1f s, %d turns in 30 s)" % [longest / 60.0, turns])
 
 
 func _arena() -> void:
