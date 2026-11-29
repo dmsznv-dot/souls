@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/duel/guard.tscn" id="1_guard"]
+[ext_resource type="Resource" path="res://scenes/expedition/enemies/hook_drag.tres" id="2"]
+[ext_resource type="Resource" path="res://scenes/combat/weapons/ash_hook.tres" id="4"]
+
+[node name="Hooker" instance=ExtResource("1_guard")]
+collision_mask = 7
+role = &"hooker"
+evade_chance = 0.0
+punish_chance = 0.4
+backoff_chance = 0.0
+title = "ASH HOOKER"
+pursuit_speed = 2.0
+notice_distance = 7.5
+acceleration = 5.0
+deceleration = 7.0
+turn_rate = 3.0
+attack_rest = 0.8
+
+[node name="Rig" parent="Heading" index="0"]
+scale = Vector3(1.08, 1.08, 1.08)
+guard_variant = true
+weapon = ExtResource("4")
+
+[node name="LockPoint" parent="." index="2"]
+position = Vector3(0, 1.35, 0)
+
+[node name="Combat" parent="." index="4"]
+light_attack = ExtResource("2")
+heavy_attack = ExtResource("2")
+max_health = 70.0
+poise = 40.0
+armor = &"cloth"

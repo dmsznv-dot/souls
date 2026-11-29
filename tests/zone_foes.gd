@@ -5,7 +5,7 @@ extends SceneTree
 ## risen from a grave turns to the hero and fights at once.
 
 const FOREST := "res://scenes/forest/forest.tscn"
-const KINDS := [&"husk", &"spearman", &"shieldbearer", &"ghoul", &"brute"]
+const KINDS := [&"husk", &"spearman", &"shieldbearer", &"ghoul", &"brute", &"watchman", &"hooker"]
 ## zone -> [hero spot (local), foe spot (local)]
 const SPOTS := {
 	&"barrows": [Vector3(16.0, 0, -50.0), Vector3(16.0, 0, -55.0)],

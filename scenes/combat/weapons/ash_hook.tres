@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SoulsWeapon" format=3]
+
+[ext_resource type="Script" path="res://scenes/combat/weapons/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Ash Hook"
+form = 10
+blade_length = 1.8
+grip_length = 0.45
+blade_half_width = 0.05
+dead_length = 0.85
+mass = 5.5
+two_handed = true
+trail_color = Color(0.7, 0.66, 0.6, 0.45)

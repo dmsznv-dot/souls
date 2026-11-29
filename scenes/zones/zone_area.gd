@@ -25,6 +25,8 @@ const ENEMY_SCENES := {
 	&"husk": "res://scenes/expedition/enemies/husk.tscn",
 	&"ghoul": "res://scenes/expedition/enemies/ghoul.tscn",
 	&"brute": "res://scenes/expedition/enemies/brute.tscn",
+	&"watchman": "res://scenes/expedition/enemies/watchman.tscn",
+	&"hooker": "res://scenes/expedition/enemies/hooker.tscn",
 }
 
 ## Zone id for prop ids and the HUD; its weather preset; its title.

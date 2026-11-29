@@ -9,6 +9,9 @@ extends Node3D
 @export var weapon: SoulsWeapon
 ## Body plan and gait family: how it stands, walks, runs and which clips its actions use.
 @export_enum("Human", "Zombie", "Ghoul", "Brute") var creature: int = 0
+## Something carried in the left hand: &"torch" for the torch watchman (its flame and light
+## ride on the hand, the torch is what strikes in a torch swing).
+@export var offhand: StringName = &""
 
 const MOTION: AnimationLibrary = preload("res://assets/animations/quaternius_humanoid.res")
 ## Retargeted CC0 clips: mocap roll, sprint, hit reactions, death, zombie and crouch gaits.
@@ -38,6 +41,15 @@ const CONTACTS := {
 	&"zombie_walk": Vector2(0.21, 0.54), &"crouch_walk": Vector2(0.38, 0.81),
 }
 const POSES = preload("res://scenes/characters/duelist_poses.gd")
+const FireFx = preload("res://scenes/fx/fire_fx.gd")
+## The torch held in the left hand: the hand's point along the torch (hand -Z) of the flame,
+## and of the part that strikes.
+const TORCH_HEAD := Vector3(0, -.035, -.56)
+const TORCH_GRIP := Vector3(0, -.035, -.22)
+## Where the torch is carried: low and forward on the walk, raised 25 cm when alert.
+const TORCH_HOLD := [Vector3(-.3, 1.28, -.25), Vector3(-.1, .8, -.6), Vector3(-.7, -.6, .3)]
+## Left-hand swings: the right hand's path mirrored across the body.
+const LEFT_SWINGS := {&"torch_swing": &"light"}
 const WeaponTrail = preload("res://scenes/combat/weapons/weapon_trail.gd")
 const DEFAULT_WEAPONS: Array[SoulsWeapon] = [
 	preload("res://scenes/combat/weapons/longsword.tres"),
@@ -48,6 +60,7 @@ const DEFAULT_WEAPONS: Array[SoulsWeapon] = [
 ## Clips in which the blade cuts. The trail draws over the strike part of their timeline.
 const STRIKE_CLIPS: Array[StringName] = [&"light", &"light_b", &"light_c", &"heavy", &"enemy_slash",
 		&"diag_cut", &"rising_cut", &"sweep_cut", &"lunge_thrust", &"cleave", &"run_cleave", &"run_thrust",
+		&"torch_swing", &"hook_drag", &"hook_flank",
 		&"run_sweep", &"roll_thrust", &"roll_rise", &"jump_strike",
 		&"enemy_thrust", &"stab", &"dash_slash", &"slam", &"zombie_scratch", &"melee_hook", &"punch_cross",
 		&"spin_slash", &"leap_slam"]
@@ -58,6 +71,7 @@ const SWING_ALIAS := {
 	&"sweep_cut": &"light", &"lunge_thrust": &"enemy_thrust", &"cleave": &"heavy",
 	&"run_cleave": &"heavy", &"run_thrust": &"enemy_thrust", &"run_sweep": &"light",
 	&"roll_thrust": &"enemy_thrust", &"roll_rise": &"rising_cut", &"jump_strike": &"heavy",
+	&"hook_flank": &"light",
 }
 ## Attacks that grow out of a run, a roll or a jump: blended in over longer, from the pose the
 ## body is in, so there is no cut between the movement and the blow.
@@ -114,6 +128,17 @@ const SWINGS := {
 		[0.66, Vector3(0.4, 1.34, -0.32), Vector3(0.7, 0.6, -0.3), Vector3(0.8, -0.5, 0.3)],
 		[0.8, Vector3(0.42, 1.42, -0.06), Vector3(0.5, 0.7, 0.5), Vector3(0.9, -0.3, 0.3)],
 		[1.0, Vector3(0.22, 0.98, -0.3), Vector3(0.12, 0.5, -1.0), Vector3(0.7, -0.6, 0.3)],
+	],
+	# The ash hooker's drag: both hands high on the right, the hook's point up and forward; then
+	# the pole drawn down and across to the left, the hook pulled in toward the body.
+	&"hook_drag": [
+		[0.0, Vector3(0.1, 0.96, -0.32), Vector3(0.05, 0.62, -0.78), Vector3(0.8, -0.6, 0.2)],
+		[0.3, Vector3(0.3, 1.45, 0.0), Vector3(0.35, 0.75, -0.55), Vector3(0.9, -0.3, 0.2)],
+		[0.44, Vector3(0.32, 1.5, -0.1), Vector3(0.3, 0.7, -0.65), Vector3(0.9, -0.3, 0.2)],
+		[0.55, Vector3(0.12, 1.15, -0.42), Vector3(-0.05, 0.05, -1.0), Vector3(0.7, -0.6, 0.2)],
+		[0.66, Vector3(-0.1, 0.95, -0.2), Vector3(-0.35, -0.35, -0.85), Vector3(0.5, -0.8, 0.3)],
+		[0.82, Vector3(-0.12, 0.92, -0.12), Vector3(-0.3, -0.4, -0.85), Vector3(0.5, -0.8, 0.3)],
+		[1.0, Vector3(0.1, 0.96, -0.32), Vector3(0.05, 0.62, -0.78), Vector3(0.8, -0.6, 0.2)],
 	],
 	&"enemy_thrust": [
 		[0.0, Vector3(0.22, 0.98, -0.3), Vector3(0.12, 0.5, -1.0), Vector3(0.7, -0.6, 0.3)],
@@ -255,6 +280,8 @@ func _ready() -> void:
 	_trail.name = "BladeTrail"
 	add_child(_trail)
 	set_weapon(weapon if weapon != null else DEFAULT_WEAPONS[equipment])
+	if offhand == &"torch":
+		_build_torch()
 	var library := POSES.create(skeleton)
 	for clip in EXTRA.get_animation_list():
 		library.add_animation(clip, EXTRA.get_animation(clip))
@@ -611,6 +638,17 @@ func set_weapon(next: SoulsWeapon) -> void:
 			for k in 3:
 				_box("","Prong%d" % k,Vector3(.016,.016,.14),trim,Vector3(cos(k*TAU/3)*.05,sin(k*TAU/3)*.05,-shaft+.02),
 						Vector3.ZERO,_weapon_root)
+		SoulsWeapon.Form.HOOK:
+			# The ash hooker's tool: a long ash pole and at its end a curved iron hook, the inner
+			# edge sharpened. Only the head cuts (dead_length).
+			var shaft := length - .1
+			_loft("","Pole",leather,[Vector4(-weapon.grip_length,.026,.026,0),Vector4(shaft,.024,.024,0)],8,
+					Vector3.ZERO,Vector3(-90,0,0),_weapon_root)
+			_loft("","Ferrule",trim,[Vector4(shaft-.14,.034,.034,0),Vector4(shaft,.03,.03,0)],6,
+					Vector3.ZERO,Vector3(-90,0,0),_weapon_root)
+			_box("","HookSpine",Vector3(.03,.05,.3),iron,Vector3(0,0,-shaft-.12),Vector3.ZERO,_weapon_root)
+			_box("","HookCurve",Vector3(.03,.26,.05),iron,Vector3(0,-.11,-shaft-.26),Vector3(-18,0,0),_weapon_root)
+			_box("","HookBarb",Vector3(.028,.05,.16),blade,Vector3(0,-.22,-shaft-.18),Vector3(-25,0,0),_weapon_root)
 		SoulsWeapon.Form.SPEAR, SoulsWeapon.Form.JAVELIN:
 			var shaft := length - .29
 			_loft("","AshShaft",leather,[Vector4(-weapon.grip_length,.024,.024,0),
@@ -753,7 +791,7 @@ func _solve_arm(side: String, target: Vector3, pole: Vector3, blade_direction: V
 	var lower_local := (upper_basis.inverse() * lower_basis).get_rotation_quaternion()
 	skeleton.set_bone_pose_rotation(upper, skeleton.get_bone_pose_rotation(upper).slerp(upper_local, weight))
 	skeleton.set_bone_pose_rotation(lower, skeleton.get_bone_pose_rotation(lower).slerp(lower_local, weight))
-	if side == "R":
+	if side == "R" or (side == "L" and _torch != null):
 		var z := -blade_direction
 		var y := -(wrist - elbow).normalized()
 		y = (y - z * y.dot(z))
@@ -933,8 +971,79 @@ func _drop_weapon() -> void:
 			Vector3(hand.x, 0.06, hand.z))
 	_trail.clear()
 
-## World-space striking segment of the held weapon: [edge start, point].
+var _torch: Node3D
+var torch_fire: Node3D
+var _torch_raise := 0.0
+var _torch_out := false
+
+## The torch in the left hand: a pole with a burning head. The fire is a world-placed node
+## following the head every step (from the skeleton's pose, not the hand's attachment), so the
+## flame always rises upward and leans with the wind whatever the wrist does.
+func _build_torch() -> void:
+	_torch = Node3D.new()
+	_torch.name = "Torch"
+	skeleton.get_node("HandL").add_child(_torch)
+	_box("","TorchPole",Vector3(.04,.04,.62),leather,Vector3(0,-.035,-.24),Vector3.ZERO,_torch)
+	_box("","TorchWrap",Vector3(.07,.07,.12),void_black,Vector3(0,-.035,-.52),Vector3.ZERO,_torch)
+	var embers := MeshInstance3D.new()
+	embers.name = "Embers"
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(.075,.04,.075)
+	embers.mesh = mesh
+	embers.material_override = _ember()
+	embers.position = Vector3(0,.0,-.57)
+	_torch.add_child(embers)
+	torch_fire = FireFx.new()
+	torch_fire.name = "TorchFire"
+	torch_fire.size = 0.55
+	torch_fire.light_energy = 1.6
+	torch_fire.light_range = 4.5
+	torch_fire.profile = &"torch"
+	torch_fire.top_level = true
+	add_child(torch_fire)
+	# The fire node only moves, never turns: particles held in its space follow a swung torch
+	# (no flame left hanging in the air behind it) and still rise straight up.
+	for part in torch_fire.find_children("*", "CPUParticles3D", false, false):
+		(part as CPUParticles3D).local_coords = part.name != &"Smoke"
+
+## A point on the torch (hand space) where the skeleton has it this step.
+func torch_point(local: Vector3) -> Vector3:
+	var hand := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("HandL"))
+	return hand * local
+
+## The torch's carry and swing: carried forward and low on the walk, lifted when alert (and
+## above the blade's line in a cut of the right hand), swung along the mirrored light path.
+func _drive_torch(clip: StringName, phase: float, delta: float) -> void:
+	if _torch == null:
+		return
+	if clip == &"dead" or clip == &"knockdown":
+		if not _torch_out and clip == &"dead" and phase > 0.5:
+			_torch_out = true
+			torch_fire.snuff()
+	else:
+		if _torch_out:
+			_torch_out = false
+			torch_fire.kindle()
+		var striking := clip in STRIKE_CLIPS and clip != &"torch_swing"
+		_torch_raise = move_toward(_torch_raise, 1.0 if guard_up or striking else 0.0, delta * 3.0)
+		if LEFT_SWINGS.has(clip):
+			var path: Array = []
+			for key: Array in SWINGS[LEFT_SWINGS[clip]]:
+				path.append([key[0], Vector3(-key[1].x, key[1].y, key[1].z), Vector3(-key[2].x, key[2].y, key[2].z),
+						Vector3(-key[3].x, key[3].y, key[3].z)])
+			var at := _sample_swing(path, phase)
+			var weight := smoothstep(0.0, 0.08, phase) * (1.0 - smoothstep(0.9, 1.0, phase))
+			_solve_arm("L", at[0], at[2], at[1], weight)
+		elif clip in [&"locomotion", &"block", &"enemy_slash", &"enemy_thrust", &"light", &"flinch", &"winded"]:
+			var hold: Vector3 = TORCH_HOLD[0] + Vector3(0, .25 * _torch_raise, -.05 * _torch_raise)
+			_solve_arm("L", hold, TORCH_HOLD[2], TORCH_HOLD[1], 1.0)
+	torch_fire.global_position = torch_point(TORCH_HEAD)
+
+## World-space striking segment of the held weapon: [edge start, point]. In a torch swing it
+## is the torch: the contact comes from what strikes.
 func blade_segment() -> PackedVector3Array:
+	if _torch != null and LEFT_SWINGS.has(last_clip):
+		return PackedVector3Array([torch_point(TORCH_GRIP), torch_point(TORCH_HEAD)])
 	if _blade_tip == null or not _blade_tip.is_inside_tree():
 		return PackedVector3Array()
 	if _weapon_dropped:
@@ -1045,6 +1154,7 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 			skeleton.set_bone_pose_rotation(i,blend_start[i].slerp(skeleton.get_bone_pose_rotation(i),weight))
 	_apply_weight(delta)
 	_drive_arms(clip, phase)
+	_drive_torch(clip, phase, delta)
 	if clip in [&"dead", &"knockdown"]:
 		_ground_body(phase, clip == &"dead")
 	elif _ground_settled or not _body_points.is_empty():

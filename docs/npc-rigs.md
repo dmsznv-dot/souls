@@ -88,3 +88,35 @@ the holds off.
 - **Backing off on guard** (spearman, shieldbearer, watcher): the weight sits back over the
   rear foot, chest drawn back and upright, lower in the knees, instead of the walk cycle
   played in reverse.
+
+## Stage 4: the torch watchman and the ash hooker
+
+**Torch watchman** (`scenes/expedition/enemies/watchman.tscn`, role `watchman`): a patrol at
+the road's end before the bonfire's clearing (forest `POSTS`, about 18 m from the fire) and in
+the hamlet's streets. 1.8 m/s, 45 health; a short watch blade in the right hand, a torch in
+the left (`rig.offhand = &"torch"`).
+
+- The torch is carried forward and low on the walk and lifted 25 cm when alert or when the
+  blade cuts (above the blade's line). Its fire (`FireFx`, 4.5 m light, through `LightBudget`)
+  is a world-placed node set each step to the torch's head from the skeleton's pose, never
+  turned: the flame rises straight up and leans with the wind whatever the wrist does, and its
+  particles follow a swung torch instead of hanging in the air behind it.
+- **Torch swing** (21/7/33 ticks, 1.1-2.0 m): the light cut mirrored, the left arm leading; the
+  torch is what strikes (`blade_segment()` returns the torch while the swing lasts).
+  **Blade cut** (24/6/30, 1.1-1.8 m) with the torch held high.
+- The torch goes out when its bearer dies and catches again if it rises.
+
+**Ash hooker** (`scenes/expedition/enemies/hooker.tscn`, role `hooker`): on the downs' cross
+path between the ridge and the hollow. 2.0 m/s, 70 health, scaled 1.08, a two-handed ash pole
+with an iron hook (`SoulsWeapon.Form.HOOK`, 1.8 m; only the head cuts).
+
+- **Drag** (33/8/42 ticks, 1.8-3.0 m): both hands high on the right, the hook's point up, then
+  the pole drawn down and across to the left with a step (about 0.6 m) that pulls the hook in.
+- **Flank return** (39/10/48, 1.5-2.6 m) at a hero on its flank: a wide sweep, the body turning
+  110 degrees toward that side as it cuts.
+- Tactics: works its distance (2.2-3.0 m), does not back off; turns with visible steps.
+
+`tests/new_foes.gd`: each of the four moves lands in range, misses 2.2 m further out and does
+nothing when interrupted in its windup; the flame rides on the torch upright, the torch strikes
+in a swing, lights its surroundings and goes out with its bearer; both stand at their posts.
+`tests/zone_foes.gd` runs both in the turned zones with the others.

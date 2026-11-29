@@ -192,6 +192,12 @@ static func create(skeleton: Skeleton3D) -> AnimationLibrary:
 	_add(lib,skeleton,&"jump_strike",[[0,WIND_HIGH.merged(LEG_AIR,true),.06],[.44,load_high.merged(LEG_AIR,true),.06],
 			[.58,CUT_DOWN.merged(LEG_REACH,true),-.02],[.7,follow_down.merged(LEG_LAND,true),-.12],
 			[.86,CUT_DOWN,-.075],[1,{}]])
+	# The torch swing: the light cut mirrored, the left arm leading, the body behind the open arm.
+	_add(lib,skeleton,&"torch_swing",[[0,{}],[.26,_mirror(WIND_SLASH),Vector3(-.038,-.035,.024)],
+			[.44,_mirror(load_slash),Vector3(-.052,-.056,.028)],[.60,_mirror(CUT_ACROSS),Vector3(.023,-.033,-.066)],
+			[.72,_mirror(follow_slash),Vector3(.040,-.064,-.080)],[.88,_mirror(CUT_ACROSS),-.024],[1,{}]])
+	for alias: Array in [[&"hook_drag", &"heavy"], [&"hook_flank", &"light"]]:
+		lib.add_animation(alias[0], lib.get_animation(alias[1]))
 	_add(lib,skeleton,&"block",[[0,{}],[.4,DEFEND,-.035],[1,DEFEND,-.035]])
 	_add(lib,skeleton,&"parry",[[0,{}],[.22,DEFEND],[.51,PARRY_OUT],[.66,PARRY_OUT],[1,{}]])
 	_add(lib,skeleton,&"stagger",[[0,{}],[.20,RECOIL,-.065],[.48,RECOIL,-.065],[1,{}]])
@@ -205,6 +211,20 @@ static func create(skeleton: Skeleton3D) -> AnimationLibrary:
 	rolling.append([1,{}])
 	_add(lib,skeleton,&"roll",rolling)
 	return lib
+
+## A pose mirrored across the body: left and right swapped, turns and leans reversed.
+static func _mirror(pose: Dictionary) -> Dictionary:
+	var out := {}
+	for joint: String in pose:
+		var other := joint
+		if joint.ends_with("L"):
+			other = joint.left(joint.length() - 1) + "R"
+		elif joint.ends_with("R"):
+			other = joint.left(joint.length() - 1) + "L"
+		var a: Vector3 = pose[joint]
+		out[other] = Vector3(a.x, -a.y, -a.z)
+	return out
+
 
 static func _add(lib: AnimationLibrary, skeleton: Skeleton3D, clip: StringName, keys: Array) -> void:
 	var anim := Animation.new()

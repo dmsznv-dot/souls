@@ -43,6 +43,9 @@ const AMBUSHES := [
 	[146.0, [[&"crawler", -1, 6.0], [&"crawler", 1, 7.0], [&"hollow", -1, 10.0]]],
 	[184.0, [[&"hollow", 1, 7.0], [&"crawler", -1, 8.0]]],
 ]
+## Foes that keep a post on the road: [kind, metres back from the road's end].
+const POSTS := [[&"watchman", 20]]
+const POST_KINDS := {&"watchman": ["res://scenes/expedition/enemies/watchman.tscn", "TORCH WATCHMAN"]}
 const LANTERN_SPACING := 15.0
 ## A zone is built when the player is closer than x metres to its entry and freed beyond y.
 const ZONE_LOAD := Vector2(100.0, 150.0)
@@ -574,6 +577,28 @@ func reset_foes(paced: bool = false, zones: bool = true) -> void:
 			if paced:
 				await get_tree().process_frame
 		_ambush_state.append([false, foes])
+	for post: Array in POSTS:
+		_spawn_post(post[0], post[1])
+
+
+## A foe that keeps a post on the road (not an ambush): the torch watchman at the road's end,
+## before the bonfire's clearing. metres_before: how far back from the road's last point.
+func _spawn_post(kind: StringName, metres_before: int) -> CharacterBody3D:
+	var foe: CharacterBody3D = load(POST_KINDS[kind][0]).instantiate()
+	foe.title = POST_KINDS[kind][1]
+	foe.player = player
+	foe.leash = 16.0
+	foe.notice_distance = 10.0
+	var index := clampi(world.road.size() - 1 - metres_before, 0, world.road.size() - 1)
+	var at: Vector3 = world.road[index]
+	var ahead: Vector3 = world.road[mini(index + 3, world.road.size() - 1)] - at
+	foe.position = world.point(at.x + 1.2, at.z)
+	# It faces back down the road, toward whoever comes up it.
+	foe.get_node("Heading").rotation.y = atan2(ahead.x, ahead.z)
+	_enemies.add_child(foe)
+	foe.get_node("Combat").defeated.connect(func() -> void: enemy_defeated.emit(foe))
+	foe_spawned.emit(foe)
+	return foe
 
 
 func _spawn_hidden(trigger: float, spec: Array) -> CharacterBody3D:

@@ -85,6 +85,26 @@ static func _make(role: StringName) -> Profile:
 				{id = &"sweep", attack = BRUTE_SWEEP, range = Vector2(1.5, 3.0), cooldown = 210, cost = 2, base = 24.0, tags = [&"sweep"]},
 				{id = &"slam", attack = &"heavy", range = Vector2(1.7, 3.2), cooldown = 240, cost = 2, base = 30.0, tags = []},
 			]
+		&"watchman":
+			# II: a patrol with a torch. A wide sweep of the torch up close (the flame draws the
+			# arc), a cut of the short blade at a hero in front; the torch comes back up after.
+			p.band = Vector2(1.4, 2.4)
+			p.moves = [
+				{id = &"torch", attack = &"heavy", range = Vector2(1.1, 2.0), cooldown = 70, cost = 1, base = 42.0, tags = []},
+				{id = &"blade", attack = &"light", range = Vector2(1.1, 1.8), cooldown = 60, cost = 1, base = 38.0, tags = []},
+			]
+		&"hooker":
+			# III: works the end of a long pole. The diagonal drag with a step; at a hero on its
+			# flank, the wide return. It changes its line slowly and does not back off.
+			p.tier = Profile.Tier.SPECIALIST
+			p.band = Vector2(2.2, 3.0)
+			p.memory = true
+			p.can_retreat = false
+			p.moves = [
+				{id = &"drag", attack = &"light", range = Vector2(1.8, 3.0), cooldown = 80, cost = 2, base = 42.0, tags = []},
+				{id = &"flank", attack = load("res://scenes/expedition/enemies/hook_flank.tres"), range = Vector2(1.5, 2.6),
+						cooldown = 150, cost = 2, base = 30.0, tags = [&"sweep"]},
+			]
 		&"grown":
 			# IV: the boss in the hamlet's square. Its second phase (at 55% health, after the
 			# blow in hand, with a change of stance) adds the turn and the long step.

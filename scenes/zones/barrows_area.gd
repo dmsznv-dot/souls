@@ -88,6 +88,8 @@ func _init() -> void:
 	load_distance = Vector2(48.0, 85.0)
 	_noise.seed = 31
 	_noise.frequency = 0.035
+	# The ash hooker keeps the cross path between the ridge and the hollow.
+	foes_spec = [[&"hooker", Vector3(-5.0, height(-5.0, -62.0) + 0.3, -62.0), 0.0, Color(0.3, 0.29, 0.32)]]
 
 
 # ---------------------------------------------------------------- terrain

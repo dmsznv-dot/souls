@@ -224,6 +224,8 @@ func _init() -> void:
 		[&"spearman", Vector3(10.0, 0.0, -59.0), 0.0, ash],
 		[&"spearman", Vector3(17.0, ROOF_Y + 0.2, -60.0), PI, ash],
 		[&"shieldbearer", Vector3(-3.0, 0.0, -70.5), PI * 0.5, ash],
+		# A patrol with a torch: its light on the walls is seen before its face.
+		[&"watchman", Vector3(-6.0, 0.0, -45.0), 0.0, ash],
 	]
 
 

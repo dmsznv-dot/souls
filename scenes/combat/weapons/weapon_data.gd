@@ -3,7 +3,7 @@ extends Resource
 ## A held weapon: its geometry decides where it strikes, its mass decides how it feels.
 ## Attack timing, damage and stamina live in the DuelAttack resources it references.
 
-enum Form { SHORTSWORD, LONGSWORD, GREATSWORD, SPEAR, JAVELIN, DAGGER, KATANA, HAMMER, STAFF, CLAW }
+enum Form { SHORTSWORD, LONGSWORD, GREATSWORD, SPEAR, JAVELIN, DAGGER, KATANA, HAMMER, STAFF, CLAW, HOOK }
 
 @export var display_name: String = "Longsword"
 @export var form: Form = Form.LONGSWORD
