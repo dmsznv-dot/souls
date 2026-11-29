@@ -991,8 +991,15 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		&"locomotion":
 			_locomote(local_motion + _turn_steps(local_motion, delta),delta)
 		&"jump":
+			plant_reset()
 			_jump(phase)
+		&"block":
+			# Guarding on the move: the legs walk (and plant) as in locomotion, the chest, arms
+			# and head hold the guard. A static guard pose used to slide over the ground.
+			_locomote(local_motion + _turn_steps(local_motion, delta), delta)
+			_overlay_upper(&"block", phase)
 		_:
+			plant_reset()
 			var window: Vector2 = CLIP_WINDOWS.get(clip, Vector2(0.0, 1.0))
 			var length := player.get_animation(clip).length
 			var shaped := _clip_phase(action_clip, phase)
@@ -1220,6 +1227,7 @@ func _locomote(motion: Vector2, delta: float) -> void:
 	var height := skeleton.get_bone_pose_position(0)
 	height.y -= clampf(sole,-.18,.18) * (1.0 - .40 * run_weight)
 	skeleton.set_bone_pose_position(0,height)
+	_plant_feet(delta, speed)
 	_set_cape(-7 - minf(speed, 1.4) * (15 + 6*cos(gait_clock*TAU*2)), stride.x * 7)
 
 ## Gives a foe its own body: where its gait and breath are in their cycles (a pack no longer
@@ -1306,6 +1314,169 @@ func _head_and_twitch(clip: StringName, delta: float) -> void:
 	if clip == &"locomotion" and _twitch.length() > 0.005:
 		var bone := skeleton.find_bone(_twitch_bone)
 		skeleton.set_bone_pose_rotation(bone, (Basis.from_euler(_twitch) * Basis(skeleton.get_bone_pose_rotation(bone))).get_rotation_quaternion())
+
+## ---------------------------------------------------------------- planted feet
+## A foot that takes the body's weight stays where it was put on the ground (plant ->
+## support -> release): from the tick it becomes the supporting foot its ankle is held at that
+## world point and the leg is solved to reach it (two bones, the knee kept in its own plane,
+## the foot's own angle kept), so the stance no longer slides along the floor. When the foot
+## lifts the hold lets go over 5 ticks (0.083 s). The pelvis drops (at most 0.1 m, 0.15 for a
+## brute) where the leg cannot reach. Purely visual: the body, its collision and its reach do
+## not change. Far from the camera the lock is skipped.
+
+const PLANT_RELEASE_TICKS := 4.0
+## Sole heights (rig floor = 0) at which a foot is planted, and at which a held foot lifts.
+const PLANT_DOWN := 0.035
+const PLANT_UP := 0.06
+const PLANT_RUN := 0.1
+## Height of the arc a released foot is carried along.
+const PLANT_LIFT := 0.08
+## Far bodies do not lock their feet (no one can see a few centimetres of slip at 25 m).
+const PLANT_DISTANCE := 25.0
+var plant_enabled := true
+## Per foot: {"lock": world ankle Vector3 or null, "weight": 0..1}
+var _plant := {"L": {"lock": null, "weight": 0.0}, "R": {"lock": null, "weight": 0.0}}
+var _plant_origin := Vector3.INF
+## Last solve, for tests and the debug view: per foot the error between the held point and the
+## ankle after the solve (metres), and whether it is held.
+var plant_debug := {}
+
+func plant_reset() -> void:
+	for side: String in _plant:
+		_plant[side] = {"lock": null, "weight": 0.0}
+
+func _plant_feet(delta: float, speed: float) -> void:
+	if not plant_enabled or skeleton == null:
+		return
+	# A teleport, a respawn or a leap breaks every hold.
+	var origin := global_position
+	if _plant_origin != Vector3.INF and origin.distance_to(_plant_origin) > maxf(1.0, 12.0 * delta):
+		plant_reset()
+	_plant_origin = origin
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera != null and camera.global_position.distance_to(origin) > PLANT_DISTANCE:
+		plant_reset()
+		return
+	var to_world := skeleton.global_transform
+	var to_skeleton := to_world.affine_inverse()
+	var soles := {}
+	for side: String in _plant:
+		var foot_pose := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side))
+		var sole := INF
+		for z in [-.16, .08]:
+			sole = minf(sole, (foot_pose * Vector3(0, -.076, z)).y)
+		soles[side] = sole
+	var drop := 0.0
+	var targets := {}
+	for side: String in _plant:
+		var state: Dictionary = _plant[side]
+		var ankle := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side)).origin
+		# Supporting: the clip's sole is on the floor (the rig's floor is y 0 after the sole
+		# height): planted below PLANT_DOWN, held until it rises past PLANT_UP. Both feet may
+		# hold at once (standing, double support).
+		var other: String = "R" if side == "L" else "L"
+		var held: bool = state["lock"] != null and state["weight"] >= 1.0
+		var down: bool = soles[side] < (PLANT_UP if held else PLANT_DOWN)
+		# At a run the clip's stance foot may not come quite to the floor: the clearly lower foot
+		# near it supports too.
+		down = down or (soles[side] < PLANT_RUN and soles[side] < soles[other] - 0.03)
+		if down and state["lock"] == null:
+			state["lock"] = to_world * ankle
+			state["weight"] = 1.0
+		elif down and state["lock"] != null and state["weight"] < 1.0:
+			# Put down again while still letting go: a new hold where the foot now is.
+			state["lock"] = to_world * ankle
+			state["weight"] = 1.0
+		elif not down and state["lock"] != null:
+			state["weight"] = move_toward(state["weight"], 0.0, delta * 60.0 / PLANT_RELEASE_TICKS)
+			if state["weight"] <= 0.0:
+				state["lock"] = null
+		if state["lock"] == null:
+			continue
+		var target: Vector3 = to_skeleton * (state["lock"] as Vector3)
+		# A hold the leg has walked too far from (a turn, a shove) lets go.
+		if target.distance_to(ankle) > 0.45:
+			state["lock"] = null
+			state["weight"] = 0.0
+			continue
+		var weight: float = state["weight"]
+		if weight < 1.0:
+			# Letting go the foot is lifted off the held point and carried to where the clip has
+			# it, along a low arc, instead of sliding there along the floor.
+			var t := 1.0 - weight
+			target = target.lerp(ankle, t) + Vector3.UP * sin(PI * t) * PLANT_LIFT
+		targets[side] = target
+		var hip := skeleton.get_bone_global_pose(skeleton.find_bone("Thigh" + side)).origin
+		var reach := _leg_length(side) * 0.995
+		drop = maxf(drop, hip.distance_to(target) - reach)
+	if drop > 0.0:
+		var limit := 0.15 if creature == BRUTE else 0.1
+		var pelvis := skeleton.get_bone_pose_position(0)
+		pelvis.y -= minf(drop, limit)
+		skeleton.set_bone_pose_position(0, pelvis)
+	plant_debug = {}
+	for side: String in targets:
+		_solve_leg(side, targets[side], 1.0)
+		var after := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side)).origin
+		plant_debug[side] = (targets[side] as Vector3).distance_to(after)
+
+func _leg_length(side: String) -> float:
+	var shin := skeleton.find_bone("Shin" + side)
+	var foot := skeleton.find_bone("Foot" + side)
+	return skeleton.get_bone_rest(shin).origin.length() + skeleton.get_bone_rest(foot).origin.length()
+
+## Two-bone leg IK in skeleton space: the thigh and shin swing (their twist kept) so the ankle
+## reaches the target, the knee bending in the plane it already bends in; the foot keeps its
+## angle to the world.
+func _solve_leg(side: String, target: Vector3, weight: float) -> void:
+	if weight <= 0.0:
+		return
+	var thigh := skeleton.find_bone("Thigh" + side)
+	var shin := skeleton.find_bone("Shin" + side)
+	var foot := skeleton.find_bone("Foot" + side)
+	var g_thigh := skeleton.get_bone_global_pose(thigh)
+	var g_shin := skeleton.get_bone_global_pose(shin)
+	var g_foot := skeleton.get_bone_global_pose(foot)
+	var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(thigh))
+	var hip := g_thigh.origin
+	var knee := g_shin.origin
+	var ankle := g_foot.origin
+	var a := hip.distance_to(knee)
+	var b := knee.distance_to(ankle)
+	var to := target - hip
+	var d := clampf(to.length(), absf(a - b) + 0.01, a + b - 0.002)
+	var along := to.normalized()
+	var bend := (knee - hip) - along * (knee - hip).dot(along)
+	if bend.length_squared() < 0.000001:
+		bend = Vector3.FORWARD - along * Vector3.FORWARD.dot(along)
+	bend = bend.normalized()
+	var cos_hip := clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0)
+	var new_knee := hip + along * a * cos_hip + bend * a * sqrt(1.0 - cos_hip * cos_hip)
+	var new_ankle := hip + along * d
+	var swing_thigh := Quaternion((knee - hip).normalized(), (new_knee - hip).normalized())
+	var thigh_basis := Basis(swing_thigh) * g_thigh.basis
+	var shin_now := Basis(swing_thigh) * g_shin.basis
+	var shin_dir := (Basis(swing_thigh) * (ankle - knee)).normalized()
+	var swing_shin := Quaternion(shin_dir, (new_ankle - new_knee).normalized())
+	var shin_basis := Basis(swing_shin) * shin_now
+	var thigh_local := (parent.basis.inverse() * thigh_basis).get_rotation_quaternion()
+	var shin_local := (thigh_basis.inverse() * shin_basis).get_rotation_quaternion()
+	var foot_local := (shin_basis.inverse() * g_foot.basis).get_rotation_quaternion()
+	skeleton.set_bone_pose_rotation(thigh, skeleton.get_bone_pose_rotation(thigh).slerp(thigh_local, weight))
+	skeleton.set_bone_pose_rotation(shin, skeleton.get_bone_pose_rotation(shin).slerp(shin_local, weight))
+	skeleton.set_bone_pose_rotation(foot, skeleton.get_bone_pose_rotation(foot).slerp(foot_local, weight))
+
+## The upper body (chest, head, arms, cape) from an authored clip over the legs' own pose.
+const UPPER_BONES: Array[String] = ["Chest", "Head", "Cape", "ArmL", "ElbowL", "HandL", "ArmR", "ElbowR", "HandR"]
+func _overlay_upper(clip: StringName, phase: float) -> void:
+	if not player.has_animation(clip):
+		return
+	var anim := player.get_animation(clip)
+	var t := clampf(phase, 0.0, 1.0) * anim.length
+	for bone_name in UPPER_BONES:
+		var bone := skeleton.find_bone(bone_name)
+		if bone >= 0:
+			skeleton.set_bone_pose_rotation(bone, anim.rotation_track_interpolate(bone + 1, t))
 
 ## A body turning on the spot steps round instead of spinning on planted feet: the yaw rate adds a
 ## small sideways shuffle to the gait while the body itself stands or barely moves.

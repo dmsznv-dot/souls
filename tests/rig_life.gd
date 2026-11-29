@@ -40,6 +40,8 @@ func _arms_and_drive() -> void:
 	var hero := _spawn(HERO, Vector3.ZERO)
 	await physics_frame
 	var rig: Node3D = hero.get("_rig")
+	# Measured on a body that stands still: planted feet would hold.
+	rig.set("plant_enabled", false)
 	var swing := {}
 	for pace: float in [2.0, 4.5]:
 		var m := pace / 4.5
@@ -94,6 +96,7 @@ func _pack() -> void:
 	var hunches := []
 	for husk in husks:
 		var rig: Node3D = husk.get("_rig")
+		rig.set("plant_enabled", false)
 		clocks.append(rig.gait_clock)
 		var traits: Dictionary = rig.traits()
 		hunches.append(traits.get("hunch", 0.0))
