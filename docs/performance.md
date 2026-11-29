@@ -69,3 +69,22 @@ as the ruins' foes first appear; the warm-up at the start has not removed it yet
   generators.
 - Quality presets (render scale, shadows, particle density, draw distance).
 - Lower update rates for far foes (AI, animation).
+
+## Light budget
+
+The Compatibility renderer draws at most 32 positional lights a frame
+(`rendering/limits/opengl/max_renderable_lights`) and 8 per mesh, and drops the rest in no
+useful order ([Godot: lights and shadows](https://docs.godotengine.org/en/4.2/tutorials/3d/lights_and_shadows.html)).
+With the Thornwood and the Barrow Downs loaded the scene holds 65 (28 grave fires alone), so a
+fire beside the hero could light neither him nor the ground. `scenes/fx/light_budget.gd`
+(autoload `LightBudget`) ranks every omni and spot light that wants to be on by distance to the
+camera (a wider light ranks a little nearer; a light already on keeps its place against a rival
+2 m nearer) and keeps the nearest 28 drawn, five times a second; the far ones are deep in the
+fog. Owners say whether a light wants to be on through `LightBudget.set_wanted()` (a fire that
+is out), so the owner and the budget never fight over `visible`. Terrain and merged detail are
+already cut into regions so no mesh needs more than 8.
+
+Every visible source now casts light: every burning window in the hamlet (only the first five
+did), lit windows, the hanging lantern, the crossing's post lamps and every cluster of candles
+(`ZoneDetail.light_point`, with the lantern flicker). `tests/lights.gd` checks that the lights
+drawn stay within the budget and that every light within 14 m of the camera is drawn.

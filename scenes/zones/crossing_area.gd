@@ -314,6 +314,7 @@ func _detail_regions() -> Array:
 		d.block(d.opaque, post + Vector3(0, 1.86, 0), Vector3(0.62, 0.12, 0.62), Color(0.3, 0.3, 0.29))
 		d.frustum(d.opaque, post + Vector3(0, 1.92, 0), 0.1, 0.08, 0.12, 6, Color(0.12, 0.12, 0.13), Color(0.12, 0.12, 0.13))
 		d.block(d.glow, post + Vector3(0, 2.16, 0), Vector3(0.14, 0.22, 0.14), Color(1.0, 0.7, 0.34))
+		d.light_point(post + Vector3(0, 2.1, 0), Color(1.0, 0.66, 0.32), 1.3, 6.0)
 		d.frustum(d.opaque, post + Vector3(0, 2.27, 0), 0.12, 0.0, 0.14, 4, Color(0.12, 0.12, 0.13), Color(0.12, 0.12, 0.13))
 		d.blob(d.opaque, Vector3(side * 8.5, DECK_Y, -84.0), 0.7, Vector3(1.4, 0.8, 1.1), Color(0.24, 0.24, 0.22))
 		d.blob(d.opaque, Vector3(side * 11.0, DECK_Y, -77.0), 0.9, Vector3(1.2, 0.9, 1.3), Color(0.22, 0.22, 0.2))

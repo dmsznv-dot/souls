@@ -75,7 +75,7 @@ func _ready() -> void:
 	add_child(light)
 	if light_energy <= 0.0:
 		# A fire that only shows (many fires near each other share the lights of a few).
-		light.visible = false
+		_want_light(false)
 		light.light_energy = 0.0
 	_flicker = FireLight.new()
 	_flicker.name = "Flicker"
@@ -116,7 +116,7 @@ func _apply() -> void:
 		part.emitting = _level > 0.05
 	if _flicker != null:
 		_flicker.ignition = _level
-	light.visible = _level > 0.01 and light_energy > 0.0
+	_want_light(_level > 0.01 and light_energy > 0.0)
 	if _level < 1.0 and _flicker == null:
 		light.light_energy = light_energy * _level
 
@@ -202,3 +202,13 @@ static func _texture(kind: StringName) -> Texture2D:
 	var texture := ImageTexture.create_from_image(image)
 	_textures[kind] = texture
 	return texture
+
+
+## Whether this fire wants its light on; LightBudget keeps the nearest lights within the
+## renderer's limit (a light it has switched off stays off until it is near again).
+func _want_light(on: bool) -> void:
+	var budget := get_node_or_null(^"/root/LightBudget")
+	if budget != null:
+		budget.set_wanted(light, on)
+	else:
+		light.visible = on

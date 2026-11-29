@@ -340,12 +340,10 @@ func _detail_nodes() -> void:
 	# Living fires: the braziers, the yard's watch fire, the hearths.
 	for spec: Array in STREET_FIRES:
 		_fire(spec[0], spec[1], 5.5, 10.0)
-	# The dead town burns: flames out of broken windows (the first few cast light, the rest
-	# glow), and out of the gutted houses whose roofs have fallen in.
-	var lit := 0
+	# The dead town burns: flames out of broken windows, and out of the gutted houses whose
+	# roofs have fallen in. Every fire casts light (LightBudget keeps the nearest drawn).
 	for at: Vector3 in _burning_windows():
-		_fire(at, 1.9, 2.8 if lit < 5 else 0.0, 6.5)
-		lit += 1
+		_fire(at, 1.9, 2.8, 6.5)
 	for house: StringName in RUINED:
 		var r: Rect2 = HOUSES[house][0]
 		_fire(Vector3(r.get_center().x, STOREY * HOUSES[house][1] - 0.4, r.get_center().y), 2.8, 3.5, 11.0)
@@ -676,6 +674,8 @@ func _wall_cell(d: Detail, cell: Dictionary, inside: bool) -> void:
 	match window:
 		&"lit", &"inner":
 			d.block(d.glow, glass, pane, Color(0.85, 0.55, 0.25) * (1.0 if window == &"lit" else 0.6), face)
+			# The window throws its warmth out onto the street.
+			d.light_point(glass + out * 0.6, Color(1.0, 0.62, 0.3), 0.9 if window == &"lit" else 0.5, 4.5)
 			# The window's cross in front of the light.
 			d.block(d.opaque, glass + out * 0.02, Vector3(0.06, pane.y, 0.03), frame, face)
 			d.block(d.opaque, glass + out * 0.02, Vector3(pane.x, 0.06, 0.03), frame, face)
@@ -870,6 +870,7 @@ func _interior(d: Detail, name: StringName, r: Rect2, height: float) -> void:
 			_arms(d, Vector3(arm[0], 0, arm[1]), arm[2], arm[3])
 	d.block(d.opaque, lantern + Vector3(0, 0.2, 0), Vector3(0.3, 0.06, 0.3), Color(0.1, 0.09, 0.08))
 	d.block(d.glow, lantern, Vector3(0.2, 0.32, 0.2), Color(1.0, 0.68, 0.32))
+	d.light_point(lantern - Vector3(0, 0.3, 0), Color(1.0, 0.64, 0.3), 1.4, 6.0)
 	var beams := int(r.size.y / 2.5)
 	for k in beams:
 		var z := r.position.y + r.size.y * (k + 0.5) / beams

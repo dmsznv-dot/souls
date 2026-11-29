@@ -6,6 +6,7 @@ extends RefCounted
 
 const Props = preload("res://scenes/forest/forest_props.gd")
 
+const FireLight = preload("res://scenes/fx/fire_light.gd")
 var opaque := SurfaceTool.new()
 var foliage := SurfaceTool.new()
 var glow := SurfaceTool.new()
@@ -15,6 +16,10 @@ var _baked := []
 ## MultiMesh per mesh, so a street of houses is a few draw calls.
 var _kit: Dictionary = {}
 var _kit_baked: Dictionary = {}
+## Small lights for glowing detail (candles, lit windows, lantern cages): [position, colour,
+## energy, range]. Every visible light lights the hero and the world; LightBudget keeps the
+## nearest within the renderer's limit.
+var lights: Array = []
 
 
 func _init(seed: int) -> void:
@@ -103,6 +108,18 @@ func attach(parent: Node3D, holder_name: String) -> void:
 		view.name = "Kit"
 		view.multimesh = many
 		holder.add_child(view)
+	for spec: Array in lights:
+		var light := OmniLight3D.new()
+		light.name = "Glow%d" % holder.get_child_count()
+		light.light_color = spec[1]
+		light.light_energy = spec[2]
+		light.omni_range = spec[3]
+		light.omni_attenuation = 1.3
+		light.position = spec[0]
+		holder.add_child(light)
+		var flicker := FireLight.new()
+		flicker.profile = &"lantern"
+		light.add_child(flicker)
 
 
 static var _weathered_meshes := {}
@@ -438,8 +455,14 @@ func flagstones(center: Vector3, half: Vector2, slab: Vector2, color: Color, ski
 		row += 1
 
 
-## A cluster of candles: wax in the opaque mesh, flames in the glowing one.
+## A light at a glowing piece of detail (made when the detail is attached).
+func light_point(at: Vector3, color: Color, energy: float, reach: float) -> void:
+	lights.append([at, color, energy, reach])
+
+
+## A cluster of candles: wax in the opaque mesh, flames in the glowing one, and their light.
 func candles(at: Vector3, count: int) -> void:
+	light_point(at + Vector3(0, 0.4, 0), Color(1.0, 0.7, 0.38), 0.55 + 0.1 * count, 3.4)
 	for i in count:
 		var p := at + Vector3(rng.randf_range(-0.22, 0.22), 0, rng.randf_range(-0.22, 0.22))
 		var h := rng.randf_range(0.08, 0.3)
