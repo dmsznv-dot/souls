@@ -31,7 +31,11 @@ const HEAVY_FLINCH_TIME: float = 22.0 / 60.0
 const PARRY_STAGGER: float = 0.98
 const COMBO_RESET: float = 0.45
 ## A light pressed this soon after a roll ends is the weapon's rolling attack.
-const ROLL_FOLLOW: float = 0.3
+const ROLL_FOLLOW: float = 0.45
+## A jump attack may start this long after leaving the ground.
+const JUMP_ATTACK_FROM: float = 0.06
+## Extra time a momentum-carrying blow's lunge eases out over.
+const CARRY_LUNGE_TAIL: float = 0.12
 ## A heavy pressed this soon after a light link ends (or cut from its chain window) is the finisher.
 const FINISHER_FOLLOW: float = 0.3
 ## Share of a link's recovery after which a heavy may cut in as the finisher (links whose chain
@@ -107,6 +111,7 @@ var combo_step: int
 ## Set by the body each tick: true while sprinting (a light becomes the running attack).
 var running := false
 var _since_roll := 99.0
+var _since_jump := 99.0
 var _since_link := 99.0
 var focus: float = 100.0
 ## Set by the controller while the attack button is held: charges attacks that allow it.
@@ -158,6 +163,7 @@ func equip(next: SoulsWeapon) -> void:
 func advance(delta: float) -> void:
 	_since_roll += delta
 	_since_link += delta
+	_since_jump += delta
 	push = push.move_toward(Vector3.ZERO, 14.0 * delta)
 	contact_frozen = _contact_time > 0.0
 	if contact_frozen:
@@ -241,8 +247,12 @@ func start_light() -> bool:
 		combo_step = 0
 	var definition := next_light()
 	if start_attack(definition):
-		# A running or rolling attack opens the chain: the next press is its second link.
-		combo_step = 1 if definition == weapon_running() or definition == weapon_rolling() else combo_step + 1
+		# A running or rolling attack opens the chain: the next press is its second link; a jump
+		# attack lands into a fresh chain.
+		if weapon != null and definition == weapon.jump_attack:
+			combo_step = 0
+		else:
+			combo_step = 1 if definition == weapon_running() or definition == weapon_rolling() else combo_step + 1
 		return true
 	return false
 
@@ -258,6 +268,8 @@ func start_heavy() -> bool:
 
 ## The heavy the next press would start: the finisher straight after a light link, else the heavy.
 func next_heavy() -> AttackData:
+	if weapon != null and weapon.jump_attack != null and (action == &"jump" or _since_jump < 0.02) and not body.is_on_floor():
+		return weapon.jump_attack
 	if weapon != null and weapon.combo_heavy != null and _since_link < FINISHER_FOLLOW:
 		return weapon.combo_heavy
 	return heavy_attack
@@ -282,6 +294,9 @@ func _is_link(definition: AttackData) -> bool:
 ## light only continues a multi-link chain, and the last link returns to idle first. Heavy,
 ## parry, jump and weapon changes wait for idle.
 func can_cancel_into(next: StringName) -> bool:
+	if action == &"jump" and next in [&"light_attack", &"heavy_attack"]:
+		# In the air either button starts the weapon's jump attack, once off the ground.
+		return weapon != null and weapon.jump_attack != null and action_age >= JUMP_ATTACK_FROM and not body.is_on_floor()
 	if attack == null or attack.projectile_speed > 0.0 or contact_frozen:
 		return false
 	var recovery_start := attack.windup + attack.active
@@ -305,6 +320,8 @@ func can_cancel_into(next: StringName) -> bool:
 func next_light() -> AttackData:
 	if weapon == null:
 		return light_attack
+	if weapon.jump_attack != null and (action == &"jump" or _since_jump < 0.02) and not body.is_on_floor():
+		return weapon.jump_attack
 	if combo_step == 0 or combo_step >= weapon.light_chain.size():
 		# A fresh press: from a sprint the running attack, out of a roll the rolling attack.
 		if running and weapon.running_attack != null:
@@ -610,8 +627,13 @@ func phase_name() -> String:
 
 
 func lunge_speed() -> float:
-	if not contact_frozen and attack != null and action_age >= attack.windup and action_age < attack.windup + attack.active:
-		var progress := (action_age - attack.windup) / attack.active
+	if contact_frozen or attack == null:
+		return 0.0
+	# A blow that carries momentum (running, rolling, jumping) lunges over the cut and the start
+	# of its recovery, so the step eases out instead of stopping in a tick.
+	var span := attack.active + (CARRY_LUNGE_TAIL if attack.momentum_carry > 0.0 else 0.0)
+	if action_age >= attack.windup and action_age < attack.windup + span:
+		var progress := (action_age - attack.windup) / span
 		return attack.lunge_speed * sin(PI * progress) * 1.45
 	return 0.0
 
@@ -633,6 +655,8 @@ func movement_weight() -> float:
 func _set_action(next: StringName, duration: float) -> void:
 	if action == &"roll" and next != &"roll":
 		_since_roll = 0.0
+	if action == &"jump" and next != &"jump":
+		_since_jump = 0.0
 	if attack != null and _is_link(attack):
 		_since_link = 0.0
 	action = next

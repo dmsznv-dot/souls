@@ -63,7 +63,7 @@ Heavy attacks deal more posture damage. A frontal parry interrupts a melee attac
 | Bellbreaker | 11 kg | Slowest, impact, a head as broad as the chest | Crushes guards; heavy slams a shockwave |
 | Ember Staff | 2 kg | Magic | Spends focus on homing ember bolts and an ash nova; bonks without focus |
 
-Every melee weapon has a finisher (heavy straight after a light), a running attack (light while sprinting) and, but the maul, a rolling attack (light as a roll ends): see [Movesets](docs/movesets.md).
+Every melee weapon has a finisher (heavy straight after a light), a running attack (light while sprinting: a leap that grows out of the run), a jump attack (light or heavy in the air) and, but the maul, a rolling attack (light during or just after a roll: rising out of it): see [Movesets](docs/movesets.md).
 
 Foes take more or less damage from slash, pierce, impact and magic depending on their armour. Hold the heavy button to charge weapons that allow it; the blue bar is focus and refills slowly.
 

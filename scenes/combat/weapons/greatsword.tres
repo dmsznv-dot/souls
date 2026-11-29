@@ -8,6 +8,7 @@
 [ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/greatsword_cleave.tres" id="a3"]
 [ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/greatsword_running.tres" id="a4"]
 [ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/greatsword_rolling.tres" id="a5"]
+[ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/greatsword_jump.tres" id="a6"]
 
 [resource]
 script = ExtResource("1")
@@ -17,6 +18,7 @@ light_chain = Array[ExtResource("s")]([ExtResource("a0"), ExtResource("a1")])
 heavy = ExtResource("a2")
 combo_heavy = ExtResource("a3")
 running_attack = ExtResource("a4")
+jump_attack = ExtResource("a6")
 rolling_attack = ExtResource("a5")
 blade_length = 1.42
 grip_length = 0.36

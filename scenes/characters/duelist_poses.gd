@@ -101,6 +101,34 @@ const CHALLENGE := {
 	"ArmL":Vector3(-6,-4,-42), "ElbowL":Vector3(19,0,0), "Cape":Vector3(-17,0,8)
 }
 
+## Legs of the running, rolling and jumping attacks (merged over the upper body of a cut).
+## Driving off the back foot out of a run: trunk forward, the rear leg pushing.
+const LEG_PUSH := {
+	"Pelvis":Vector3(-10,0,0), "Chest":Vector3(-20,-8,0), "Head":Vector3(12,4,0),
+	"ThighL":Vector3(40,0,-5), "ShinL":Vector3(-55,0,0), "ThighR":Vector3(-28,0,5), "ShinR":Vector3(-25,0,0),
+	"FootR":Vector3(25,0,0), "ArmL":Vector3(35,0,-15), "ElbowL":Vector3(60,0,0)
+}
+## In the air: both knees drawn up.
+const LEG_AIR := {
+	"Pelvis":Vector3(-5,0,0), "ThighL":Vector3(70,0,-6), "ShinL":Vector3(-95,0,0),
+	"ThighR":Vector3(25,0,6), "ShinR":Vector3(-85,0,0), "FootR":Vector3(0,0,0)
+}
+## Reaching for the ground with the lead foot.
+const LEG_REACH := {
+	"ThighL":Vector3(55,0,-6), "ShinL":Vector3(-35,0,0), "ThighR":Vector3(-5,0,6), "ShinR":Vector3(-60,0,0)
+}
+## Landed deep in a lunge, the weight taken on the lead knee.
+const LEG_LAND := {
+	"Pelvis":Vector3(-10,0,0), "ThighL":Vector3(62,0,-5), "ShinL":Vector3(-75,0,0),
+	"ThighR":Vector3(-22,0,6), "ShinR":Vector3(-25,0,0), "FootR":Vector3(22,0,0)
+}
+## Coming out of a roll: low on both knees, the weapon drawn back along the hip.
+const ROLL_OUT := {
+	"Pelvis":Vector3(-14,-12,0), "Chest":Vector3(-30,-22,-4), "Head":Vector3(20,10,0),
+	"ThighL":Vector3(85,0,-8), "ShinL":Vector3(-110,0,0), "ThighR":Vector3(40,0,8), "ShinR":Vector3(-120,0,0),
+	"FootR":Vector3(30,0,0), "ArmL":Vector3(40,0,-25), "ElbowL":Vector3(70,0,0)
+}
+
 static func create(skeleton: Skeleton3D) -> AnimationLibrary:
 	var lib := AnimationLibrary.new()
 	# The weight settles onto the back leg before each active interval, then passes
@@ -139,6 +167,31 @@ static func create(skeleton: Skeleton3D) -> AnimationLibrary:
 			[&"leap_slam", &"heavy"], [&"diag_cut", &"heavy"], [&"rising_cut", &"light_b"], [&"sweep_cut", &"light"],
 			[&"lunge_thrust", &"enemy_thrust"], [&"cleave", &"heavy"]]:
 		lib.add_animation(alias[0], lib.get_animation(alias[1]))
+	# Running attacks: the first key is the push off the back foot out of the run, so the run
+	# flows into the leap; a visible hop (the pelvis keys), then the landing takes the blow.
+	var push := LEG_PUSH
+	_add(lib,skeleton,&"run_cleave",[[0,push,-.05],[.22,WIND_HIGH.merged(LEG_AIR,true),.16],
+			[.44,load_high.merged(LEG_REACH,true),.1],[.56,CUT_DOWN.merged(LEG_LAND,true),-.1],
+			[.7,follow_down.merged(LEG_LAND,true),-.14],[.86,CUT_DOWN,-.075],[1,{}]])
+	# The thrust draws back gradually: its full twist only at the top of the hop.
+	var draw_air := DRAW_BACK.merged(LEG_AIR,true).merged({"Chest":Vector3(-12,-26,-4),"Head":Vector3(6,16,0)},true)
+	_add(lib,skeleton,&"run_thrust",[[0,push,-.05],[.24,draw_air,.14],
+			[.44,DRAW_BACK.merged(LEG_REACH,true),.1],[.56,LUNGE.merged(LEG_LAND,true),-.12],
+			[.68,LUNGE.merged(LEG_LAND,true),-.14],[.8,LUNGE,-.07],[1,{}]])
+	_add(lib,skeleton,&"run_sweep",[[0,push,-.05],[.24,WIND_SLASH.merged(LEG_AIR,true),.14],
+			[.44,load_slash.merged(LEG_REACH,true),.1],[.58,CUT_ACROSS.merged(LEG_LAND,true),-.1],
+			[.72,follow_slash.merged(LEG_LAND,true),-.12],[.88,CUT_ACROSS,-.05],[1,{}]])
+	# Rolling attacks start where the roll ends, low on both knees, and spring up into the blow.
+	_add(lib,skeleton,&"roll_thrust",[[0,ROLL_OUT,-.3],[.28,ROLL_OUT.merged(DRAW_BACK,true),-.24],
+			[.44,DRAW_BACK.merged(LEG_LAND,true),-.14],[.56,LUNGE.merged(LEG_LAND,true),-.13],
+			[.7,LUNGE.merged(LEG_LAND,true),-.14],[.84,LUNGE,-.07],[1,{}]])
+	_add(lib,skeleton,&"roll_rise",[[0,ROLL_OUT,-.3],[.28,ROLL_OUT.merged(load_back,true),-.24],
+			[.44,load_back.merged(LEG_LAND,true),-.15],[.6,BACKHAND_OUT.merged(LEG_REACH,true),-.04],
+			[.72,follow_back,.0],[.88,BACKHAND_OUT,-.024],[1,{}]])
+	# A blow from the air: knees up, the weapon high, brought down as the body drops.
+	_add(lib,skeleton,&"jump_strike",[[0,WIND_HIGH.merged(LEG_AIR,true),.06],[.44,load_high.merged(LEG_AIR,true),.06],
+			[.58,CUT_DOWN.merged(LEG_REACH,true),-.02],[.7,follow_down.merged(LEG_LAND,true),-.12],
+			[.86,CUT_DOWN,-.075],[1,{}]])
 	_add(lib,skeleton,&"block",[[0,{}],[.4,DEFEND,-.035],[1,DEFEND,-.035]])
 	_add(lib,skeleton,&"parry",[[0,{}],[.22,DEFEND],[.51,PARRY_OUT],[.66,PARRY_OUT],[1,{}]])
 	_add(lib,skeleton,&"stagger",[[0,{}],[.20,RECOIL,-.065],[.48,RECOIL,-.065],[1,{}]])

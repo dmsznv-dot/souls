@@ -83,6 +83,10 @@ var _roll_landed: bool
 var _landing: float
 var _sprint_locked: bool
 var _attack_yaw: float
+## Carried momentum runs out this long into the recovery, so the body settles instead of stopping dead.
+const CARRY_TAIL := 0.12
+var _carry_serial := -1
+var _carry_entry := 0.0
 var _last_yaw_basis := Vector3.BACK
 ## Seconds the two-handed stance is held after the last sign of a fight.
 var _combat_ready: float
@@ -174,8 +178,9 @@ func _physics_process(delta: float) -> void:
 			if is_instance_valid(target):
 				_face_target(target)
 				_attack_yaw = _heading.rotation.y
-			# A lunge starts from a near halt: walking speed is not stacked on top of it.
-			drive *= 0.3
+			# A lunge starts from a near halt: walking speed is not stacked on top of it. Running
+			# and jumping attacks keep their momentum and let it fade into the blow instead.
+			drive *= lerpf(0.3, 1.0, _combat.attack.momentum_carry)
 		owner = _motion_owner()
 	_update_skid(direction, stick.length(), owner, delta)
 	if _skid_time > 0.0 and owner == &"locomotion":
@@ -269,7 +274,25 @@ func _drive_for(owner: StringName, goal: Vector3, accel_scale: float, delta: flo
 			drive = drive.move_toward(Vector3.ZERO, SKID_BRAKE * delta)
 		&"action":
 			var weight := _combat.movement_weight()
-			drive = drive.move_toward(goal * weight, move_deceleration * delta)
+			var blow := _combat.attack
+			var carrying := blow != null and blow.momentum_carry > 0.0 and _combat.action_age < blow.windup + blow.active + CARRY_TAIL
+			if carrying:
+				# The carried speed eases to three quarters through the windup and runs out
+				# through the cut as the lunge takes over, along the facing (the windup may still
+				# steer): the run flows into the blow with no stop and no burst.
+				if _carry_serial != _combat.action_serial:
+					_carry_serial = _combat.action_serial
+					_carry_entry = Vector2(drive.x, drive.z).length()
+				var age := _combat.action_age
+				var speed := _carry_entry * lerpf(1.0, 0.75, clampf(age / maxf(blow.windup, 0.001), 0.0, 1.0))
+				if age >= blow.windup:
+					var out := clampf((age - blow.windup) / (blow.active + CARRY_TAIL), 0.0, 1.0)
+					speed = _carry_entry * 0.75 * (1.0 - smoothstep(0.0, 1.0, out))
+				var forward := -_heading.global_basis.z
+				forward.y = 0.0
+				drive = forward.normalized() * speed
+			else:
+				drive = drive.move_toward(goal * weight, move_deceleration * delta)
 			return drive - _heading.global_basis.z * _combat.lunge_speed()
 		_:
 			if _landing > 0.0 or not can_fight:

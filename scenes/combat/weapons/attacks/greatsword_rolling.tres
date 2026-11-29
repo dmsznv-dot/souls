@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-clip = &"rising_cut"
+clip = &"roll_rise"
 windup = 0.3
 active = 0.1333
 recovery = 0.5
@@ -14,8 +14,9 @@ block_cost = 30.0
 posture_damage = 44.0
 reach = 2.55
 arc = 120.0
-lunge_speed = 2.2
+lunge_speed = 1.2
 impact = 0.75
 chain_point = 0.4
 roll_cancel_point = 0.63
 hyper_armor = true
+momentum_carry = 0.4

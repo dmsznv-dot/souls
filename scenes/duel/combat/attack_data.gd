@@ -30,6 +30,10 @@ enum DamageType { SLASH, PIERCE, IMPACT, MAGIC }
 ## Focus (magic meter) spent to start the attack.
 @export_range(0.0, 100.0, 1.0) var focus_cost: float = 0.0
 
+## Share of the body's speed at the start that carries into the blow, fading to nothing by the
+## end of the cut (running and jumping attacks keep their momentum instead of stopping dead).
+@export_range(0.0, 1.0, 0.01) var momentum_carry: float = 0.0
+
 @export_group("Specials")
 ## Area blow when the strike lands: everything within this radius is hit (0 = none).
 @export_range(0.0, 8.0, 0.1, "suffix:m") var shockwave_radius: float = 0.0

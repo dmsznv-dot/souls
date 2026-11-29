@@ -4,8 +4,8 @@
 
 [resource]
 script = ExtResource("1")
-clip = &"lunge_thrust"
-windup = 0.2333
+clip = &"run_thrust"
+windup = 0.2667
 active = 0.1
 recovery = 0.4
 damage = 24.0
@@ -14,8 +14,9 @@ block_cost = 22.0
 posture_damage = 32.0
 reach = 3.0
 arc = 30.0
-lunge_speed = 6.5
+lunge_speed = 1.4
 impact = 0.5
 chain_point = 0.36
 roll_cancel_point = 0.6
 damage_type = 1
+momentum_carry = 0.8

@@ -47,7 +47,8 @@ const DEFAULT_WEAPONS: Array[SoulsWeapon] = [
 ]
 ## Clips in which the blade cuts. The trail draws over the strike part of their timeline.
 const STRIKE_CLIPS: Array[StringName] = [&"light", &"light_b", &"light_c", &"heavy", &"enemy_slash",
-		&"diag_cut", &"rising_cut", &"sweep_cut", &"lunge_thrust", &"cleave",
+		&"diag_cut", &"rising_cut", &"sweep_cut", &"lunge_thrust", &"cleave", &"run_cleave", &"run_thrust",
+		&"run_sweep", &"roll_thrust", &"roll_rise", &"jump_strike",
 		&"enemy_thrust", &"stab", &"dash_slash", &"slam", &"zombie_scratch", &"melee_hook", &"punch_cross",
 		&"spin_slash", &"leap_slam"]
 ## Attack clips that borrow another clip's blade path.
@@ -55,7 +56,13 @@ const SWING_ALIAS := {
 	&"enemy_slash": &"light", &"stab": &"enemy_thrust", &"light_c": &"enemy_thrust", &"cast": &"enemy_thrust",
 	&"dash_slash": &"light", &"slam": &"heavy", &"nova": &"heavy", &"spin_slash": &"light", &"leap_slam": &"heavy",
 	&"sweep_cut": &"light", &"lunge_thrust": &"enemy_thrust", &"cleave": &"heavy",
+	&"run_cleave": &"heavy", &"run_thrust": &"enemy_thrust", &"run_sweep": &"light",
+	&"roll_thrust": &"enemy_thrust", &"roll_rise": &"rising_cut", &"jump_strike": &"heavy",
 }
+## Attacks that grow out of a run, a roll or a jump: blended in over longer, from the pose the
+## body is in, so there is no cut between the movement and the blow.
+const FLOWING_CLIPS: Array[StringName] = [&"run_cleave", &"run_thrust", &"run_sweep", &"roll_thrust",
+		&"roll_rise", &"jump_strike"]
 ## Blade paths in skeleton space (metres, facing -Z, right hand on +X). Each key is
 ## [phase, sword-hand position, blade direction, elbow pole]. Phases follow the combat clock:
 ## windup ends at 0.44 and the cutting interval runs to 0.66, so the edge crosses the space
@@ -966,7 +973,7 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 	if clip != last_clip:
 		blend_remaining = 0.0
 		if not last_clip.is_empty():
-			blend_duration = 0.11 if clip == &"locomotion" else 0.075
+			blend_duration = 0.11 if clip == &"locomotion" else (0.16 if clip in FLOWING_CLIPS else 0.075)
 			blend_remaining = blend_duration
 			blend_pelvis = skeleton.get_bone_pose_position(0)
 			blend_start.clear()

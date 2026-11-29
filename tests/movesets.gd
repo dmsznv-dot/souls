@@ -1,6 +1,6 @@
 extends SceneTree
 ## Movesets (docs/movesets.md): every melee weapon has its own light chain, a heavy finisher out
-## of a light, a running attack and (but the hammer) a rolling attack. The longsword thrusts and
+## of a light, a running attack, a jump attack and (but the hammer) a rolling attack. The longsword thrusts and
 ## the tachi sweeps, so the two swords no longer share a single motion. Each new blow lands.
 
 const ARENA := "res://scenes/duel/courtyard_duel.tscn"
@@ -26,6 +26,7 @@ func _run() -> void:
 	await _test_running_and_rolling()
 	await _test_whirl()
 	await _test_new_blows_land()
+	await _test_flow()
 	print("Movesets: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 
@@ -134,20 +135,139 @@ func _test_new_blows_land() -> void:
 	for index in NAMES.size():
 		var weapon: SoulsWeapon = (await _weapon_at(RANGE[index], index))
 		var landed := []
-		for kind in ["finisher", "running", "rolling", "third"]:
+		for kind in ["finisher", "running", "rolling", "third", "jump"]:
 			var definition: DuelAttack = {
 				"finisher": weapon.combo_heavy, "running": weapon.running_attack,
 				"rolling": weapon.rolling_attack, "third": weapon.light_chain[mini(2, weapon.light_chain.size() - 1)],
+				"jump": weapon.jump_attack,
 			}[kind]
 			if definition == null:
 				continue
 			await _weapon_at(RANGE[index] + (0.9 if kind == "running" else 0.0), index)
 			_foe.health = 100.0
+			if kind == "running":
+				# A running attack carries a sprint's speed into the blow.
+				_player.drive = -_player.get_node("Heading").global_basis.z * 6.3
 			_hero.start_attack(definition)
 			await _ticks(int((definition.windup + definition.active + definition.recovery) * 60.0) + 12)
 			if _foe.health >= 100.0:
 				landed.append("%s missed" % kind)
-		_check(landed.is_empty(), "%s: finisher, running, rolling and third blows all land %s" % [NAMES[index], landed])
+		_check(landed.is_empty(), "%s: finisher, running, rolling, third and jump blows all land %s" % [NAMES[index], landed])
+
+
+## Through the player's own input: a sprint flows into the running attack (its own leaping
+## motion, the speed running down into the blow, no cut in the pose); a light pressed late out
+## of a roll is the rolling attack (rising out of the roll); a light in the air the jump attack.
+func _test_flow() -> void:
+	for index in NAMES.size():
+		await _arena(30.0, index)
+		var weapon: SoulsWeapon = _hero.weapon
+		Input.action_press(&"move_forward")
+		Input.action_press(&"sprint")
+		await _ticks(45)
+		# The head's own motion at a sprint, tick to tick: the hand-over may not exceed it by much.
+		var rig: Node3D = _hero.rig
+		# A seam is a jolt: the head's velocity changing abruptly between ticks. Compared with the
+		# jolts of the sprint itself.
+		var running := 0.0
+		var last := _chest(rig)
+		var step := Vector3.ZERO
+		for i in 15:
+			await physics_frame
+			var now := _chest(rig)
+			if i > 0:
+				running = maxf(running, (now - last - step).length())
+			step = now - last
+			last = now
+		_tap(&"light_attack")
+		var speeds := []
+		var jumps := 0.0
+		for i in 40:
+			await physics_frame
+			if _hero.attack == null:
+				continue
+			speeds.append(Vector2(_player.velocity.x, _player.velocity.z).length())
+			var chest := _chest(rig)
+			if speeds.size() <= 12:
+				# The hand-over from the run's pose into the leap's.
+				jumps = maxf(jumps, (chest - last - step).length())
+			step = chest - last
+			last = chest
+			if _hero.action_age >= _hero.attack.windup + _hero.attack.active:
+				break
+		Input.action_release(&"sprint")
+		Input.action_release(&"move_forward")
+		var drops := 0
+		for i in range(1, speeds.size() - 1):
+			if absf(speeds[i] - speeds[i - 1]) > 2.2:
+				drops += 1
+		var own: bool = _hero.attack == weapon.running_attack and String(_hero.action).begins_with("run_")
+		_check(own and speeds.size() > 3 and speeds[0] > 4.0 and drops == 0 and jumps < maxf(running * 1.5, 0.03),
+				"%s: the sprint flows into its own running leap (%s; speed %.1f to %.1f m/s over windup and cut, no tick-to-tick jump; the head's sharpest jolt handing over %.3f m/tick², at a sprint %.3f)"
+				% [NAMES[index], _hero.action, speeds[0] if speeds.size() > 0 else 0.0, speeds[-1] if speeds.size() > 0 else 0.0, jumps, running])
+		await _ticks(100)
+		if weapon.rolling_attack != null:
+			_tap(&"roll")
+			await _ticks(3)
+			while _hero.action == &"roll":
+				await physics_frame
+			await _ticks(22)
+			_tap(&"light_attack")
+			await _ticks(3)
+			_check(_hero.attack == weapon.rolling_attack and String(_hero.action).begins_with("roll_"),
+					"%s: a light 0.4 s after a roll is the rolling attack, rising out of the roll (%s)" % [NAMES[index], _hero.action])
+			await _ticks(100)
+			# Buffered in the roll, the attack grows out of the roll's last pose: its hand-over
+			# jolts the head no harder than the roll itself does.
+			var rolling := 0.0
+			var handover := 0.0
+			last = _chest(rig)
+			step = Vector3.ZERO
+			_tap(&"roll")
+			var pressed := false
+			var ticks := 0
+			for i in 90:
+				await physics_frame
+				var now := _chest(rig)
+				var jolt := (now - last - step).length()
+				step = now - last
+				last = now
+				if _hero.action == &"roll":
+					if i > 2:
+						rolling = maxf(rolling, jolt)
+					if not pressed and _hero.action_age > _hero.roll_duration - 0.12:
+						_tap(&"light_attack")
+						pressed = true
+				elif _hero.attack == weapon.rolling_attack:
+					ticks += 1
+					if ticks <= 12:
+						handover = maxf(handover, jolt)
+			_check(ticks > 0 and handover <= rolling * 1.2,
+					"%s: out of a roll the rolling attack takes over without a jolt (%.3f against %.3f in the roll)" % [NAMES[index], handover, rolling])
+			await _ticks(100)
+		_tap(&"jump")
+		await _ticks(10)
+		_tap(&"light_attack")
+		await _ticks(3)
+		_check(_hero.attack == weapon.jump_attack and _hero.action == &"jump_strike" and not _player.is_on_floor(),
+				"%s: a light in the air is the jump attack (%s)" % [NAMES[index], _hero.action])
+		await _ticks(90)
+
+
+func _chest(rig: Node3D) -> Vector3:
+	var sk: Skeleton3D = rig.skeleton
+	return rig.to_local(sk.to_global(sk.get_bone_global_pose(sk.find_bone("Head")).origin))
+
+
+func _tap(action: StringName) -> void:
+	var press := InputEventAction.new()
+	press.action = action
+	press.pressed = true
+	Input.parse_input_event(press)
+	var release := InputEventAction.new()
+	release.action = action
+	release.pressed = false
+	Input.parse_input_event(release)
 
 
 func _weapon_at(distance: float, index: int) -> SoulsWeapon:

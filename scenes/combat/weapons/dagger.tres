@@ -9,6 +9,7 @@
 [ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/dagger_flurry.tres" id="a4"]
 [ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/dagger_running.tres" id="a5"]
 [ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/dagger_rolling.tres" id="a6"]
+[ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/dagger_jump.tres" id="a7"]
 
 [resource]
 script = ExtResource("1")
@@ -18,6 +19,7 @@ light_chain = Array[ExtResource("s")]([ExtResource("a0"), ExtResource("a1"), Ext
 heavy = ExtResource("a3")
 combo_heavy = ExtResource("a4")
 running_attack = ExtResource("a5")
+jump_attack = ExtResource("a7")
 rolling_attack = ExtResource("a6")
 blade_length = 0.34
 grip_length = 0.11

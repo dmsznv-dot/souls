@@ -4,8 +4,8 @@
 
 [resource]
 script = ExtResource("1")
-clip = &"stab"
-windup = 0.15
+clip = &"run_thrust"
+windup = 0.2
 active = 0.1
 recovery = 0.3
 damage = 12.0
@@ -14,9 +14,10 @@ block_cost = 10.0
 posture_damage = 12.0
 reach = 2.2
 arc = 40.0
-lunge_speed = 10.0
+lunge_speed = 1.6
 impact = 0.2
 chain_point = 0.38
 roll_cancel_point = 0.58
 damage_type = 1
 backstab_multiplier = 2.5
+momentum_carry = 0.8

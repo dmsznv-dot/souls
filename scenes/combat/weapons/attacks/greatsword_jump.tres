@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="DuelAttack" format=3]
+
+[ext_resource type="Script" path="res://scenes/duel/combat/attack_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+clip = &"jump_strike"
+windup = 0.2667
+active = 0.15
+recovery = 0.5333
+damage = 46.0
+stamina_cost = 28.0
+block_cost = 42.0
+posture_damage = 72.0
+reach = 2.5
+arc = 70.0
+lunge_speed = 1.5
+impact = 0.95
+hyper_armor = true
+chain_point = 1.0
+roll_cancel_point = 0.62
+momentum_carry = 1.0
