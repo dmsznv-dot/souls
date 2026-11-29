@@ -13,6 +13,9 @@ spread = 0.8
 hipass = 0.12
 wet = 0.13
 
+[sub_resource type="AudioEffectLowPassFilter" id="VoiceWall"]
+cutoff_hz = 2400.0
+
 [resource]
 bus/0/effect/0/effect = SubResource("Limiter")
 bus/0/effect/0/enabled = true
@@ -38,3 +41,17 @@ bus/3/mute = false
 bus/3/bypass_fx = false
 bus/3/volume_db = -2.0
 bus/3/send = &"Master"
+bus/4/name = &"MobVoice"
+bus/4/solo = false
+bus/4/mute = false
+bus/4/bypass_fx = false
+bus/4/volume_db = -2.0
+bus/4/send = &"Master"
+bus/5/name = &"MobVoiceMuffled"
+bus/5/solo = false
+bus/5/mute = false
+bus/5/bypass_fx = false
+bus/5/volume_db = -9.0
+bus/5/send = &"MobVoice"
+bus/5/effect/0/effect = SubResource("VoiceWall")
+bus/5/effect/0/enabled = true
