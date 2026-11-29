@@ -32,6 +32,9 @@ enum Mode { IDLE, HUNT, SEARCH, RETURN }
 @export var pursuit_speed: float = 2.85
 ## Ground speed at which a body of the hero's size plays a full run (the hero's run speed).
 const GAIT_REFERENCE := 4.5
+## With the AI off, a velocity to walk at (recordings and tests drive the body through its own
+## motor and rig this way); INF for none.
+var scripted_motion := Vector3.INF
 @export var notice_distance: float = 6.2
 @export var role: StringName = &"watcher"
 ## Name on the health bar. Empty falls back to the area's caption for the role.
@@ -243,6 +246,8 @@ func _physics_process(delta: float) -> void:
 		motion = _unstick(_think(delta), delta)
 	elif ai_enabled and is_instance_valid(player):
 		_track_windup(delta)
+	elif not ai_enabled and scripted_motion != Vector3.INF and _combat.action == &"" and not _combat.contact_frozen:
+		motion = scripted_motion
 	var leaping := _leap_motion(delta)
 	if _leap_in_time > 0.0:
 		_leap_in_time -= delta
