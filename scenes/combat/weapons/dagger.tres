@@ -6,6 +6,9 @@
 [ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/dagger_b.tres" id="a1"]
 [ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/dagger_c.tres" id="a2"]
 [ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/dagger_pounce.tres" id="a3"]
+[ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/dagger_flurry.tres" id="a4"]
+[ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/dagger_running.tres" id="a5"]
+[ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/dagger_rolling.tres" id="a6"]
 
 [resource]
 script = ExtResource("1")
@@ -13,6 +16,9 @@ display_name = "Bone Shiv"
 form = 5
 light_chain = Array[ExtResource("s")]([ExtResource("a0"), ExtResource("a1"), ExtResource("a2")])
 heavy = ExtResource("a3")
+combo_heavy = ExtResource("a4")
+running_attack = ExtResource("a5")
+rolling_attack = ExtResource("a6")
 blade_length = 0.34
 grip_length = 0.11
 blade_half_width = 0.024

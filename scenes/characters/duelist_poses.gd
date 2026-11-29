@@ -136,7 +136,8 @@ static func create(skeleton: Skeleton3D) -> AnimationLibrary:
 	# Body timelines shared by attacks whose blade paths are aliased in the rig.
 	for alias: Array in [[&"stab", &"enemy_thrust"], [&"light_c", &"enemy_thrust"], [&"cast", &"enemy_thrust"],
 			[&"dash_slash", &"light"], [&"slam", &"heavy"], [&"nova", &"heavy"], [&"spin_slash", &"light"],
-			[&"leap_slam", &"heavy"]]:
+			[&"leap_slam", &"heavy"], [&"diag_cut", &"heavy"], [&"rising_cut", &"light_b"], [&"sweep_cut", &"light"],
+			[&"lunge_thrust", &"enemy_thrust"], [&"cleave", &"heavy"]]:
 		lib.add_animation(alias[0], lib.get_animation(alias[1]))
 	_add(lib,skeleton,&"block",[[0,{}],[.4,DEFEND,-.035],[1,DEFEND,-.035]])
 	_add(lib,skeleton,&"parry",[[0,{}],[.22,DEFEND],[.51,PARRY_OUT],[.66,PARRY_OUT],[1,{}]])

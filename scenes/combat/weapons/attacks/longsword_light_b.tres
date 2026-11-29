@@ -16,5 +16,5 @@ reach = 2.0
 arc = 110.0
 lunge_speed = 1.6
 impact = 0.38
-chain_point = 1.0
+chain_point = 0.36
 roll_cancel_point = 0.6

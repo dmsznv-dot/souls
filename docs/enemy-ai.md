@@ -121,3 +121,7 @@ lets them press) and the spec's G2 (a heavy's queue wait) instead of the time be
   foe's mode, intent, sight, token and refused moves.
 - Retimed windows from the spec's attack matrix for existing moves (the current, already tuned
   timings are kept; the new lunge and sweep use the spec's).
+
+The ghoul's pounce now has a follow-up: landing in reach, it rakes with its claws at once. It
+used to land a metre from the hero, stand there for three seconds and back off to pounce again
+(in the Barrow Downs it went whole bouts without a wound).

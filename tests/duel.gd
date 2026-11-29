@@ -43,8 +43,8 @@ func _test_player_attacks() -> void:
 	_press_mouse(false)
 	_key(KEY_R)
 	await _ticks(5)
-	_check(_hero_combat.action == &"heavy" and _hero_combat.stamina <= 70.0,
-		"heavy attack enters a distinct and more expensive windup")
+	_check(_hero_combat.attack == _hero_combat.heavy_attack and _hero_combat.action == &"lunge_thrust" and _hero_combat.stamina <= 70.0,
+		"heavy attack (the longsword's lunging thrust) enters a distinct and more expensive windup")
 	await _ticks(45)
 	_check(_guard_combat.health == 50.0, "heavy attack deals 32 damage")
 	await _ticks(24)
@@ -70,8 +70,12 @@ func _test_buffer() -> void:
 	var roll_early: bool = _hero_combat.can_cancel_into(&"roll")
 	_hero_combat.action_age = 28.0 / 60.0
 	var roll_on_time: bool = _hero_combat.can_cancel_into(&"roll")
-	_check(not early and on_time and not roll_early and roll_on_time and not _hero_combat.can_cancel_into(&"heavy_attack"),
-		"L1 chains from tick 24 and rolls from tick 28, never earlier; heavy waits for idle")
+	_hero_combat.action_age = 23.0 / 60.0
+	var finisher_early: bool = _hero_combat.can_cancel_into(&"heavy_attack")
+	_hero_combat.action_age = 24.0 / 60.0
+	var finisher_on_time: bool = _hero_combat.can_cancel_into(&"heavy_attack")
+	_check(not early and on_time and not roll_early and roll_on_time and not finisher_early and finisher_on_time,
+		"L1 chains from tick 24 and rolls from tick 28, never earlier; heavy cuts in only as the finisher, with the chain")
 	_check(l1 != null, "the longsword's first link is in play")
 
 	await _arena()
@@ -164,7 +168,7 @@ func _test_gamepad() -> void:
 	await _arena()
 	_joy_axis(JOY_AXIS_TRIGGER_RIGHT, 0.85)
 	await _ticks(17)
-	_check(_hero_combat.action == &"heavy" and _guard_combat.health == 100.0,
+	_check(_hero_combat.attack == _hero_combat.heavy_attack and _hero_combat.attack != null and _guard_combat.health == 100.0,
 		"RT starts a heavy attack through the InputMap")
 	for sample in [0.9, 0.95, 0.87, 1.0]:
 		_joy_axis(JOY_AXIS_TRIGGER_RIGHT, sample)

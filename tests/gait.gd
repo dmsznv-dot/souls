@@ -33,6 +33,8 @@ func _run() -> void:
 		body.set_physics_process(false)
 		body.set_process(false)
 		var rig: Node3D = body.get("_rig")
+		# The base gait, without the foe's own traits (a limp is measured in rig_life.gd).
+		rig.set("_traits", {})
 		var scale_world := absf(rig.global_basis.get_scale().z)
 		var speeds: Array = HERO_SPEEDS if key == "hero" else [body.get("pursuit_speed"), 0.5 * float(body.get("pursuit_speed"))]
 		var ratios := []

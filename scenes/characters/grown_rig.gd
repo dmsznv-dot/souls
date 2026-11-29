@@ -66,6 +66,20 @@ func _ready() -> void:
 		_flesh(joint, spec[1], spec[3])
 	# Grey, soot-darkened dead flesh: the bodies read as one mass under the braziers.
 	core.tint(Color(0.1, 0.095, 0.09), 0.55)
+	# Every grafted body twitches and glances on its own, out of step with the rest.
+	var seed_base := 0
+	for name: StringName in _grafts:
+		seed_base += 1
+		_grafts[name].individualize(hash([String(name), seed_base]))
+		_grafts[name].set("_traits", (_grafts[name].traits() as Dictionary).merged({"limp": 0.0}, true))
+
+
+## The core's head watches the hero (set each step by the body controller).
+var look_target: Vector3 = Vector3.INF:
+	set(value):
+		look_target = value
+		if core != null:
+			core.look_target = value
 
 
 func _husk(size: float) -> Node3D:

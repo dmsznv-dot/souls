@@ -69,7 +69,10 @@ static func _make(role: StringName) -> Profile:
 			p.memory = true
 			p.moves = [
 				{id = &"claws", attack = &"light", range = Vector2(0.6, 1.25), cooldown = 55, cost = 1, base = 40.0, tags = []},
-				{id = &"pounce", attack = &"heavy", range = Vector2(2.3, 4.3), cooldown = 180, cost = 1, base = 40.0, tags = [&"leap"]},
+				# Landing in reach, it rakes at once: a pounce that lands used to be followed by
+				# seconds of standing a metre from the hero and backing off.
+				{id = &"pounce", attack = &"heavy", follow = load("res://scenes/expedition/enemies/ghoul_swipe.tres"),
+						range = Vector2(2.3, 4.3), cooldown = 180, cost = 1, base = 40.0, tags = [&"leap"]},
 			]
 		&"brute":
 			# III: presses with its bulk, a stepping blow, a wide sweep against a flank, a slam.

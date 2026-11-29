@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="DuelAttack" format=3]
+
+[ext_resource type="Script" path="res://scenes/duel/combat/attack_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+clip = &"sweep_cut"
+windup = 0.2
+active = 0.1167
+recovery = 0.35
+damage = 21.0
+stamina_cost = 15.0
+block_cost = 20.0
+posture_damage = 24.0
+reach = 2.2
+arc = 160.0
+lunge_speed = 3.0
+impact = 0.42
+chain_point = 1.0
+roll_cancel_point = 0.6

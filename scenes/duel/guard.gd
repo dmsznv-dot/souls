@@ -163,6 +163,9 @@ func _ready() -> void:
 	# One generator per foe, seeded by what it is and where it stands: the same fight replays
 	# the same decisions.
 	_rng.seed = hash([String(role), _post.snappedf(0.1)])
+	# Its own body too: gait and breath out of step with the pack, its carriage, maybe a limp.
+	if _rig.has_method(&"individualize") and not boss_enabled:
+		_rig.individualize(hash([String(role), _post.snappedf(0.1), "body"]))
 	# Sight checks of a group spread over different ticks.
 	_sight_delay = float(get_instance_id() % 8) / 60.0
 	_combat.feedback.connect(_on_own_feedback)
@@ -274,6 +277,10 @@ func _physics_process(delta: float) -> void:
 	var local_motion := Vector2(local_velocity.x, local_velocity.z) / (GAIT_REFERENCE * _gait_scale())
 	_rig.guard_up = mode == Mode.HUNT or not ai_enabled
 	_rig.track_velocity(get_real_velocity(), delta, _combat.action != &"")
+	if "look_target" in _rig:
+		# Eyes on the hero while it can see him in a fight; otherwise it glances about.
+		var watching := ai_enabled and mode == Mode.HUNT and _visible and is_instance_valid(player) and _combat.health > 0.0
+		_rig.look_target = player.global_position + Vector3.UP * 1.5 if watching else Vector3.INF
 	_rig.apply_motion(_combat.clip(), _combat.pose_phase(), local_motion, delta)
 
 

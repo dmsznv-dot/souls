@@ -56,12 +56,14 @@ Heavy attacks deal more posture damage. A frontal parry interrupts a melee attac
 
 | Weapon | Mass | Speed and damage | Twist |
 | --- | --- | --- | --- |
-| Ashen Longsword | 3 kg | Balanced, slash | Heavy breaks posture |
-| Ashen Tachi | 1.9 kg | Fast and long, slash | Heavy is a dashing draw cut |
+| Ashen Longsword | 3 kg | Balanced; works with the point | Slash, return, lunging thrust; heavy is a lunging thrust |
+| Ashen Tachi | 1.9 kg | Fast and long; wide arcs | Diagonal, rising cut, sweep; heavy is a dashing draw cut; finisher whirls |
 | Gatebreaker Greatsword | 9 kg | Slow, huge, slash | Hyper armour; hold heavy to charge up to +60 % |
 | Bone Shiv | 0.8 kg | Fastest, short, pierce | Three-cut flurry, lunging pounce, x2.5 to the back |
 | Bellbreaker | 11 kg | Slowest, impact, a head as broad as the chest | Crushes guards; heavy slams a shockwave |
 | Ember Staff | 2 kg | Magic | Spends focus on homing ember bolts and an ash nova; bonks without focus |
+
+Every melee weapon has a finisher (heavy straight after a light), a running attack (light while sprinting) and, but the maul, a rolling attack (light as a roll ends): see [Movesets](docs/movesets.md).
 
 Foes take more or less damage from slash, pierce, impact and magic depending on their armour. Hold the heavy button to charge weapons that allow it; the blue bar is focus and refills slowly.
 

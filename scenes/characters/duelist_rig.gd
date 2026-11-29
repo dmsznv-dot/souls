@@ -47,12 +47,14 @@ const DEFAULT_WEAPONS: Array[SoulsWeapon] = [
 ]
 ## Clips in which the blade cuts. The trail draws over the strike part of their timeline.
 const STRIKE_CLIPS: Array[StringName] = [&"light", &"light_b", &"light_c", &"heavy", &"enemy_slash",
+		&"diag_cut", &"rising_cut", &"sweep_cut", &"lunge_thrust", &"cleave",
 		&"enemy_thrust", &"stab", &"dash_slash", &"slam", &"zombie_scratch", &"melee_hook", &"punch_cross",
 		&"spin_slash", &"leap_slam"]
 ## Attack clips that borrow another clip's blade path.
 const SWING_ALIAS := {
 	&"enemy_slash": &"light", &"stab": &"enemy_thrust", &"light_c": &"enemy_thrust", &"cast": &"enemy_thrust",
 	&"dash_slash": &"light", &"slam": &"heavy", &"nova": &"heavy", &"spin_slash": &"light", &"leap_slam": &"heavy",
+	&"sweep_cut": &"light", &"lunge_thrust": &"enemy_thrust", &"cleave": &"heavy",
 }
 ## Blade paths in skeleton space (metres, facing -Z, right hand on +X). Each key is
 ## [phase, sword-hand position, blade direction, elbow pole]. Phases follow the combat clock:
@@ -84,6 +86,26 @@ const SWINGS := {
 		[0.55, Vector3(0.1, 1.3, -0.48), Vector3(0.0, 0.2, -1.0), Vector3(0.8, -0.5, 0.2)],
 		[0.66, Vector3(0.06, 0.86, -0.5), Vector3(0.0, -0.74, -0.67), Vector3(0.6, -0.7, 0.3)],
 		[0.82, Vector3(0.08, 0.72, -0.42), Vector3(0.02, -0.9, -0.42), Vector3(0.6, -0.7, 0.3)],
+		[1.0, Vector3(0.22, 0.98, -0.3), Vector3(0.12, 0.5, -1.0), Vector3(0.7, -0.6, 0.3)],
+	],
+	# Tachi: from high over the right shoulder down across to the left hip.
+	&"diag_cut": [
+		[0.0, Vector3(0.22, 0.98, -0.3), Vector3(0.12, 0.5, -1.0), Vector3(0.7, -0.6, 0.3)],
+		[0.24, Vector3(0.36, 1.48, 0.02), Vector3(0.4, 0.8, 0.45), Vector3(0.9, -0.2, 0.3)],
+		[0.44, Vector3(0.4, 1.42, -0.2), Vector3(0.55, 0.7, -0.45), Vector3(0.8, -0.4, 0.3)],
+		[0.55, Vector3(0.12, 1.14, -0.48), Vector3(0.0, 0.05, -1.0), Vector3(0.5, -0.8, 0.3)],
+		[0.66, Vector3(-0.22, 0.84, -0.36), Vector3(-0.75, -0.55, -0.35), Vector3(0.2, -0.9, 0.4)],
+		[0.8, Vector3(-0.3, 0.8, -0.16), Vector3(-0.6, -0.6, 0.5), Vector3(0.2, -0.9, 0.4)],
+		[1.0, Vector3(0.22, 0.98, -0.3), Vector3(0.12, 0.5, -1.0), Vector3(0.7, -0.6, 0.3)],
+	],
+	# Tachi: the return, from low on the left rising out past the right shoulder.
+	&"rising_cut": [
+		[0.0, Vector3(-0.3, 0.8, -0.16), Vector3(-0.6, -0.6, 0.5), Vector3(0.2, -0.9, 0.4)],
+		[0.24, Vector3(-0.28, 0.76, -0.08), Vector3(-0.7, -0.5, 0.5), Vector3(0.3, -0.9, 0.4)],
+		[0.44, Vector3(-0.3, 0.82, -0.32), Vector3(-0.8, -0.45, -0.4), Vector3(0.3, -0.9, 0.3)],
+		[0.55, Vector3(0.06, 1.06, -0.5), Vector3(0.0, 0.1, -1.0), Vector3(0.5, -0.8, 0.3)],
+		[0.66, Vector3(0.4, 1.34, -0.32), Vector3(0.7, 0.6, -0.3), Vector3(0.8, -0.5, 0.3)],
+		[0.8, Vector3(0.42, 1.42, -0.06), Vector3(0.5, 0.7, 0.5), Vector3(0.9, -0.3, 0.3)],
 		[1.0, Vector3(0.22, 0.98, -0.3), Vector3(0.12, 0.5, -1.0), Vector3(0.7, -0.6, 0.3)],
 	],
 	&"enemy_thrust": [
@@ -118,6 +140,22 @@ var gait_reference := 4.5
 static var _THIGH_MEANS := {}
 var _last_yaw := NAN
 var _turning := 0.0
+## 0..1: how hard the body is driving off from a slower pace (forward acceleration, held for the
+## first steps): short quick steps, the trunk pitched forward, arms pumping.
+var drive := 0.0
+var _was_still := true
+## Individual traits of a foe (see individualize()); empty for the hero.
+var _traits := {}
+var _rng := RandomNumberGenerator.new()
+## World point the head turns to (the hero, for a foe that sees him); INF for none.
+var look_target := Vector3.INF
+var _look := Vector2.ZERO
+var _glance := Vector2.ZERO
+var _glance_timer := 2.0
+var _twitch := Vector3.ZERO
+var _twitch_bone := &"Head"
+var _twitch_timer := 2.0
+var _bad_stance := 0.0
 ## Stride warp last applied to the thighs (1 = the clip's own swing).
 var stride_warp := 1.0
 var blend_start: Array[Quaternion] = []
@@ -901,6 +939,17 @@ func track_velocity(velocity: Vector3, delta: float, busy: bool) -> void:
 	if busy:
 		goal = Vector2.ZERO
 	lean = lean.lerp(goal.limit_length(0.24), 1.0 - exp(-9.0 * delta))
+	# Driving off: rises at once with forward acceleration, then lasts through the first two or
+	# three steps (about 0.45 s) as the body comes up to pace.
+	var push := 0.0 if busy else clampf((-local.z) / 22.0, 0.0, 1.0)
+	drive = maxf(push, move_toward(drive, 0.0, delta * 2.2))
+	var pace := flat.length()
+	if _was_still and push > 0.5 and not busy:
+		absorb(0.28)
+	elif not _was_still and pace < 0.35 and local.z > 12.0 and not busy:
+		# The settling step of a hard stop.
+		absorb(0.2)
+	_was_still = pace < 0.4
 
 ## Brief crouch that absorbs a landing or the end of a roll. Strength 0..1.
 func absorb(strength: float) -> void:
@@ -930,7 +979,7 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		var perf := get_node_or_null(^"/root/Perf")
 		if perf != null:
 			perf.mark(StringName("clip:" + clip))
-	breath_clock = fposmod(breath_clock + delta / 3.4, 1.0)
+	breath_clock = fposmod(breath_clock + delta / 3.4 * float(_traits.get("breath", 1.0)), 1.0)
 	match clip:
 		&"locomotion":
 			_locomote(local_motion + _turn_steps(local_motion, delta),delta)
@@ -975,6 +1024,10 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		var chest := skeleton.find_bone("Chest")
 		var tilt := Basis.from_euler(Vector3(-lean.y, 0.0, lean.x).limit_length(0.16))
 		skeleton.set_bone_pose_rotation(chest, (tilt * Basis(skeleton.get_bone_pose_rotation(chest))).get_rotation_quaternion())
+	if clip == &"locomotion":
+		_posture(delta)
+	if clip not in [&"dead", &"knockdown", &"roll"]:
+		_head_and_twitch(clip, delta)
 	if clip == &"winded":
 		# Spent after a string: shoulders drop and the chest heaves.
 		var heave := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.011)
@@ -1059,7 +1112,7 @@ func _locomote(motion: Vector2, delta: float) -> void:
 	# Legs take over from the standing pose quickly: blended with idle, a slow step slides.
 	var moving := smoothstep(.01,.16,speed)
 	# The clip's own cadence for this speed...
-	var rate: float = (0.46 + minf(speed, 1.0) * 1.48 + maxf(0.0, speed - 1.0) * 0.9) * gait["cadence"]
+	var rate: float = (0.46 + minf(speed, 1.0) * 1.48 + maxf(0.0, speed - 1.0) * 0.9) * gait["cadence"] * float(_traits.get("cadence", 1.0))
 	# ...then the stride is warped (thigh swing scaled) so that, at that cadence, the planted foot
 	# moves back exactly as fast as the ground goes by; where the warp would go too far the cadence
 	# gives instead. Strides are measured per clip (rig units per cycle, tools: STRIDES).
@@ -1071,7 +1124,22 @@ func _locomote(motion: Vector2, delta: float) -> void:
 	var warp := 1.0
 	if natural > 0.02 and rate > 0.01:
 		warp = clampf(ground / rate / natural, WARP_RANGE.x, WARP_RANGE.y)
+		# Driving off, steps are shorter and quicker (sprint starts: short contacts, high step
+		# rate, then the stride lengthens as the pace comes up).
+		warp = maxf(warp * lerpf(1.0, 0.72, drive), 0.42)
 		rate = ground / (natural * warp)
+	# A limp: the bad leg's stance is cut short (the body hurries off it), the good leg's is held.
+	var limp: float = _traits.get("limp", 0.0)
+	if limp > 0.0:
+		# The bad leg is in stance while it is the lower foot (read from the last pose, so it works
+		# for every clip whatever its timing).
+		var bad := String(_traits["limp_side"])
+		var bad_y := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + bad)).origin.y
+		var good_y := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + ("R" if bad == "L" else "L"))).origin.y
+		_bad_stance = move_toward(_bad_stance, (1.0 if bad_y < good_y else 0.0) * moving, delta * 14.0)
+		rate *= 1.0 + limp * (0.6 * _bad_stance - 0.3 * (1.0 - _bad_stance))
+	else:
+		_bad_stance = 0.0
 	stride_warp = lerpf(stride_warp, warp, 1.0 - exp(-10.0 * delta))
 	gait_clock = fposmod(gait_clock + backward * delta * rate * smoothstep(0,.12,speed),1.0)
 	if speed > 0.18 and _steps != null:
@@ -1086,6 +1154,10 @@ func _locomote(motion: Vector2, delta: float) -> void:
 			sprint.position_track_interpolate(0,gait_clock),sprint_weight)
 	skeleton.set_bone_pose_position(0,idle.position_track_interpolate(0,breath_clock).lerp(pelvis,moving))
 	var human := creature == HUMAN or creature == BRUTE
+	# Arm swing: carried close and heavy at a walk (the arms hang nearly straight and swing as
+	# passive weights), working at a run, pumping at a sprint or when driving off.
+	var arm_swing := (lerpf(lerpf(0.42, 0.85, run_weight), 1.05, sprint_weight) + 0.35 * drive) * float(_traits.get("arms", 1.0))
+	var bad_shin: String = "Shin" + String(_traits.get("limp_side", ""))
 	for i in skeleton.get_bone_count():
 		var track := i + 1
 		var pose_gait := walk.rotation_track_interpolate(track,gait_clock).slerp(
@@ -1097,14 +1169,10 @@ func _locomote(motion: Vector2, delta: float) -> void:
 		if name_string.begins_with("Thigh") and not is_equal_approx(stride_warp, 1.0):
 			# Stride warp: the thigh's fore-and-aft swing is scaled about its mean over the cycle,
 			# so the step shortens or lengthens without leaning the whole stride back or forward.
-			var mean := still.slerp(_thigh_mean(walk, track).slerp(_thigh_mean(run, track), run_weight).slerp(
-					_thigh_mean(sprint, track), sprint_weight), moving)
-			var swing := (mean.inverse() * pose).normalized()
-			if swing.w < 0.0:
-				swing = -swing
-			var angle := swing.get_angle()
-			if angle > 0.0001:
-				pose = mean * Quaternion(swing.get_axis().normalized(), angle * stride_warp)
+			pose = _swing_about(pose, _gait_mean(walk, run, sprint, still, track, run_weight, sprint_weight, moving), stride_warp)
+		elif name_string == bad_shin and limp > 0.0:
+			# The bad knee barely bends: the leg swings through stiff and drags.
+			pose = _swing_about(pose, _gait_mean(walk, run, sprint, still, track, run_weight, sprint_weight, moving), 1.0 - 0.5 * limp)
 		if name_string.begins_with("Thigh") and absf(direction.x) > .01:
 			# Keep knees forward while the thigh carries each foot sideways across the ground.
 			var swing := pose.get_euler()
@@ -1116,12 +1184,26 @@ func _locomote(motion: Vector2, delta: float) -> void:
 			var stance: Vector3 = POSES.STANCE[name_string]
 			var ready := Basis.from_euler(stance * (PI/180)).get_rotation_quaternion()
 			var weapon_arm := name_string.ends_with("R") or equipment == 3
-			pose = ready.slerp(pose,minf(1.0,(.25 if weapon_arm else .70) + speed * .23 + sprint_weight * .4))
+			pose = _swing_about(pose, _gait_mean(walk, run, sprint, still, track, run_weight, sprint_weight, moving), arm_swing)
+			pose = ready.slerp(pose,minf(1.0,(.25 if weapon_arm else .70) + speed * .23 + sprint_weight * .4 + drive * .25))
 		skeleton.set_bone_pose_rotation(i,pose)
 	if creature == GHOUL:
 		var chest := skeleton.find_bone("Chest")
 		skeleton.set_bone_pose_rotation(chest, (Basis(Vector3.RIGHT, -0.45) *
 				Basis(skeleton.get_bone_pose_rotation(chest))).get_rotation_quaternion())
+	if drive > 0.01 or _bad_stance > 0.0:
+		# Driving off the trunk pitches forward from the hips (the head comes back up to look
+		# ahead); on a limp the body lurches over the bad leg as it takes the weight.
+		var lurch := _bad_stance * limp * (1.0 if _traits.get("limp_side", "L") == "L" else -1.0)
+		var chest_bone := skeleton.find_bone("Chest")
+		var pelvis_bone := skeleton.find_bone("Pelvis")
+		var head_bone := skeleton.find_bone("Head")
+		skeleton.set_bone_pose_rotation(chest_bone, (Basis.from_euler(Vector3(-0.2 * drive * moving, 0.0, 0.13 * lurch)) *
+				Basis(skeleton.get_bone_pose_rotation(chest_bone))).get_rotation_quaternion())
+		skeleton.set_bone_pose_rotation(pelvis_bone, (Basis.from_euler(Vector3(-0.07 * drive * moving, 0.0, 0.06 * lurch)) *
+				Basis(skeleton.get_bone_pose_rotation(pelvis_bone))).get_rotation_quaternion())
+		skeleton.set_bone_pose_rotation(head_bone, (Basis.from_euler(Vector3(0.14 * drive * moving, 0.0, -0.08 * lurch)) *
+				Basis(skeleton.get_bone_pose_rotation(head_bone))).get_rotation_quaternion())
 	# The supporting boot sets the standing height after the change in limb lengths.
 	var sole := INF
 	for foot in ["FootL","FootR"]:
@@ -1132,6 +1214,91 @@ func _locomote(motion: Vector2, delta: float) -> void:
 	height.y -= clampf(sole,-.18,.18) * (1.0 - .40 * run_weight)
 	skeleton.set_bone_pose_position(0,height)
 	_set_cape(-7 - minf(speed, 1.4) * (15 + 6*cos(gait_clock*TAU*2)), stride.x * 7)
+
+## Gives a foe its own body: where its gait and breath are in their cycles (a pack no longer
+## steps in unison), its cadence and stride, how it carries its chest, head and arms, how it
+## sways standing, and for some a limp (zombies and brutes most often, ghouls never). Husks
+## twitch. Deterministic per seed. The hero is never individualised.
+func individualize(seed_value: int) -> void:
+	_rng.seed = seed_value
+	gait_clock = _rng.randf()
+	breath_clock = _rng.randf()
+	var limp_chance: float = {ZOMBIE: 0.45, BRUTE: 0.3, GHOUL: 0.0}.get(creature, 0.18)
+	_traits = {
+		"cadence": _rng.randf_range(0.92, 1.08),
+		"breath": _rng.randf_range(0.8, 1.25),
+		"hunch": _rng.randf_range(-0.04, 0.1) + (0.1 if creature == ZOMBIE else 0.0),
+		"roll": _rng.randf_range(-0.07, 0.07),
+		"head": Vector2(_rng.randf_range(-0.14, 0.14), _rng.randf_range(-0.1, 0.12)),
+		"arms": _rng.randf_range(0.8, 1.2),
+		"sway": _rng.randf_range(0.6, 1.4),
+		"limp": _rng.randf_range(0.45, 1.0) if _rng.randf() < limp_chance else 0.0,
+		"limp_side": "L" if _rng.randf() < 0.5 else "R",
+		"twitch": creature == ZOMBIE,
+	}
+	_glance_timer = _rng.randf_range(0.8, 4.0)
+	_twitch_timer = _rng.randf_range(0.6, 3.0)
+
+## Traits read back (tests, the boss's grafts).
+func traits() -> Dictionary:
+	return _traits
+
+## A foe's own carriage on top of the gait: a hunch or a straight back, a list to one side, the
+## head cocked; standing, the weight shifts slowly from foot to foot.
+func _posture(delta: float) -> void:
+	if _traits.is_empty():
+		return
+	var still := 1.0 - smoothstep(0.05, 0.3, stride.length())
+	var sway := sin(breath_clock * TAU * 0.5) * float(_traits["sway"]) * still
+	var head: Vector2 = _traits["head"]
+	for entry: Array in [["Chest", Vector3(-float(_traits["hunch"]), 0.0, float(_traits["roll"]) + 0.03 * sway)],
+			["Head", Vector3(head.y + 0.5 * float(_traits["hunch"]), 0.0, head.x - 0.02 * sway)]]:
+		var bone := skeleton.find_bone(entry[0])
+		skeleton.set_bone_pose_rotation(bone, (Basis.from_euler(entry[1]) * Basis(skeleton.get_bone_pose_rotation(bone))).get_rotation_quaternion())
+	if still > 0.0:
+		var pelvis := skeleton.get_bone_pose_position(0)
+		skeleton.set_bone_pose_position(0, pelvis + Vector3(0.022 * sway, 0.0, 0.0))
+
+## The head follows what the body watches: a foe that sees the hero keeps its eyes on him
+## (turning the head up to 60 degrees, the chest a little with it); one that does not glances
+## about now and then. Husks twitch: a sudden jerk of the head, a shoulder or an arm that dies out.
+func _head_and_twitch(clip: StringName, delta: float) -> void:
+	if _traits.is_empty() and look_target == Vector3.INF:
+		return
+	var goal := Vector2.ZERO
+	if look_target != Vector3.INF:
+		var head_at := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("Head")).origin)
+		var to := global_basis.orthonormalized().inverse() * (look_target - head_at)
+		var flat := Vector2(to.x, to.z).length()
+		if flat > 0.2:
+			goal = Vector2(clampf(atan2(-to.x, -to.z), -1.05, 1.05), clampf(atan2(to.y, flat), -0.5, 0.45))
+	elif not _traits.is_empty():
+		_glance_timer -= delta
+		if _glance_timer <= 0.0:
+			_glance_timer = _rng.randf_range(1.2, 4.5)
+			_glance = Vector2.ZERO if _rng.randf() < 0.4 else Vector2(_rng.randf_range(-0.75, 0.75), _rng.randf_range(-0.15, 0.1))
+		goal = _glance
+	# Eased like a spring-damped head: quick to start, soft to settle.
+	_look = _look.lerp(goal, 1.0 - exp(-7.0 * delta))
+	var head := skeleton.find_bone("Head")
+	var chest := skeleton.find_bone("Chest")
+	if clip == &"locomotion":
+		# The chest turns a little with the head only on the move: in a strike its twist would
+		# carry the weapon arm off the calibrated blade path.
+		skeleton.set_bone_pose_rotation(chest, (Basis(Vector3.UP, _look.x * 0.25) * Basis(skeleton.get_bone_pose_rotation(chest))).get_rotation_quaternion())
+	skeleton.set_bone_pose_rotation(head, (Basis(Vector3.UP, _look.x * 0.75) * Basis(Vector3.RIGHT, _look.y) *
+			Basis(skeleton.get_bone_pose_rotation(head))).get_rotation_quaternion())
+	if not _traits.get("twitch", false):
+		return
+	_twitch_timer -= delta
+	if _twitch_timer <= 0.0:
+		_twitch_timer = _rng.randf_range(0.7, 3.4)
+		_twitch_bone = [&"Head", &"Head", &"Chest", &"ArmL", &"ArmR", &"ElbowL"][_rng.randi() % 6]
+		_twitch = Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)).normalized() * _rng.randf_range(0.22, 0.5)
+	_twitch *= exp(-8.0 * delta)
+	if clip == &"locomotion" and _twitch.length() > 0.005:
+		var bone := skeleton.find_bone(_twitch_bone)
+		skeleton.set_bone_pose_rotation(bone, (Basis.from_euler(_twitch) * Basis(skeleton.get_bone_pose_rotation(bone))).get_rotation_quaternion())
 
 ## A body turning on the spot steps round instead of spinning on planted feet: the yaw rate adds a
 ## small sideways shuffle to the gait while the body itself stands or barely moves.
@@ -1146,7 +1313,26 @@ func _turn_steps(motion: Vector2, delta: float) -> Vector2:
 	var still := 1.0 - smoothstep(0.12, 0.3, motion.length())
 	return Vector2(-_turning * 0.32 * still, 0.0)
 
-## A thigh's mean rotation over a gait clip's cycle (cached per clip and track).
+## Scales a bone's swing about a mean pose: < 1 smaller, > 1 larger (quaternions, so a large
+## swing cannot flip as an Euler decomposition does).
+func _swing_about(pose: Quaternion, mean: Quaternion, amount: float) -> Quaternion:
+	if is_equal_approx(amount, 1.0):
+		return pose
+	var swing := (mean.inverse() * pose).normalized()
+	if swing.w < 0.0:
+		swing = -swing
+	var angle := swing.get_angle()
+	if angle < 0.0001:
+		return pose
+	return mean * Quaternion(swing.get_axis().normalized(), angle * amount)
+
+## The blended gait's mean pose for a track, eased in from the standing pose.
+func _gait_mean(walk: Animation, run: Animation, sprint: Animation, still: Quaternion, track: int,
+		run_weight: float, sprint_weight: float, moving: float) -> Quaternion:
+	return still.slerp(_thigh_mean(walk, track).slerp(_thigh_mean(run, track), run_weight).slerp(
+			_thigh_mean(sprint, track), sprint_weight), moving)
+
+## A bone's mean rotation over a gait clip's cycle (cached per clip and track).
 func _thigh_mean(clip: Animation, track: int) -> Quaternion:
 	var key := "%d:%d" % [clip.get_instance_id(), track]
 	if _THIGH_MEANS.has(key):

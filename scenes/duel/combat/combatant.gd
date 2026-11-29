@@ -30,6 +30,13 @@ const FLINCH_TIME: float = 12.0 / 60.0
 const HEAVY_FLINCH_TIME: float = 22.0 / 60.0
 const PARRY_STAGGER: float = 0.98
 const COMBO_RESET: float = 0.45
+## A light pressed this soon after a roll ends is the weapon's rolling attack.
+const ROLL_FOLLOW: float = 0.3
+## A heavy pressed this soon after a light link ends (or cut from its chain window) is the finisher.
+const FINISHER_FOLLOW: float = 0.3
+## Share of a link's recovery after which a heavy may cut in as the finisher (links whose chain
+## never opens use this too).
+const FINISHER_POINT: float = 0.4
 const FOCUS_REGEN: float = 6.0
 ## Damage taken per damage type (slash, pierce, impact, magic) for each armour class.
 const RESISTANCE := {
@@ -97,6 +104,10 @@ var contact_frozen: bool
 ## Horizontal shove from the last blow, decays quickly. Body controllers add it to motion.
 var push: Vector3
 var combo_step: int
+## Set by the body each tick: true while sprinting (a light becomes the running attack).
+var running := false
+var _since_roll := 99.0
+var _since_link := 99.0
 var focus: float = 100.0
 ## Set by the controller while the attack button is held: charges attacks that allow it.
 var charging: bool
@@ -145,6 +156,8 @@ func equip(next: SoulsWeapon) -> void:
 
 
 func advance(delta: float) -> void:
+	_since_roll += delta
+	_since_link += delta
 	push = push.move_toward(Vector3.ZERO, 14.0 * delta)
 	contact_frozen = _contact_time > 0.0
 	if contact_frozen:
@@ -228,16 +241,40 @@ func start_light() -> bool:
 		combo_step = 0
 	var definition := next_light()
 	if start_attack(definition):
-		combo_step += 1
+		# A running or rolling attack opens the chain: the next press is its second link.
+		combo_step = 1 if definition == weapon_running() or definition == weapon_rolling() else combo_step + 1
 		return true
 	return false
 
 
 func start_heavy() -> bool:
-	if start_attack(heavy_attack):
+	var definition := next_heavy()
+	if start_attack(definition):
 		combo_step = 0
+		_since_link = 99.0
 		return true
 	return false
+
+
+## The heavy the next press would start: the finisher straight after a light link, else the heavy.
+func next_heavy() -> AttackData:
+	if weapon != null and weapon.combo_heavy != null and _since_link < FINISHER_FOLLOW:
+		return weapon.combo_heavy
+	return heavy_attack
+
+
+func weapon_running() -> AttackData:
+	return weapon.running_attack if weapon != null else null
+
+
+func weapon_rolling() -> AttackData:
+	return weapon.rolling_attack if weapon != null else null
+
+
+## A blow that opens or continues the light chain (the finisher may follow it).
+func _is_link(definition: AttackData) -> bool:
+	return weapon != null and definition != null and (definition in weapon.light_chain
+			or definition == weapon.running_attack or definition == weapon.rolling_attack)
 
 
 ## True once the current swing has recovered far enough to be cut short by the given action.
@@ -250,6 +287,11 @@ func can_cancel_into(next: StringName) -> bool:
 	var recovery_start := attack.windup + attack.active
 	if next == &"roll":
 		return action_age >= recovery_start + attack.recovery * attack.roll_cancel_point
+	if next == &"heavy_attack":
+		# Only into the finisher, from a light link, once its follow-through has begun.
+		if weapon == null or weapon.combo_heavy == null or not _is_link(attack):
+			return false
+		return action_age >= recovery_start + attack.recovery * minf(attack.chain_point, FINISHER_POINT)
 	if next == &"light_attack":
 		if weapon == null or weapon.light_chain.size() < 2 or combo_step >= weapon.light_chain.size():
 			return false
@@ -263,6 +305,12 @@ func can_cancel_into(next: StringName) -> bool:
 func next_light() -> AttackData:
 	if weapon == null:
 		return light_attack
+	if combo_step == 0 or combo_step >= weapon.light_chain.size():
+		# A fresh press: from a sprint the running attack, out of a roll the rolling attack.
+		if running and weapon.running_attack != null:
+			return weapon.running_attack
+		if _since_roll < ROLL_FOLLOW and weapon.rolling_attack != null:
+			return weapon.rolling_attack
 	var step := combo_step if combo_step < weapon.light_chain.size() else 0
 	var definition := weapon.light(step)
 	if definition != null and focus < definition.focus_cost and weapon.fallback_light != null:
@@ -273,7 +321,7 @@ func next_light() -> AttackData:
 ## Says why a press was refused (tired, no focus) without spending anything.
 func emit_refusal(command: StringName) -> void:
 	if command == &"light_attack" or command == &"heavy_attack":
-		var definition := next_light() if command == &"light_attack" else heavy_attack
+		var definition := next_light() if command == &"light_attack" else next_heavy()
 		if definition != null and focus < definition.focus_cost:
 			_emit(&"no_focus")
 			return
@@ -583,6 +631,10 @@ func movement_weight() -> float:
 
 
 func _set_action(next: StringName, duration: float) -> void:
+	if action == &"roll" and next != &"roll":
+		_since_roll = 0.0
+	if attack != null and _is_link(attack):
+		_since_link = 0.0
 	action = next
 	action_duration = duration
 	action_age = 0.0

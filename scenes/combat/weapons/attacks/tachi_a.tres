@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-clip = &"light"
+clip = &"diag_cut"
 windup = 0.1333
 active = 0.1
 recovery = 0.25
@@ -13,7 +13,7 @@ stamina_cost = 12.0
 block_cost = 14.0
 posture_damage = 18.0
 reach = 2.05
-arc = 110.0
+arc = 130.0
 lunge_speed = 1.9
 impact = 0.28
 chain_point = 0.3333

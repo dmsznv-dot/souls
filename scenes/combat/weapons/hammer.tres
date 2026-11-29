@@ -3,14 +3,19 @@
 [ext_resource type="Script" path="res://scenes/combat/weapons/weapon_data.gd" id="1"]
 [ext_resource type="Script" path="res://scenes/duel/combat/attack_data.gd" id="s"]
 [ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/hammer_light.tres" id="a0"]
-[ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/hammer_slam.tres" id="a1"]
+[ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/hammer_light_b.tres" id="a1"]
+[ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/hammer_slam.tres" id="a2"]
+[ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/hammer_smash.tres" id="a3"]
+[ext_resource type="Resource" path="res://scenes/combat/weapons/attacks/hammer_running.tres" id="a4"]
 
 [resource]
 script = ExtResource("1")
 display_name = "Bellbreaker"
 form = 7
-light_chain = Array[ExtResource("s")]([ExtResource("a0")])
-heavy = ExtResource("a1")
+light_chain = Array[ExtResource("s")]([ExtResource("a0"), ExtResource("a1")])
+heavy = ExtResource("a2")
+combo_heavy = ExtResource("a3")
+running_attack = ExtResource("a4")
 blade_length = 1.08
 grip_length = 0.4
 blade_half_width = 0.17

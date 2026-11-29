@@ -17,6 +17,12 @@ enum Form { SHORTSWORD, LONGSWORD, GREATSWORD, SPEAR, JAVELIN, DAGGER, KATANA, H
 @export var two_handed: bool = false
 @export var light_chain: Array[DuelAttack] = []
 @export var heavy: DuelAttack
+## Heavy pressed in a light link's chain window (or just after it): the combo's finisher.
+@export var combo_heavy: DuelAttack
+## Light pressed while sprinting.
+@export var running_attack: DuelAttack
+## Light pressed as a roll ends (or buffered during it).
+@export var rolling_attack: DuelAttack
 @export var trail_color: Color = Color(0.92, 0.88, 0.8, 0.55)
 ## Light attack used when the chain's first attack cannot be paid for (a staff without focus).
 @export var fallback_light: DuelAttack

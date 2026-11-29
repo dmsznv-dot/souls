@@ -430,6 +430,7 @@ func _combat_step(direction: Vector3, tick: int, delta: float) -> void:
 	_combat.blocking = guard_held
 	_combat.charging = Input.is_action_pressed(&"heavy_attack") or Input.is_action_pressed(&"heavy_trigger")
 	_combat.aim_target = _camera_rig.lock_target
+	_combat.running = sprinting and Vector2(velocity.x, velocity.z).length() > move_speed * 0.9
 	_combat.advance(delta)
 	var command := commands.peek(tick)
 	if command == &"" or not can_fight or _combat.contact_frozen or _landing > 0.0:
@@ -476,7 +477,7 @@ func _affordable(command: StringName, _direction: Vector3) -> bool:
 			var next := _combat.next_light()
 			return next != null and _combat.can_afford(next.stamina_cost) and (_combat.focus >= next.focus_cost or _combat.weapon.fallback_light != null)
 		&"heavy_attack":
-			var heavy := _combat.heavy_attack
+			var heavy := _combat.next_heavy()
 			return heavy != null and _combat.can_afford(heavy.stamina_cost) and _combat.focus >= heavy.focus_cost
 		&"parry":
 			return _combat.can_afford(PARRY_COST)
@@ -495,6 +496,10 @@ func _update_heading(target: Marker3D, direction: Vector3, delta: float) -> void
 		if _combat.action == &"roll" and not _roll_backwards:
 			var dodge := _combat.dodge_direction
 			_heading.rotation.y = atan2(-dodge.x, -dodge.z)
+		elif _combat.attack != null and _combat.attack.spin and _combat.action_age >= _combat.attack.windup \
+				and _combat.action_age < _combat.attack.windup + _combat.attack.active:
+			# A whirl turns the body once round through its cut.
+			_heading.rotation.y = wrapf(_heading.rotation.y + TAU * delta / _combat.attack.active, -PI, PI)
 		elif _combat.attack != null and _combat.action_age < _combat.attack.windup * ATTACK_STEER_SHARE:
 			# The first half of a windup still steers, toward the locked target or the stick,
 			# at most 45 degrees from where the swing began; after that the swing commits.
