@@ -142,6 +142,8 @@ var _parried: bool
 var _contact_time: float
 var _idle_time: float
 var _hit_bodies: Array[int] = []
+var last_contact_point := Vector3.INF
+var last_attack_hit := false
 var _swing_volume: SphereShape3D = SphereShape3D.new()
 var _blade_previous := PackedVector3Array()
 
@@ -720,6 +722,8 @@ func _set_action(next: StringName, duration: float) -> void:
 	attack = null
 	_parried = false
 	_hit_bodies.clear()
+	last_contact_point = Vector3.INF
+	last_attack_hit = false
 	_blade_previous = PackedVector3Array()
 	_held = 0.0
 	charge = 0.0
@@ -859,6 +863,8 @@ func _strike() -> void:
 			scale *= bonus.x
 		if not defender.receive_attack(self, definition, Vector3.ZERO, scale, bonus.y):
 			continue
+		last_contact_point = point
+		last_attack_hit = true
 		_contact_time = definition.hit_stop()
 		if attack != definition:
 			return
@@ -951,6 +957,8 @@ func _shockwave() -> void:
 			continue
 		var defender := other.get_node_or_null("Combat")
 		if defender != null and defender.receive_attack(self, definition, Vector3.ZERO, power() * 0.85):
+			last_contact_point = other.global_position + Vector3.UP * 0.9
+			last_attack_hit = true
 			_hit_bodies.append(other.get_instance_id())
 
 

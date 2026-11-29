@@ -5,15 +5,15 @@
 [resource]
 script = ExtResource("1")
 clip = &"torch_swing"
-windup = 0.35
-active = 0.1167
-recovery = 0.55
+windup = 0.40
+active = 0.13
+recovery = 0.48
 damage = 14.0
 stamina_cost = 0.0
 block_cost = 16.0
 posture_damage = 20.0
-reach = 2.0
+reach = 2.4
 arc = 140.0
-lunge_speed = 1.2
+lunge_speed = 5.4
 impact = 0.4
 damage_type = 2

@@ -24,6 +24,9 @@ static func combat_debug_text(hero: CharacterBody3D) -> String:
 	var lines := PackedStringArray([
 		"Hero %s   |   Buffer %s" % [hero.get_node("Combat").phase_name(), hero.buffer_status()],
 	])
+	var hero_rig := hero.get_node_or_null(^"Heading/Rig")
+	if hero_rig != null and hero_rig.has_method(&"motion_debug_line"):
+		lines.append("Hero Rig: " + hero_rig.motion_debug_line())
 	var nearest: Node3D = null
 	var nearest_distance := INF
 	for foe in hero.get_tree().get_nodes_in_group(&"foes"):

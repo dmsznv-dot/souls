@@ -10,6 +10,7 @@ const Props = preload("res://scenes/forest/forest_props.gd")
 const DUELIST = preload("res://scenes/characters/duelist_rig.tscn")
 const POSES = preload("res://scenes/characters/duelist_poses.gd")
 const CLAWS = preload("res://scenes/combat/weapons/husk_claws.tres")
+const BodyMesh = preload("res://scenes/characters/grown_body_mesh.gd")
 
 const CORE_SCALE := 1.7
 const SKIN := Color(0.34, 0.33, 0.29)
@@ -25,16 +26,18 @@ const MOVES := {
 	&"grown_step": [&"zombie_scratch", &"core"],
 }
 ## [Mount joint, offset, Euler degrees, scale, visible legs, delay in seconds, sway amplitude].
+## Graft roots sit nested inside the unified deformable torso/collar mass (no daylight gaps).
 const GRAFTS := {
-	&"shoulder": [&"Chest", Vector3(0.26, 0.16, 0.0), Vector3(0, -25, -55), 0.72, false, 0.10, 0.19],
-	&"left": [&"Chest", Vector3(-0.24, 0.1, -0.04), Vector3(-15, 30, 50), 0.6, false, 0.13, 0.16],
-	&"back": [&"Chest", Vector3(0.0, 0.08, 0.16), Vector3(-35, 180, 0), 0.66, false, 0.16, 0.12],
-	&"hip": [&"Pelvis", Vector3(-0.2, -0.02, 0.08), Vector3(20, 40, 100), 0.55, true, 0.18, 0.10],
+	&"shoulder": [&"Chest", Vector3(0.24, 0.15, 0.0), Vector3(0, -25, -52), 0.72, false, 0.10, 0.18],
+	&"left": [&"Chest", Vector3(-0.22, 0.08, -0.04), Vector3(-15, 30, 48), 0.60, false, 0.13, 0.15],
+	&"back": [&"Chest", Vector3(0.0, 0.08, 0.15), Vector3(-35, 180, 0), 0.66, false, 0.16, 0.12],
+	&"hip": [&"Pelvis", Vector3(-0.18, -0.02, 0.07), Vector3(20, 40, 98), 0.55, true, 0.18, 0.10],
 }
 
 var guard_up := true
 var weapon = CLAWS
 var core: Node3D
+var body_mass: MeshInstance3D
 var _grafts: Dictionary = {}
 var _materials: Array[StandardMaterial3D] = []
 var _mass_clock := 0.0
@@ -52,9 +55,25 @@ func _ready() -> void:
 	core = _husk(CORE_SCALE)
 	core.name = "Core"
 	add_child(core)
+	# Replace the core's thin individual torso/pelvis/rag parts with one unified, bone-weighted
+	# deformable mass while preserving core's two load-bearing legs, head, and leading arm.
+	for part in core.find_children("*", "MeshInstance3D", true, false):
+		var pname := String(part.name)
+		if pname in ["Hips", "Rags", "Torso"] or pname.begins_with("Tatter") or pname.begins_with("Crack"):
+			(part as Node3D).visible = false
+	var core_sk: Skeleton3D = core.get("skeleton")
+	var mats := BodyMesh.build_materials()
+	_materials.append(mats["flesh"])
+	_materials.append(mats["seam"])
+	body_mass = MeshInstance3D.new()
+	body_mass.name = "GrownMass"
+	body_mass.mesh = BodyMesh.build_mesh(mats)
+	body_mass.skin = core_sk.create_skin_from_rest_transforms()
+	core_sk.add_child(body_mass)
+	body_mass.skeleton = NodePath("..")
 	for name: StringName in GRAFTS:
 		var spec: Array = GRAFTS[name]
-		var joint := (core.get("skeleton") as Node).get_node(String(spec[0])) as Node3D
+		var joint := core_sk.get_node(String(spec[0])) as Node3D
 		var graft := _husk(spec[3])
 		graft.name = "Graft_%s" % name
 		graft.set("plant_enabled", false)
@@ -62,13 +81,15 @@ func _ready() -> void:
 		graft.position = spec[1]
 		graft.rotation_degrees = spec[2]
 		for part in graft.find_children("*", "MeshInstance3D", true, false):
-			if (not spec[4] and part.name in [&"Thigh", &"Shin", &"Foot", &"Hips", &"Rags"]) or String(part.name).begins_with("Tatter"):
+			var pname := String(part.name)
+			var hide_lower: bool = (not spec[4]) and pname in ["Thigh", "Shin", "Foot", "Hips", "Rags"]
+			var hide_hip_upper: bool = spec[4] and not (pname in ["Thigh", "Shin", "Foot", "Hips"])
+			if hide_lower or hide_hip_upper or pname.begins_with("Tatter") or pname.begins_with("Crack"):
 				(part as Node3D).visible = false
 		_grafts[name] = graft
 		graft.reset_motion()
 		graft.apply_motion(&"graft_rest", 0.0, Vector2.ZERO, 0.0)
-		_flesh(joint, spec[1], spec[3])
-	# Grey, soot-darkened dead flesh: the bodies read as one mass under the braziers.
+	# Grey, soot-darkened dead flesh: the bodies read as one heavy mass under the braziers.
 	core.tint(Color(0.1, 0.095, 0.09), 0.55)
 
 

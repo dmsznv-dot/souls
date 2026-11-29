@@ -37,8 +37,14 @@ const STRIDES := {
 ## cadence slows; above, a stride too short lengthens no further and the cadence quickens.
 const WARP_RANGE := Vector2(0.6, 1.3)
 const CONTACTS := {
-	&"walk": Vector2(0.20, 0.60), &"run": Vector2(0.025, 0.55), &"sprint": Vector2(0.02, 0.71),
-	&"zombie_walk": Vector2(0.21, 0.54), &"crouch_walk": Vector2(0.38, 0.81),
+	&"walk": Vector2(0.04, 0.54), &"run": Vector2(0.15, 0.65), &"sprint": Vector2(0.15, 0.65),
+	&"zombie_walk": Vector2(0.04, 0.54), &"crouch_walk": Vector2(0.04, 0.54),
+}
+## Phase shift aligning each gait clip to the canonical cycle (L mid-stance ~0.28, R ~0.78)
+## so walk/run/sprint and crouch_walk/sprint blend in phase without leg cancellation.
+const GAIT_PHASE_OFFSETS := {
+	&"walk": 0.0, &"run": -0.15, &"sprint": -0.14,
+	&"zombie_walk": 0.0, &"crouch_walk": 0.0,
 }
 const POSES = preload("res://scenes/characters/duelist_poses.gd")
 const FireFx = preload("res://scenes/fx/fire_fx.gd")
@@ -161,8 +167,33 @@ const SHOULDER_CARRY := [Vector3(0.2, 1.2, -0.27), Vector3(0.08, 0.6, 0.8), Vect
 var guard_up := true
 ## Bend and spread the legs under the normal gait after a boss changes stance.
 var wide_stance := 0.0
+## Role family identifier (set by guard.gd; &"hero" for the player) and equipped load ratio 0..1+.
+var role_name: StringName = &""
+var load_weight := 0.4
+## True while the owning CharacterBody3D is grounded (set by player.gd / guard.gd).
+var on_floor := true
 var show_strike_trail := true
 var _carry := 0.0
+var _pelvis_y_corr := 0.0
+var _pelvis_y_ready := false
+var _pelvis_x_corr := 0.0
+var _pelvis_roll_corr := 0.0
+var _ik_drop_smooth := 0.0
+var _clip_pelvis_roll_deg := 0.0
+var _proc_pelvis_roll_deg := 0.0
+var _ground_speed := 0.0
+var _loco_run_weight := 0.0
+var _loco_moving := 0.0
+var _loco_speed := 0.0
+var _loco_active := false
+var _prev_moving := false
+var _stop_settle := 0.0
+var _stop_settle_dur := 0.1
+var _stop_side := 1.0
+var _turn_accum := 0.0
+var _turn_release_side := ""
+var _foot_support := {"L": 1.0, "R": 1.0}
+var _foot_phase := {"L": &"stance", "R": &"stance"}
 
 @onready var skeleton: Skeleton3D = $Skeleton3D
 @onready var player: AnimationPlayer = $AnimationPlayer
@@ -596,6 +627,8 @@ func _double_sided(source: StandardMaterial3D) -> StandardMaterial3D:
 func set_weapon(next: SoulsWeapon) -> void:
 	weapon = next
 	if _weapon_root != null:
+		if _weapon_root.get_parent() != null:
+			_weapon_root.get_parent().remove_child(_weapon_root)
 		_weapon_root.queue_free()
 	_weapon_root = Node3D.new()
 	_weapon_root.name = "Weapon"
@@ -1081,13 +1114,16 @@ func set_lean(value: Vector2) -> void:
 ## the chest: forward into a sprint, back against a hard stop, sideways into a turn.
 func track_velocity(velocity: Vector3, delta: float, busy: bool) -> void:
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	_ground_speed = flat.length()
 	var acceleration := (flat - _last_velocity) / maxf(delta, 0.0001)
 	_last_velocity = flat
 	var local := global_basis.inverse() * acceleration
-	var goal := Vector2(local.x, -local.z) * 0.011
+	var tuning := _family_tuning()
+	var inertia_scale: float = tuning["heavy_inertia"]
+	var goal := Vector2(local.x, -local.z) * 0.011 * inertia_scale
 	if busy:
 		goal = Vector2.ZERO
-	lean = lean.lerp(goal.limit_length(0.24), 1.0 - exp(-9.0 * delta))
+	lean = lean.lerp(goal.limit_length(0.24), 1.0 - exp(-lerpf(9.0, 6.5, clampf(inertia_scale - 1.0, 0.0, 1.0)) * delta))
 	# Driving off: rises at once with forward acceleration, then lasts through the first two or
 	# three steps (about 0.45 s) as the body comes up to pace.
 	var push := 0.0 if busy else clampf((-local.z) / 22.0, 0.0, 1.0)
@@ -1095,10 +1131,32 @@ func track_velocity(velocity: Vector3, delta: float, busy: bool) -> void:
 	var pace := flat.length()
 	if _was_still and push > 0.5 and not busy:
 		absorb(0.28)
-	elif not _was_still and pace < 0.35 and local.z > 12.0 and not busy:
-		# The settling step of a hard stop.
-		absorb(0.2)
+	elif not _was_still and pace < 0.35 and local.z > 8.0 and not busy:
+		# The settling step of a hard stop (longer for heavy load / brute / hooker).
+		_stop_settle = 1.0
+		_stop_settle_dur = float(tuning["settle_ticks"]) / 60.0
+		_stop_side = 1.0 if _foot_support["R"] >= _foot_support["L"] else -1.0
+		absorb(0.18 * inertia_scale)
 	_was_still = pace < 0.4
+
+## Family-specific weight, stance, settle, and foot-plant tuning.
+func _family_tuning() -> Dictionary:
+	var heavy_hero := role_name == &"hero" and load_weight >= 0.70
+	var is_heavy := creature == BRUTE or role_name in [&"brute", &"hooker"] or heavy_hero
+	var is_shield := role_name == &"shield" or equipment == 3
+	var is_spear := role_name in [&"spearman", &"thrower"]
+	var is_ghoul := creature == GHOUL
+	return {
+		"roll_max_deg": 5.0 if is_heavy else (2.6 if is_spear or is_shield else 3.0),
+		"capture_ticks": 5.0 if is_heavy else (3.0 if is_ghoul else 4.0),
+		"release_ticks": 6.5 if is_heavy else (4.0 if is_ghoul else 5.0),
+		"settle_ticks": 10.0 if is_heavy else (4.5 if is_ghoul else 6.0),
+		"strafe_scale": 0.72 if is_shield else (0.84 if is_spear else 1.0),
+		"lateral_shift": 0.032 if is_heavy else (0.015 if is_ghoul else 0.022),
+		"stance_spread": 0.06 if (creature == BRUTE or role_name == &"hooker") else 0.0,
+		"heavy_inertia": 1.25 if is_heavy else 1.0,
+		"torch_steady": offhand == &"torch",
+	}
 
 ## Brief crouch that absorbs a landing or the end of a roll. Strength 0..1.
 func absorb(strength: float) -> void:
@@ -1118,9 +1176,23 @@ func reset_motion() -> void:
 	skid = 0.0
 	_dip = 0.0
 	_last_velocity = Vector3.ZERO
+	_ground_speed = 0.0
 	_was_still = true
+	_prev_moving = false
 	_last_yaw = NAN
 	_turning = 0.0
+	_turn_accum = 0.0
+	_turn_release_side = ""
+	_stop_settle = 0.0
+	_pelvis_y_corr = 0.0
+	_pelvis_y_ready = false
+	_pelvis_x_corr = 0.0
+	_pelvis_roll_corr = 0.0
+	_ik_drop_smooth = 0.0
+	_clip_pelvis_roll_deg = 0.0
+	_proc_pelvis_roll_deg = 0.0
+	_foot_support = {"L": 1.0, "R": 1.0}
+	_foot_phase = {"L": &"stance", "R": &"stance"}
 	_look = Vector2.ZERO
 	_twitch = Vector3.ZERO
 	_accent = &""
@@ -1134,6 +1206,10 @@ func reset_motion() -> void:
 	_body_points.clear()
 	_trail.clear()
 
+## Pose pipeline order:
+## 1. Step phase & clip blending -> 2. Cross-fade blend -> 3. Pelvis/torso load, weight, posture,
+## pelvis reactions & pelvis accents -> 4. Final grounded leg IK -> 5. Upper-body layers (do not
+## shift pelvis) -> 6. Arms, weapon & torch on the final pose of this physics tick.
 func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: float) -> void:
 	if skeleton == null:
 		return
@@ -1164,19 +1240,24 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 	# The body's own clock (physics time): the reeling and heaving poses follow it, not the
 	# wall clock, so a pose is the same for the same tick whatever the frame rate.
 	_body_clock += delta
+	_loco_active = false
 	match clip:
 		&"locomotion":
-			_locomote(local_motion + _turn_steps(local_motion, delta),delta)
+			_loco_active = true
+			_locomote(local_motion + _turn_steps(local_motion, delta), delta)
 		&"jump":
 			plant_reset()
+			_pelvis_y_ready = false
 			_jump(phase)
 		&"block":
 			# Guarding on the move: the legs walk (and plant) as in locomotion, the chest, arms
 			# and head hold the guard. A static guard pose used to slide over the ground.
+			_loco_active = true
 			_locomote(local_motion + _turn_steps(local_motion, delta), delta)
 			_overlay_upper(&"block", phase)
 		_:
 			plant_reset()
+			_pelvis_y_ready = false
 			var window: Vector2 = CLIP_WINDOWS.get(clip, Vector2(0.0, 1.0))
 			var length := player.get_animation(clip).length
 			var shaped := _clip_phase(action_clip, phase)
@@ -1185,7 +1266,7 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 				# the middle of that window, so what the claws do on screen is what can hit.
 				var peak: float = CLAW_PEAK[clip]
 				shaped = remap(phase, 0.0, 0.55, 0.0, peak) if phase < 0.55 else remap(phase, 0.55, 1.0, peak, 1.0)
-			player.seek(lerpf(window.x, window.y, shaped) * length,true)
+			player.seek(lerpf(window.x, window.y, shaped) * length, true)
 	clip = action_clip
 	if clip == &"dead" and phase > 0.7 and not _weapon_dropped:
 		_drop_weapon()
@@ -1197,32 +1278,47 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 			_club.transform = _club_rest
 	if weapon != null and weapon.form == SoulsWeapon.Form.JAVELIN:
 		_weapon_root.visible = clip != &"enemy_throw" or phase < 0.44 or phase > 0.94
+	# 2. Clip transition cross-fade (runs BEFORE pelvis load and final leg IK so planted feet never shift).
 	if blend_remaining > 0.0:
 		blend_remaining = maxf(0.0, blend_remaining - delta)
-		var weight := smoothstep(0,1,1.0 - blend_remaining / blend_duration)
-		skeleton.set_bone_pose_position(0,blend_pelvis.lerp(skeleton.get_bone_pose_position(0),weight))
+		var weight := smoothstep(0, 1, 1.0 - blend_remaining / blend_duration)
+		skeleton.set_bone_pose_position(0, blend_pelvis.lerp(skeleton.get_bone_pose_position(0), weight))
 		for i in skeleton.get_bone_count():
-			skeleton.set_bone_pose_rotation(i,blend_start[i].slerp(skeleton.get_bone_pose_rotation(i),weight))
+			skeleton.set_bone_pose_rotation(i, blend_start[i].slerp(skeleton.get_bone_pose_rotation(i), weight))
+	# 3. Pelvis & lower-body weight/load/posture/reactions/accents (ALL before final leg IK).
 	_apply_weight(delta)
-	_drive_arms(clip, phase)
-	_drive_torch(clip, phase, delta)
+	var secondary_delta := _secondary_step(delta)
+	_react_age += delta
+	_step_accent_clock(clip, secondary_delta)
+	if _loco_active:
+		_apply_pelvis_load(delta)
+	if clip == &"locomotion":
+		_posture_pelvis()
+	_reactions_pelvis(clip, phase)
+	_accents_pelvis(clip)
+	# 4. Final grounded leg IK: anchors soles to real floor after every pelvis-moving layer.
+	if _loco_active:
+		if not on_floor:
+			plant_reset()
+		else:
+			_plant_feet(delta, _loco_speed)
 	if clip in [&"dead", &"knockdown"]:
 		_ground_body(phase, clip == &"dead")
 	elif _ground_settled or not _body_points.is_empty():
 		_ground_settled = false
 		_body_points.clear()
+	# 5. Upper-body layers (do NOT move Pelvis or legs).
 	if lean != Vector2.ZERO and clip != &"roll" and clip != &"dead":
 		# Upper body tips into acceleration and away from hard stops; capped near 9 degrees.
 		var chest := skeleton.find_bone("Chest")
 		var tilt := Basis.from_euler(Vector3(-lean.y, 0.0, lean.x).limit_length(0.16))
 		skeleton.set_bone_pose_rotation(chest, (tilt * Basis(skeleton.get_bone_pose_rotation(chest))).get_rotation_quaternion())
 	if clip == &"locomotion":
-		_posture(delta)
-	var secondary_delta := _secondary_step(delta)
+		_posture_upper()
 	if clip not in [&"dead", &"knockdown", &"roll"]:
 		_head_and_twitch(clip, secondary_delta)
-	_reactions(clip, phase, delta)
-	_accents(clip, secondary_delta)
+	_reactions_upper(clip, phase)
+	_accents_upper(clip)
 	if clip == &"winded":
 		# Spent after a string: shoulders drop and the chest heaves.
 		var heave := 0.5 + 0.5 * sin(_body_clock * 11.0)
@@ -1246,6 +1342,9 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		elif clip in [&"stagger", &"dead", &"dazed", &"knockdown"]:
 			open = 0.55
 		_jaw.rotation.x = lerpf(_jaw.rotation.x, open, 1.0 - exp(-18.0 * delta))
+	# 6. Weapon arms & torch solved from the final upper-body pose on the same physics tick.
+	_drive_arms(clip, phase)
+	_drive_torch(clip, phase, delta)
 	var segment := blade_segment()
 	if segment.size() == 2:
 		var cutting := show_strike_trail and clip in STRIKE_CLIPS and phase > 0.38 and phase < 0.76
@@ -1292,22 +1391,72 @@ func _gait() -> Dictionary:
 			"run": MOTION.get_animation(&"run"), "sprint": EXTRA.get_animation(&"sprint"),
 			"names": [&"walk", &"run", &"sprint"], "cadence": 1.0}
 
+## Computes each foot's canonical phase (&"contact", &"stance", &"unload", &"swing") and
+## continuous support weight (0..1) from the canonical gait clock.
+func _update_foot_phases(run_weight: float, speed: float, backward: float) -> void:
+	if speed < 0.05:
+		_foot_phase["L"] = &"stance"
+		_foot_phase["R"] = &"stance"
+		_foot_support["L"] = 1.0
+		_foot_support["R"] = 1.0
+		return
+	# Canonical mid-stance centers: L at 0.30, R at 0.80.
+	# Walk has double support (half-span 0.28 -> overlap ~0.06); run allows flight (half-span 0.12).
+	var half_span := lerpf(0.28, 0.12, run_weight)
+	for side: String in ["L", "R"]:
+		var center := 0.30 if side == "L" else 0.80
+		var signed_d := wrapf(gait_clock - center, -0.5, 0.5) * backward
+		var dist := absf(signed_d)
+		if dist <= half_span:
+			# Normalize u in [-1..1] across stance: -1 = strike, 0 = mid-stance, +1 = toe-off.
+			var u := signed_d / maxf(half_span, 0.01)
+			if u < -0.60:
+				_foot_phase[side] = &"contact"
+				_foot_support[side] = smoothstep(-1.0, -0.55, u)
+			elif u > 0.60:
+				_foot_phase[side] = &"unload"
+				_foot_support[side] = 1.0 - smoothstep(0.55, 1.0, u)
+			else:
+				_foot_phase[side] = &"stance"
+				_foot_support[side] = 1.0
+		else:
+			_foot_phase[side] = &"swing"
+			_foot_support[side] = 0.0
+
 func _locomote(motion: Vector2, delta: float) -> void:
 	# motion is velocity over walking-to-running speed: 1 is a full run, above 1 a sprint.
-	stride = stride.move_toward(motion.limit_length(1.45),delta * 8.0)
+	stride = stride.move_toward(motion.limit_length(1.45), delta * 8.0)
 	var speed := stride.length()
-	var direction := stride.normalized()
+	var direction := stride.normalized() if speed > 0.001 else Vector2.ZERO
 	var backward := -1.0 if direction.y > .35 else 1.0
+	var tuning := _family_tuning()
+	# Genuine start transition: pick a clean lead foot when stepping off from standstill.
+	var now_moving := speed > 0.06
+	if now_moving and not _prev_moving and _traits.is_empty():
+		if direction.x < -0.25:
+			gait_clock = 0.04
+		elif direction.x > 0.25:
+			gait_clock = 0.54
+	elif not now_moving and _prev_moving:
+		_stop_settle = maxf(_stop_settle, 0.65)
+		_stop_settle_dur = float(tuning["settle_ticks"]) / 60.0
+		_stop_side = 1.0 if _foot_support["R"] >= _foot_support["L"] else -1.0
+	_prev_moving = now_moving
+	if _stop_settle > 0.0 and delta > 0.0:
+		_stop_settle = maxf(0.0, _stop_settle - delta / maxf(_stop_settle_dur, 0.05))
 	var gait := _gait()
 	var previous_clock := gait_clock
 	var walk: Animation = gait["walk"]
 	var run: Animation = gait["run"]
 	var sprint: Animation = gait["sprint"]
 	var idle: Animation = gait["idle"]
-	var run_weight := smoothstep(.40,.91,speed)
-	var sprint_weight := smoothstep(1.03,1.3,speed) if backward > 0.0 else 0.0
+	var run_weight := smoothstep(.40, .91, speed)
+	var sprint_weight := smoothstep(1.03, 1.3, speed) if backward > 0.0 else 0.0
 	# Legs take over from the standing pose quickly: blended with idle, a slow step slides.
-	var moving := smoothstep(.01,.16,speed)
+	var moving := smoothstep(.01, .16, speed)
+	_loco_run_weight = run_weight
+	_loco_moving = moving
+	_loco_speed = speed
 	# The clip's own cadence for this speed...
 	var rate: float = (0.46 + minf(speed, 1.0) * 1.48 + maxf(0.0, speed - 1.0) * 0.9) * gait["cadence"] * float(_traits.get("cadence", 1.0))
 	# ...then the stride is warped (thigh swing scaled) so that, at that cadence, the planted foot
@@ -1325,20 +1474,23 @@ func _locomote(motion: Vector2, delta: float) -> void:
 		# rate, then the stride lengthens as the pace comes up).
 		warp = maxf(warp * lerpf(1.0, 0.72, drive), 0.42)
 		rate = ground / (natural * warp)
+	# Phase-based contact markers before stepping the limp cadence.
+	_update_foot_phases(run_weight, speed, backward)
 	# A limp: the bad leg's stance is cut short (the body hurries off it), the good leg's is held.
 	var limp: float = _traits.get("limp", 0.0)
 	if limp > 0.0:
-		# The bad leg is in stance while it is the lower foot (read from the last pose, so it works
-		# for every clip whatever its timing).
 		var bad := String(_traits["limp_side"])
+		var good := "R" if bad == "L" else "L"
 		var bad_y := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + bad)).origin.y
-		var good_y := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + ("R" if bad == "L" else "L"))).origin.y
-		_bad_stance = move_toward(_bad_stance, (1.0 if bad_y < good_y else 0.0) * moving, delta * 14.0)
-		rate *= 1.0 + limp * (0.6 * _bad_stance - 0.3 * (1.0 - _bad_stance))
+		var good_y := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + good)).origin.y
+		var bad_active := (1.0 if bad_y < good_y else 0.0) * moving
+		_bad_stance = move_toward(_bad_stance, bad_active, delta * 14.0)
+		rate *= 1.0 + limp * (0.85 * _bad_stance - 0.35 * (1.0 - _bad_stance))
 	else:
 		_bad_stance = 0.0
 	stride_warp = lerpf(stride_warp, warp, 1.0 - exp(-10.0 * delta))
-	gait_clock = fposmod(gait_clock + backward * delta * rate * smoothstep(0,.12,speed),1.0)
+	gait_clock = fposmod(gait_clock + backward * delta * rate * smoothstep(0, .12, speed), 1.0)
+	_update_foot_phases(run_weight, speed, backward)
 	if speed > 0.18 and _steps != null:
 		var contacts: Vector2 = CONTACTS[names[0]].lerp(CONTACTS[names[1]], run_weight).lerp(
 				CONTACTS[names[2]], sprint_weight)
@@ -1346,48 +1498,69 @@ func _locomote(motion: Vector2, delta: float) -> void:
 			if _crossed(previous_clock, gait_clock, contact, backward < 0.0):
 				_steps.volume_db = -11.0 + minf(speed, 1.4) * 4.0
 				_steps.play()
-	var pelvis := walk.position_track_interpolate(0,gait_clock).lerp(
-			run.position_track_interpolate(0,gait_clock),run_weight).lerp(
-			sprint.position_track_interpolate(0,gait_clock),sprint_weight)
-	skeleton.set_bone_pose_position(0,idle.position_track_interpolate(0,breath_clock).lerp(pelvis,moving))
+	# Phase-synchronized clip clocks so L stance always blends with L stance across walk/run/sprint.
+	var t_walk := fposmod(gait_clock + float(GAIT_PHASE_OFFSETS.get(names[0], 0.0)), 1.0)
+	var t_run := fposmod(gait_clock + float(GAIT_PHASE_OFFSETS.get(names[1], 0.0)), 1.0)
+	var t_sprint := fposmod(gait_clock + float(GAIT_PHASE_OFFSETS.get(names[2], 0.0)), 1.0)
+	var pelvis := walk.position_track_interpolate(0, t_walk).lerp(
+			run.position_track_interpolate(0, t_run), run_weight).lerp(
+			sprint.position_track_interpolate(0, t_sprint), sprint_weight)
+	skeleton.set_bone_pose_position(0, idle.position_track_interpolate(0, breath_clock).lerp(pelvis, moving))
 	var human := creature == HUMAN or creature == BRUTE
 	# Arm swing: carried close and heavy at a walk (the arms hang nearly straight and swing as
 	# passive weights), working at a run, pumping at a sprint or when driving off.
 	var arm_swing := (lerpf(lerpf(0.42, 0.85, run_weight), 1.05, sprint_weight) + 0.35 * drive) * float(_traits.get("arms", 1.0))
 	var bad_shin: String = "Shin" + String(_traits.get("limp_side", ""))
+	var strafe_scale: float = tuning["strafe_scale"]
+	var side_ratio := clampf(direction.x, -1.0, 1.0)
+	var side_mag := absf(side_ratio)
 	for i in skeleton.get_bone_count():
 		var track := i + 1
-		var pose_gait := walk.rotation_track_interpolate(track,gait_clock).slerp(
-				run.rotation_track_interpolate(track,gait_clock),run_weight).slerp(
-				sprint.rotation_track_interpolate(track,gait_clock),sprint_weight)
-		var still := idle.rotation_track_interpolate(track,breath_clock)
+		var pose_gait := walk.rotation_track_interpolate(track, t_walk).slerp(
+				run.rotation_track_interpolate(track, t_run), run_weight).slerp(
+				sprint.rotation_track_interpolate(track, t_sprint), sprint_weight)
+		var still := idle.rotation_track_interpolate(track, breath_clock)
 		var name_string := String(skeleton.get_bone_name(i))
-		var pose := still.slerp(pose_gait,moving)
+		var pose := still.slerp(pose_gait, moving)
 		if name_string.begins_with("Thigh") and not is_equal_approx(stride_warp, 1.0):
 			# Stride warp: the thigh's fore-and-aft swing is scaled about its mean over the cycle,
 			# so the step shortens or lengthens without leaning the whole stride back or forward.
-			pose = _swing_about(pose, _gait_mean(walk, run, sprint, still, track, run_weight, sprint_weight, moving), stride_warp)
+			var eff_warp := stride_warp * lerpf(1.0, strafe_scale, side_mag * side_mag)
+			pose = _swing_about(pose, _gait_mean(walk, run, sprint, still, track, run_weight, sprint_weight, moving), eff_warp)
 		elif name_string == bad_shin and limp > 0.0:
 			# The bad knee barely bends: the leg swings through stiff and drags.
 			pose = _swing_about(pose, _gait_mean(walk, run, sprint, still, track, run_weight, sprint_weight, moving), 1.0 - 0.5 * limp)
-		if name_string.begins_with("Thigh") and absf(direction.x) > .01:
-			# Keep knees forward while the thigh carries each foot sideways across the ground.
+		if name_string.begins_with("Thigh") and side_mag > .01:
+			# Clean lock-on side-step: shorten fore-aft swing and abduct sideways without knee cross.
 			var swing := pose.get_euler()
-			swing.z += swing.x * direction.x * moving * 0.88
-			swing.x *= lerpf(1.0,.27,direction.x*direction.x)
+			var lateral := clampf(swing.x * side_ratio * moving * 0.65 * strafe_scale, -0.42, 0.42)
+			swing.z += lateral
+			swing.x *= lerpf(1.0, 0.24, side_mag * side_mag)
 			pose = Basis.from_euler(swing).get_rotation_quaternion()
-		elif human and name_string in ["ArmR","ElbowR","ArmL","ElbowL"]:
+		elif human and name_string in ["ArmR", "ElbowR", "ArmL", "ElbowL"]:
 			# Weapon arms hold their guard; a sprint lets them pump freely.
 			var stance: Vector3 = POSES.STANCE[name_string]
-			var ready := Basis.from_euler(stance * (PI/180)).get_rotation_quaternion()
+			var ready := Basis.from_euler(stance * (PI / 180)).get_rotation_quaternion()
 			var weapon_arm := name_string.ends_with("R") or equipment == 3
-			pose = _swing_about(pose, _gait_mean(walk, run, sprint, still, track, run_weight, sprint_weight, moving), arm_swing)
-			pose = ready.slerp(pose,minf(1.0,(.25 if weapon_arm else .70) + speed * .23 + sprint_weight * .4 + drive * .25))
-		skeleton.set_bone_pose_rotation(i,pose)
+			var arm_mult := arm_swing
+			if tuning["torch_steady"] and name_string.ends_with("L"):
+				arm_mult *= 0.25
+			pose = _swing_about(pose, _gait_mean(walk, run, sprint, still, track, run_weight, sprint_weight, moving), arm_mult)
+			pose = ready.slerp(pose, minf(1.0, (.25 if weapon_arm else .70) + speed * .23 + sprint_weight * .4 + drive * .25))
+		skeleton.set_bone_pose_rotation(i, pose)
+	# Counter-hip yaw during strafe keeps shoulders square to the locked target.
+	if side_mag > 0.05 and moving > 0.05:
+		var hip_yaw := side_ratio * 0.12 * moving * strafe_scale
+		_rotate_bone("Pelvis", Vector3(0.0, hip_yaw, 0.0))
+		_rotate_bone("Chest", Vector3(0.0, -hip_yaw * 0.85, 0.0))
+		_rotate_bone("Head", Vector3(0.0, -hip_yaw * 0.15, 0.0))
 	if creature == GHOUL:
 		var chest := skeleton.find_bone("Chest")
 		skeleton.set_bone_pose_rotation(chest, (Basis(Vector3.RIGHT, -0.45) *
 				Basis(skeleton.get_bone_pose_rotation(chest))).get_rotation_quaternion())
+		# Low pelvis, springy crouch stance for crawlers.
+		var p_ghoul := skeleton.get_bone_pose_position(0)
+		skeleton.set_bone_pose_position(0, p_ghoul + Vector3(0.0, -0.05 * (1.0 - 0.5 * run_weight), 0.0))
 	if drive > 0.01 or _bad_stance > 0.0:
 		# Driving off the trunk pitches forward from the hips (the head comes back up to look
 		# ahead); on a limp the body lurches over the bad leg as it takes the weight.
@@ -1395,11 +1568,11 @@ func _locomote(motion: Vector2, delta: float) -> void:
 		var chest_bone := skeleton.find_bone("Chest")
 		var pelvis_bone := skeleton.find_bone("Pelvis")
 		var head_bone := skeleton.find_bone("Head")
-		skeleton.set_bone_pose_rotation(chest_bone, (Basis.from_euler(Vector3(-0.2 * drive * moving, 0.0, 0.13 * lurch)) *
+		skeleton.set_bone_pose_rotation(chest_bone, (Basis.from_euler(Vector3(-0.2 * drive * moving, 0.0, 0.11 * lurch)) *
 				Basis(skeleton.get_bone_pose_rotation(chest_bone))).get_rotation_quaternion())
-		skeleton.set_bone_pose_rotation(pelvis_bone, (Basis.from_euler(Vector3(-0.07 * drive * moving, 0.0, 0.06 * lurch)) *
+		skeleton.set_bone_pose_rotation(pelvis_bone, (Basis.from_euler(Vector3(-0.07 * drive * moving, 0.0, 0.04 * lurch)) *
 				Basis(skeleton.get_bone_pose_rotation(pelvis_bone))).get_rotation_quaternion())
-		skeleton.set_bone_pose_rotation(head_bone, (Basis.from_euler(Vector3(0.14 * drive * moving, 0.0, -0.08 * lurch)) *
+		skeleton.set_bone_pose_rotation(head_bone, (Basis.from_euler(Vector3(0.14 * drive * moving, 0.0, -0.07 * lurch)) *
 				Basis(skeleton.get_bone_pose_rotation(head_bone))).get_rotation_quaternion())
 	if guard_up and backward < 0.0 and creature in [HUMAN, BRUTE]:
 		# Backing off on guard: the weight sits back over the rear foot, the chest upright and
@@ -1409,25 +1582,76 @@ func _locomote(motion: Vector2, delta: float) -> void:
 		_rotate_bone("Pelvis", Vector3(0.06 * back, 0.0, 0.0))
 		var drop_back := skeleton.get_bone_pose_position(0)
 		skeleton.set_bone_pose_position(0, drop_back + Vector3(0, -0.04 * back, 0.03 * back))
-	if wide_stance > 0.0:
+	var spread := wide_stance + float(tuning["stance_spread"])
+	if spread > 0.0:
 		# Bend and spread before grounding and IK so the wider steps still carry weight.
-		_rotate_bone("ThighL", Vector3(0.28, 0.0, -0.16) * wide_stance)
-		_rotate_bone("ThighR", Vector3(0.28, 0.0, 0.16) * wide_stance)
-		_rotate_bone("ShinL", Vector3(-0.48, 0.0, 0.0) * wide_stance)
-		_rotate_bone("ShinR", Vector3(-0.48, 0.0, 0.0) * wide_stance)
-		_rotate_bone("FootL", Vector3(0.20, 0.0, 0.0) * wide_stance)
-		_rotate_bone("FootR", Vector3(0.20, 0.0, 0.0) * wide_stance)
-	# The supporting boot sets the standing height after the change in limb lengths.
-	var sole := INF
-	for foot in ["FootL","FootR"]:
-		var foot_pose := skeleton.get_bone_global_pose(skeleton.find_bone(foot))
-		for z in [-.16,.08]:
-			sole = minf(sole,(foot_pose * Vector3(0,-.076,z)).y)
-	var height := skeleton.get_bone_pose_position(0)
-	height.y -= clampf(sole,-.18,.18) * (1.0 - .40 * run_weight)
-	skeleton.set_bone_pose_position(0,height)
-	_plant_feet(delta, speed)
-	_set_cape(-7 - minf(speed, 1.4) * (15 + 6*cos(gait_clock*TAU*2)), stride.x * 7)
+		_rotate_bone("ThighL", Vector3(0.28, 0.0, -0.16) * spread)
+		_rotate_bone("ThighR", Vector3(0.28, 0.0, 0.16) * spread)
+		_rotate_bone("ShinL", Vector3(-0.48, 0.0, 0.0) * spread)
+		_rotate_bone("ShinR", Vector3(-0.48, 0.0, 0.0) * spread)
+		_rotate_bone("FootL", Vector3(0.20, 0.0, 0.0) * spread)
+		_rotate_bone("FootR", Vector3(0.20, 0.0, 0.0) * spread)
+	_set_cape(-7 - minf(speed, 1.4) * (15 + 6 * cos(gait_clock * TAU * 2)), stride.x * 7)
+
+## Pelvis carries load over the supporting leg via a continuous curve, height is smoothed across
+## support transfers (no single-tick snap when the lower foot switches), and chest/head stabilize.
+func _apply_pelvis_load(delta: float) -> void:
+	var tuning := _family_tuning()
+	var w_l: float = _foot_support["L"]
+	var w_r: float = _foot_support["R"]
+	var soles := {}
+	for side: String in ["L", "R"]:
+		var foot_pose := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side))
+		soles[side] = minf((foot_pose * Vector3(0, -.076, -.16)).y, (foot_pose * Vector3(0, -.076, .08)).y)
+	# Smooth minimum (polynomial smin) across both soles so lower-foot handover has zero step jump.
+	var sl: float = soles["L"]
+	var sr: float = soles["R"]
+	var k := 0.045
+	var h := maxf(k - absf(sl - sr), 0.0) / k
+	var ref_sole := minf(sl, sr) - h * h * k * 0.25
+	var target_y := -clampf(ref_sole, -0.18, 0.18) * (1.0 - 0.40 * _loco_run_weight)
+	# Stop-settling crouch absorbed through pelvis before leg IK (heavier bodies settle deeper/longer).
+	if _stop_settle > 0.0:
+		var settle_env := sin(PI * clampf(_stop_settle, 0.0, 1.0))
+		target_y -= 0.032 * float(tuning["heavy_inertia"]) * settle_env
+	if not _pelvis_y_ready or delta <= 0.0:
+		_pelvis_y_corr = target_y
+		_pelvis_y_ready = true
+	else:
+		_pelvis_y_corr = move_toward(_pelvis_y_corr, target_y, 1.5 * delta)
+	# Record clip pelvis lateral roll before applying bounded procedural roll.
+	var pelvis_q := skeleton.get_bone_pose_rotation(0)
+	_clip_pelvis_roll_deg = rad_to_deg(pelvis_q.get_euler().z)
+	# Continuous lateral weight shift over the loaded foot (+X right, -X left).
+	var load_side := clampf(w_r - w_l, -1.0, 1.0) * _loco_moving
+	if _stop_settle > 0.0 and _loco_moving < 0.3:
+		load_side = lerpf(load_side, _stop_side * 0.45 * _stop_settle, 1.0 - _loco_moving)
+	var target_x := load_side * float(tuning["lateral_shift"])
+	var max_roll_rad := deg_to_rad(float(tuning["roll_max_deg"]))
+	var target_roll := clampf(-load_side * max_roll_rad * 0.72, -max_roll_rad, max_roll_rad)
+	if delta <= 0.0:
+		_pelvis_x_corr = target_x
+		_pelvis_roll_corr = target_roll
+	else:
+		var alpha := 1.0 - exp(-14.0 * delta)
+		_pelvis_x_corr = lerpf(_pelvis_x_corr, target_x, alpha)
+		_pelvis_roll_corr = lerpf(_pelvis_roll_corr, target_roll, alpha)
+	_proc_pelvis_roll_deg = rad_to_deg(_pelvis_roll_corr)
+	var p_pos := skeleton.get_bone_pose_position(0)
+	p_pos.x += _pelvis_x_corr
+	p_pos.y += _pelvis_y_corr
+	skeleton.set_bone_pose_position(0, p_pos)
+	if absf(_pelvis_roll_corr) > 0.0001:
+		_rotate_bone("Pelvis", Vector3(0.0, 0.0, _pelvis_roll_corr))
+		# Shoulders gently counter-roll and head stays level.
+		var chest_counter := -_pelvis_roll_corr * (0.82 if tuning["torch_steady"] else 0.70)
+		_rotate_bone("Chest", Vector3(0.0, 0.0, chest_counter))
+		_rotate_bone("Head", Vector3(0.0, 0.0, -(_pelvis_roll_corr + chest_counter) * 0.85))
+	# Damp excess clip pelvis roll at the head so the head silhouette stays calm.
+	if absf(_clip_pelvis_roll_deg) > 1.5 and _loco_moving > 0.05:
+		var damp := -deg_to_rad(clampf(_clip_pelvis_roll_deg, -8.0, 8.0)) * 0.45 * _loco_moving
+		_rotate_bone("Chest", Vector3(0.0, 0.0, damp * 0.6))
+		_rotate_bone("Head", Vector3(0.0, 0.0, damp * 0.4))
 
 ## Gives a foe its own body: where its gait and breath are in their cycles (a pack no longer
 ## steps in unison), its cadence and stride, how it carries its chest, head and arms, how it
@@ -1457,9 +1681,18 @@ func individualize(seed_value: int) -> void:
 func traits() -> Dictionary:
 	return _traits
 
-## A foe's own carriage on top of the gait: a hunch or a straight back, a list to one side, the
-## head cocked; standing, the weight shifts slowly from foot to foot.
-func _posture(delta: float) -> void:
+## Pelvis portion of standing posture sway (runs BEFORE final leg IK so feet stay anchored).
+func _posture_pelvis() -> void:
+	if _traits.is_empty():
+		return
+	var still := 1.0 - smoothstep(0.05, 0.3, stride.length())
+	if still > 0.0:
+		var sway := sin(breath_clock * TAU * 0.5) * float(_traits["sway"]) * still
+		var pelvis := skeleton.get_bone_pose_position(0)
+		skeleton.set_bone_pose_position(0, pelvis + Vector3(0.022 * sway, 0.0, 0.0))
+
+## Upper-body carriage (chest hunch/roll, head cock): runs AFTER leg IK without moving pelvis.
+func _posture_upper() -> void:
 	if _traits.is_empty():
 		return
 	var still := 1.0 - smoothstep(0.05, 0.3, stride.length())
@@ -1469,9 +1702,6 @@ func _posture(delta: float) -> void:
 			["Head", Vector3(head.y + 0.5 * float(_traits["hunch"]), 0.0, head.x - 0.02 * sway)]]:
 		var bone := skeleton.find_bone(entry[0])
 		skeleton.set_bone_pose_rotation(bone, (Basis.from_euler(entry[1]) * Basis(skeleton.get_bone_pose_rotation(bone))).get_rotation_quaternion())
-	if still > 0.0:
-		var pelvis := skeleton.get_bone_pose_position(0)
-		skeleton.set_bone_pose_position(0, pelvis + Vector3(0.022 * sway, 0.0, 0.0))
 
 ## The far rig samples decorative layers at half the physics rate. The sampled offsets
 ## are still applied to every fresh pose, so a skipped sample cannot snap a bone to neutral.
@@ -1528,26 +1758,30 @@ func _update_look(delta: float) -> void:
 
 
 ## ---------------------------------------------------------------- planted feet
-## A foot that takes the body's weight stays where it was put on the ground (plant ->
-## support -> release): from the tick it becomes the supporting foot its ankle is held at that
-## world point and the leg is solved to reach it (two bones, the knee kept in its own plane,
-## the foot's own angle kept), so the stance no longer slides along the floor. When the foot
-## lifts the hold lets go over 5 ticks (0.083 s). The pelvis drops (at most 0.1 m, 0.15 for a
-## brute) where the leg cannot reach. Purely visual: the body, its collision and its reach do
-## not change. Far from the camera the lock is skipped.
+## A foot that takes the body's weight stays anchored on the real floor (contact -> stance ->
+## unload -> swing): at touchdown heel and toe are probed against floor geometry (mask 1) to
+## confirm ground support, height and surface normal (stored in platform-local space when a
+## platform collider moves). Capture ramps over 3-5 ticks, unload over 4-7 ticks with a
+## heel-first lift arc. Leg IK runs AFTER all pelvis-moving layers with a stable forward knee
+## pole and soft extension limit, so planted feet never drift after IK.
 
-const PLANT_RELEASE_TICKS := 4.0
-## Sole heights (rig floor = 0) at which a foot is planted, and at which a held foot lifts.
-const PLANT_DOWN := 0.035
-const PLANT_UP := 0.06
-const PLANT_RUN := 0.1
+const PLANT_RELEASE_TICKS := 5.0
+## Sole heights (rig floor = 0) used as ground reachability confirmation alongside contact phase.
+const PLANT_DOWN := 0.045
+const PLANT_UP := 0.075
+const PLANT_RUN := 0.12
 ## Height of the arc a released foot is carried along.
 const PLANT_LIFT := 0.08
 ## Far bodies do not lock their feet (no one can see a few centimetres of slip at 25 m).
 const PLANT_DISTANCE := 25.0
 var plant_enabled := true
-## Per foot: {"lock": world ankle Vector3 or null, "weight": 0..1}
-var _plant := {"L": {"lock": null, "weight": 0.0}, "R": {"lock": null, "weight": 0.0}}
+## Per foot: {"lock": world ankle Vector3 or null, "weight": 0..1, "normal": Vector3,
+## "collider_id": int, "local_lock": Vector3, "local_normal": Vector3, "releasing": bool,
+## "err": float}
+var _plant := {
+	"L": {"lock": null, "weight": 0.0, "normal": Vector3.UP, "collider_id": 0, "local_lock": Vector3.ZERO, "local_normal": Vector3.UP, "releasing": false, "err": 0.0},
+	"R": {"lock": null, "weight": 0.0, "normal": Vector3.UP, "collider_id": 0, "local_lock": Vector3.ZERO, "local_normal": Vector3.UP, "releasing": false, "err": 0.0},
+}
 var _plant_origin := Vector3.INF
 ## Last solve, for tests and the debug view: per foot the error between the held point and the
 ## ankle after the solve (metres), and whether it is held.
@@ -1555,23 +1789,74 @@ var plant_debug := {}
 
 func plant_reset() -> void:
 	plant_debug.clear()
+	_ik_drop_smooth = 0.0
 	for side: String in _plant:
-		_plant[side] = {"lock": null, "weight": 0.0}
+		_plant[side] = {
+			"lock": null, "weight": 0.0, "normal": Vector3.UP,
+			"collider_id": 0, "local_lock": Vector3.ZERO, "local_normal": Vector3.UP,
+			"releasing": false, "err": 0.0,
+		}
 
 
 func motion_debug_line() -> String:
 	var feet := PackedStringArray()
-	for side: String in _plant:
+	for side: String in ["L", "R"]:
 		var state: Dictionary = _plant[side]
-		if state["lock"] == null:
-			continue
-		var anchor: Vector3 = state["lock"]
-		var ankle := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side)).origin)
-		feet.append("%s %s (%.2f, %.2f, %.2f), err %.3f m" % [
-			side, "held" if state["weight"] >= 1.0 else "release",
-			anchor.x, anchor.y, anchor.z, anchor.distance_to(ankle)])
+		var phase_tag: StringName = _foot_phase.get(side, &"swing")
+		var n: Vector3 = state.get("normal", Vector3.UP)
+		if state["lock"] != null:
+			var anchor: Vector3 = state["lock"]
+			var ankle := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side)).origin)
+			var err := anchor.distance_to(ankle)
+			feet.append("%s:%s@(%.2f,%.2f,%.2f) n=(%.2f,%.2f,%.2f) err=%.3fm" % [
+				side, String(phase_tag), anchor.x, anchor.y, anchor.z, n.x, n.y, n.z, err])
+		else:
+			feet.append("%s:%s" % [side, String(phase_tag)])
 	var reaction := "%s %.2f s" % [_react_outcome, _react_age] if _react_age < 2.5 else "—"
-	return "Foot %s   |   Reaction %s" % [" / ".join(feet) if not feet.is_empty() else "—", reaction]
+	return "Feet [%s] | PelvisRoll clip=%.1f° proc=%.1f° | Speed %.2f m/s | React %s" % [
+		" ; ".join(feet), _clip_pelvis_roll_deg, _proc_pelvis_roll_deg, _ground_speed, reaction]
+
+
+## Probes floor geometry under heel and toe (world mask 1). Returns {hit, height, normal, collider}.
+func _probe_foot_floor(foot_world: Transform3D, ankle_sole_offset: float) -> Dictionary:
+	var result := {"hit": false, "height": foot_world.origin.y, "normal": Vector3.UP, "collider": null}
+	if not is_inside_tree() or get_world_3d() == null:
+		return result
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return result
+	var exclude: Array[RID] = []
+	var owner_body := get_parent()
+	while owner_body != null and not (owner_body is CollisionObject3D):
+		owner_body = owner_body.get_parent()
+	if owner_body is CollisionObject3D:
+		exclude.append((owner_body as CollisionObject3D).get_rid())
+	var best_y := -INF
+	var normal_sum := Vector3.ZERO
+	var hits := 0
+	var hit_collider: Object = null
+	for z_off: float in [-0.14, 0.07]:
+		var probe_pt := foot_world * Vector3(0.0, 0.0, z_off)
+		var from := Vector3(probe_pt.x, foot_world.origin.y + 0.45, probe_pt.z)
+		var to := Vector3(probe_pt.x, foot_world.origin.y - 0.45, probe_pt.z)
+		var query := PhysicsRayQueryParameters3D.create(from, to, 1, exclude)
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			var n: Vector3 = hit["normal"]
+			if n.y >= 0.65:
+				hits += 1
+				var hy: float = (hit["position"] as Vector3).y
+				if hy > best_y:
+					best_y = hy
+					hit_collider = hit["collider"]
+				normal_sum += n
+	if hits > 0:
+		result["hit"] = true
+		result["height"] = best_y + ankle_sole_offset
+		result["normal"] = normal_sum.normalized() if normal_sum.length_squared() > 0.0001 else Vector3.UP
+		result["collider"] = hit_collider
+	return result
+
 
 func _plant_feet(delta: float, speed: float) -> void:
 	if not plant_enabled or skeleton == null:
@@ -1586,68 +1871,139 @@ func _plant_feet(delta: float, speed: float) -> void:
 		plant_reset()
 		return
 	var ik_start := Time.get_ticks_usec() if _perf != null and _perf.pose_sampling else -1
+	var tuning := _family_tuning()
+	var capture_rate := (delta * 60.0 / float(tuning["capture_ticks"])) if delta > 0.0 else 1.0
+	var release_rate := (delta * 60.0 / float(tuning["release_ticks"])) if delta > 0.0 else 1.0
 	var to_world := skeleton.global_transform
 	var to_skeleton := to_world.affine_inverse()
+	var world_scale := maxf(absf(to_world.basis.get_scale().y), 0.1)
+	var ankle_sole_world := 0.076 * world_scale
 	var soles := {}
-	for side: String in _plant:
+	for side: String in ["L", "R"]:
 		var foot_pose := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side))
-		var sole := INF
-		for z in [-.16, .08]:
-			sole = minf(sole, (foot_pose * Vector3(0, -.076, z)).y)
-		soles[side] = sole
+		soles[side] = minf((foot_pose * Vector3(0, -.076, -.16)).y, (foot_pose * Vector3(0, -.076, .08)).y)
 	var drop := 0.0
 	var targets := {}
-	for side: String in _plant:
+	var normals := {}
+	var unload_pitch := {}
+	for side: String in ["L", "R"]:
 		var state: Dictionary = _plant[side]
-		var ankle := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side)).origin
-		# Supporting: the clip's sole is on the floor (the rig's floor is y 0 after the sole
-		# height): planted below PLANT_DOWN, held until it rises past PLANT_UP. Both feet may
-		# hold at once (standing, double support).
+		var foot_idx := skeleton.find_bone("Foot" + side)
+		var foot_pose := skeleton.get_bone_global_pose(foot_idx)
+		var ankle := foot_pose.origin
 		var other: String = "R" if side == "L" else "L"
-		var held: bool = state["lock"] != null and state["weight"] >= 1.0
-		var down: bool = soles[side] < (PLANT_UP if held else PLANT_DOWN)
-		# At a run the clip's stance foot may not come quite to the floor: the clearly lower foot
-		# near it supports too.
-		down = down or (soles[side] < PLANT_RUN and soles[side] < soles[other] - 0.03)
-		if down and state["lock"] == null:
-			state["lock"] = to_world * ankle
-			state["weight"] = 1.0
-		elif down and state["lock"] != null and state["weight"] < 1.0:
-			# Put down again while still letting go: a new hold where the foot now is.
-			state["lock"] = to_world * ankle
-			state["weight"] = 1.0
+		# Update world anchor from platform-local coordinates if anchored to a moving platform.
+		if state["lock"] != null and int(state["collider_id"]) != 0:
+			var col := instance_from_id(int(state["collider_id"]))
+			if is_instance_valid(col) and col is Node3D:
+				var node := col as Node3D
+				state["lock"] = node.to_global(state["local_lock"] as Vector3)
+				state["normal"] = (node.global_basis * (state["local_normal"] as Vector3)).normalized()
+		# Turn-in-place releases the stepping foot cleanly so the knee never twists over a locked boot.
+		if _turn_release_side == side and state["lock"] != null:
+			state["releasing"] = true
+			_turn_release_side = ""
+		# Phase-driven support confirmed by sole height reachability: never release while the
+		# boot is still clearly the supporting sole on the floor.
+		var phase_tag: StringName = _foot_phase.get(side, &"swing")
+		var phase_wants := phase_tag == &"contact" or phase_tag == &"stance"
+		var held: bool = state["lock"] != null and not bool(state["releasing"])
+		var sole_near: bool = soles[side] < (PLANT_UP if held else PLANT_DOWN)
+		sole_near = sole_near or (soles[side] < PLANT_RUN and soles[side] < soles[other] - 0.025)
+		var down: bool = sole_near or (phase_wants and speed < 0.08)
+		if speed < 0.05:
+			down = true
+		if down and (state["lock"] == null or bool(state["releasing"])):
+			var foot_world := to_world * foot_pose
+			var probe := _probe_foot_floor(foot_world, ankle_sole_world)
+			var anchor_world := to_world * ankle
+			if probe["hit"]:
+				var max_step_delta := 0.35 * world_scale
+				if absf(float(probe["height"]) - anchor_world.y) <= max_step_delta:
+					anchor_world.y = float(probe["height"])
+				state["normal"] = probe["normal"]
+			else:
+				state["normal"] = Vector3.UP
+			state["lock"] = anchor_world
+			state["releasing"] = false
+			if probe["hit"] and probe["collider"] is Node3D:
+				var col_node := probe["collider"] as Node3D
+				state["collider_id"] = col_node.get_instance_id()
+				state["local_lock"] = col_node.to_local(anchor_world)
+				state["local_normal"] = (col_node.global_basis.inverse() * (state["normal"] as Vector3)).normalized()
+			else:
+				state["collider_id"] = 0
+			# Instant lock when standing still; smooth 3-5 tick capture while moving.
+			state["weight"] = 1.0 if speed < 0.08 else minf(1.0, maxf(float(state["weight"]), 0.35) + capture_rate)
+		elif down and state["lock"] != null:
+			state["weight"] = move_toward(float(state["weight"]), 1.0, capture_rate)
 		elif not down and state["lock"] != null:
-			state["weight"] = move_toward(state["weight"], 0.0, delta * 60.0 / PLANT_RELEASE_TICKS)
-			if state["weight"] <= 0.0:
+			state["releasing"] = true
+			state["weight"] = move_toward(float(state["weight"]), 0.0, release_rate)
+			if float(state["weight"]) <= 0.0:
 				state["lock"] = null
+				state["releasing"] = false
+				state["collider_id"] = 0
 		if state["lock"] == null:
+			state["err"] = 0.0
 			continue
 		var target: Vector3 = to_skeleton * (state["lock"] as Vector3)
 		# A hold the leg has walked too far from (a turn, a shove) lets go.
 		if target.distance_to(ankle) > 0.45:
 			state["lock"] = null
 			state["weight"] = 0.0
+			state["releasing"] = false
+			state["collider_id"] = 0
 			continue
 		var weight: float = state["weight"]
-		if weight < 1.0:
-			# Letting go the foot is lifted off the held point and carried to where the clip has
-			# it, along a low arc, instead of sliding there along the floor.
+		var pitch_off := 0.0
+		if bool(state["releasing"]) and weight < 1.0:
+			# Heel releases before toe along a low arc, never dragging along the floor.
 			var t := 1.0 - weight
 			target = target.lerp(ankle, t) + Vector3.UP * sin(PI * t) * PLANT_LIFT
+			pitch_off = -sin(PI * t) * 0.22
+		elif weight < 1.0:
+			# Smooth vertical capture over 3-5 ticks while locking XZ immediately (zero skate).
+			target = Vector3(target.x, lerpf(ankle.y, target.y, weight), target.z)
 		targets[side] = target
+		normals[side] = (to_skeleton.basis * (state["normal"] as Vector3)).normalized()
+		unload_pitch[side] = pitch_off
 		var hip := skeleton.get_bone_global_pose(skeleton.find_bone("Thigh" + side)).origin
-		var reach := _leg_length(side) * 0.995
-		drop = maxf(drop, hip.distance_to(target) - reach)
-	if drop > 0.0:
-		var limit := 0.15 if creature == BRUTE else 0.1
+		var reach := _leg_length(side) * 0.990
+		var dx := target.x - hip.x
+		var dz := target.z - hip.z
+		var horiz_sq := dx * dx + dz * dz
+		var max_vert := sqrt(maxf(0.0, reach * reach - horiz_sq))
+		var needed_drop := maxf(0.0, (hip.y - target.y) - max_vert)
+		var max_drop := 0.18 if creature == BRUTE else 0.14
+		drop = maxf(drop, minf(needed_drop, max_drop))
+	var limit := 0.18 if creature == BRUTE else 0.14
+	var wanted_drop := minf(drop, limit)
+	if delta <= 0.0 or wanted_drop >= _ik_drop_smooth:
+		_ik_drop_smooth = wanted_drop
+	else:
+		_ik_drop_smooth = move_toward(_ik_drop_smooth, wanted_drop, 1.4 * delta)
+	if _ik_drop_smooth > 0.0001:
 		var pelvis := skeleton.get_bone_pose_position(0)
-		pelvis.y -= minf(drop, limit)
+		pelvis.y -= _ik_drop_smooth
 		skeleton.set_bone_pose_position(0, pelvis)
 	plant_debug = {}
-	for side: String in targets:
-		_solve_leg(side, targets[side], 1.0)
-		var after := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side)).origin
-		plant_debug[side] = (targets[side] as Vector3).distance_to(after)
+	for side: String in ["L", "R"]:
+		if targets.has(side):
+			var state: Dictionary = _plant[side]
+			var floor_align := float(state["weight"]) * (0.0 if bool(state["releasing"]) else 1.0)
+			_solve_leg(side, targets[side], 1.0, normals[side], floor_align, float(unload_pitch[side]))
+			var after := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side)).origin
+			var err := (targets[side] as Vector3).distance_to(after)
+			plant_debug[side] = err
+			state["err"] = err
+		elif _ik_drop_smooth > 0.005:
+			# Keep the swinging foot clear of the floor when the pelvis drops for the stance leg.
+			var foot_pose := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side))
+			var sole_y := minf((foot_pose * Vector3(0, -.076, -.16)).y, (foot_pose * Vector3(0, -.076, .08)).y)
+			if sole_y < 0.02:
+				var lift_target := foot_pose.origin + Vector3(0, 0.025 - sole_y, 0)
+				_solve_leg(side, lift_target, 1.0, Vector3.UP, 0.0, 0.0)
 	if ik_start >= 0:
 		_pose_ik_usec = Time.get_ticks_usec() - ik_start
 
@@ -1656,10 +2012,10 @@ func _leg_length(side: String) -> float:
 	var foot := skeleton.find_bone("Foot" + side)
 	return skeleton.get_bone_rest(shin).origin.length() + skeleton.get_bone_rest(foot).origin.length()
 
-## Two-bone leg IK in skeleton space: the thigh and shin swing (their twist kept) so the ankle
-## reaches the target, the knee bending in the plane it already bends in; the foot keeps its
-## angle to the world.
-func _solve_leg(side: String, target: Vector3, weight: float) -> void:
+## Two-bone leg IK in skeleton space: thigh and shin swing with a stable forward knee pole and
+## soft extension limit so knees never pop or twist backward; foot aligns to floor normal while planted.
+func _solve_leg(side: String, target: Vector3, weight: float, floor_normal: Vector3 = Vector3.UP,
+		normal_weight: float = 0.0, toe_pitch: float = 0.0) -> void:
 	if weight <= 0.0:
 		return
 	var thigh := skeleton.find_bone("Thigh" + side)
@@ -1675,14 +2031,23 @@ func _solve_leg(side: String, target: Vector3, weight: float) -> void:
 	var a := hip.distance_to(knee)
 	var b := knee.distance_to(ankle)
 	var to := target - hip
-	var d := clampf(to.length(), absf(a - b) + 0.01, a + b - 0.002)
+	var d := clampf(to.length(), absf(a - b) + 0.01, (a + b) * 0.992)
 	var along := to.normalized()
-	var bend := (knee - hip) - along * (knee - hip).dot(along)
-	if bend.length_squared() < 0.000001:
-		bend = Vector3.FORWARD - along * Vector3.FORWARD.dot(along)
-	bend = bend.normalized()
+	# Stable anatomical knee pole: blend clip knee plane with forward-facing thigh direction
+	# so the knee bends forward consistently even on slow turns or straight legs.
+	var clip_bend := (knee - hip) - along * (knee - hip).dot(along)
+	var forward_pole := (-g_thigh.basis.z * 0.65 + Vector3.FORWARD * 0.35)
+	var anat_bend := forward_pole - along * forward_pole.dot(along)
+	if anat_bend.length_squared() < 0.0001:
+		anat_bend = Vector3.FORWARD - along * Vector3.FORWARD.dot(along)
+	anat_bend = anat_bend.normalized()
+	var bend := anat_bend
+	if clip_bend.length_squared() > 0.0001:
+		var cb := clip_bend.normalized()
+		if cb.dot(anat_bend) > 0.15:
+			bend = (cb * 0.65 + anat_bend * 0.35).normalized()
 	var cos_hip := clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0)
-	var new_knee := hip + along * a * cos_hip + bend * a * sqrt(1.0 - cos_hip * cos_hip)
+	var new_knee := hip + along * a * cos_hip + bend * a * sqrt(maxf(0.0, 1.0 - cos_hip * cos_hip))
 	var new_ankle := hip + along * d
 	var swing_thigh := Quaternion((knee - hip).normalized(), (new_knee - hip).normalized())
 	var thigh_basis := Basis(swing_thigh) * g_thigh.basis
@@ -1690,9 +2055,20 @@ func _solve_leg(side: String, target: Vector3, weight: float) -> void:
 	var shin_dir := (Basis(swing_thigh) * (ankle - knee)).normalized()
 	var swing_shin := Quaternion(shin_dir, (new_ankle - new_knee).normalized())
 	var shin_basis := Basis(swing_shin) * shin_now
+	var foot_basis := g_foot.basis
+	if normal_weight > 0.01 and floor_normal.length_squared() > 0.5:
+		var n := floor_normal.normalized()
+		var align_q := Quaternion(Vector3.UP, n)
+		# Clamp slope alignment to 30 degrees for clean ankle anatomy.
+		var ang := align_q.get_angle()
+		if ang > deg_to_rad(30.0):
+			align_q = Quaternion(align_q.get_axis(), deg_to_rad(30.0))
+		foot_basis = Basis(Quaternion.IDENTITY.slerp(align_q, normal_weight)) * foot_basis
+	if absf(toe_pitch) > 0.001:
+		foot_basis = foot_basis * Basis(Vector3.RIGHT, toe_pitch)
 	var thigh_local := (parent.basis.inverse() * thigh_basis).get_rotation_quaternion()
 	var shin_local := (thigh_basis.inverse() * shin_basis).get_rotation_quaternion()
-	var foot_local := (shin_basis.inverse() * g_foot.basis).get_rotation_quaternion()
+	var foot_local := (shin_basis.inverse() * foot_basis).get_rotation_quaternion()
 	skeleton.set_bone_pose_rotation(thigh, skeleton.get_bone_pose_rotation(thigh).slerp(thigh_local, weight))
 	skeleton.set_bone_pose_rotation(shin, skeleton.get_bone_pose_rotation(shin).slerp(shin_local, weight))
 	skeleton.set_bone_pose_rotation(foot, skeleton.get_bone_pose_rotation(foot).slerp(foot_local, weight))
@@ -1723,43 +2099,45 @@ func _rotate_bone(bone_name: String, euler: Vector3) -> void:
 		skeleton.set_bone_pose_rotation(bone, (Basis.from_euler(euler) * Basis(skeleton.get_bone_pose_rotation(bone))).get_rotation_quaternion())
 
 
-## The reaction layers over whatever the clip posed.
-func _reactions(clip: StringName, phase: float, delta: float) -> void:
-	_react_age += delta
-	# Leaning back means +x on the chest; to the body's right, -z.
-	var lean := Vector3(-_react_away.y, 0.0, -_react_away.x)
+## Pelvis part of combat reactions (runs BEFORE final leg IK so planted feet absorb knee give).
+func _reactions_pelvis(clip: StringName, phase: float) -> void:
+	var r_lean := Vector3(-_react_away.y, 0.0, -_react_away.x)
 	if clip in [&"flinch", &"stagger", &"dazed"] and _react_age < 2.5:
-		# Reeling away from the blow: the chest and the pelvis tip with it, most at mid-reaction.
 		var envelope := pow(sin(PI * clampf(phase, 0.0, 1.0)), 0.7)
 		var amount := (0.34 if clip == &"stagger" else 0.26) * _react_weight * envelope
-		_rotate_bone("Chest", lean * amount)
-		_rotate_bone("Pelvis", lean * amount * 0.35)
-		_rotate_bone("Head", lean * amount * 0.5)
+		_rotate_bone("Pelvis", r_lean * amount * 0.35)
+	elif _react_age < 0.2 and _react_outcome == &"block" and clip != &"dead":
+		var envelope := _react_age / 0.033 if _react_age < 0.033 else exp(-(_react_age - 0.033) / 0.045)
+		var pelvis := skeleton.get_bone_pose_position(0)
+		skeleton.set_bone_pose_position(0, pelvis + Vector3(0, -0.035 * envelope * _react_weight, 0))
+
+
+## Upper-body part of combat reactions (runs AFTER final leg IK, never shifts Pelvis).
+func _reactions_upper(clip: StringName, phase: float) -> void:
+	var r_lean := Vector3(-_react_away.y, 0.0, -_react_away.x)
+	if clip in [&"flinch", &"stagger", &"dazed"] and _react_age < 2.5:
+		var envelope := pow(sin(PI * clampf(phase, 0.0, 1.0)), 0.7)
+		var amount := (0.34 if clip == &"stagger" else 0.26) * _react_weight * envelope
+		_rotate_bone("Chest", r_lean * amount)
+		_rotate_bone("Head", r_lean * amount * 0.5)
 	elif _react_age < 0.2 and _react_outcome in [&"hurt", &"block"] and clip != &"dead":
-		# A blow taken on the body (or the guard) without reeling: a jolt that rises in two ticks
-		# and dies away within eight. On the weapon arm in a swing only the chest gives.
 		var envelope := _react_age / 0.033 if _react_age < 0.033 else exp(-(_react_age - 0.033) / 0.045)
 		var amount := (0.2 if _react_outcome == &"hurt" else 0.12) * _react_weight * envelope
-		_rotate_bone("Chest", lean * amount)
-		_rotate_bone("Head", lean * amount * 0.6)
+		_rotate_bone("Chest", r_lean * amount)
+		_rotate_bone("Head", r_lean * amount * 0.6)
 		var striking := clip in STRIKE_CLIPS
 		var near := "ArmL" if _react_away.x > 0.0 else "ArmR"
 		if _react_outcome == &"block":
 			near = "ArmL"
-			# The knees give a little under a blow taken on the shield.
-			var pelvis := skeleton.get_bone_pose_position(0)
-			skeleton.set_bone_pose_position(0, pelvis + Vector3(0, -0.035 * envelope * _react_weight, 0))
 		if not (striking and near == "ArmR"):
-			_rotate_bone(near, Vector3(lean.x * 0.8, 0.0, lean.z) * amount * 2.0)
+			_rotate_bone(near, Vector3(r_lean.x * 0.8, 0.0, r_lean.z) * amount * 2.0)
 	if clip == &"stagger" and _react_outcome == &"guard_break" and _react_age < 1.0:
-		# A broken guard: the shield arm thrown wide, the chest open.
 		var open := sin(PI * clampf(_react_age / 0.75, 0.0, 1.0))
 		_rotate_bone("ArmL", Vector3(-0.5, 0.0, -0.9) * open)
 		_rotate_bone("Chest", Vector3(0.25, 0.3, 0.0) * open)
 
 
-## Pause gestures: rare (one in 2.5-6 s), only standing in locomotion, never in a fight's action.
-func _accents(clip: StringName, delta: float) -> void:
+func _step_accent_clock(clip: StringName, delta: float) -> void:
 	if accent_kinds.is_empty():
 		return
 	if delta > 0.0:
@@ -1772,29 +2150,38 @@ func _accents(clip: StringName, delta: float) -> void:
 				accent()
 		_accent_weight = sin(PI * _accent_age / 1.4) if _accent_age < 1.4 else 0.0
 		_accent_side = 1.0 if int(_body_clock) % 2 == 0 else -1.0
-	if _accent_weight <= 0.0 or clip != &"locomotion":
+
+
+## Pelvis part of pause gestures (runs BEFORE final leg IK so feet remain grounded).
+func _accents_pelvis(clip: StringName) -> void:
+	if accent_kinds.is_empty() or _accent_weight <= 0.0 or clip != &"locomotion":
+		return
+	if _accent == &"settle":
+		var w := _accent_weight
+		var good := -1.0 if String(_traits.get("limp_side", "L")) == "R" else 1.0
+		_rotate_bone("Pelvis", Vector3(0.0, 0.0, 0.08 * good) * w)
+		var pelvis := skeleton.get_bone_pose_position(0)
+		skeleton.set_bone_pose_position(0, pelvis + Vector3(0, -0.04 * w, 0))
+
+
+## Upper-body part of pause gestures (runs AFTER final leg IK).
+func _accents_upper(clip: StringName) -> void:
+	if accent_kinds.is_empty() or _accent_weight <= 0.0 or clip != &"locomotion":
 		return
 	var w := _accent_weight
 	match _accent:
 		&"strap":
-			# Settles the shield's strap: the shield arm lifts and turns in, the head drops to it.
 			_rotate_bone("ArmL", Vector3(0.5, 0.3, 0.2) * w)
 			_rotate_bone("ElbowL", Vector3(0.6, 0.0, 0.0) * w)
 			_rotate_bone("Head", Vector3(0.3, -0.25, 0.0) * w)
 		&"look_corner":
-			# Checks a corner: the head and the chest turn, the head first.
 			var side := 1.0 if int(_body_clock) % 2 == 0 else -1.0
 			_rotate_bone("Head", Vector3(0.0, 0.8 * side, 0.0) * w)
 			_rotate_bone("Chest", Vector3(0.0, 0.25 * side, 0.0) * w * w)
 		&"settle":
-			# Sinks onto its good leg: the pelvis drops and tips, the chest lists the other way.
 			var good := -1.0 if String(_traits.get("limp_side", "L")) == "R" else 1.0
-			_rotate_bone("Pelvis", Vector3(0.0, 0.0, 0.08 * good) * w)
 			_rotate_bone("Chest", Vector3(0.05, 0.0, -0.1 * good) * w)
-			var pelvis := skeleton.get_bone_pose_position(0)
-			skeleton.set_bone_pose_position(0, pelvis + Vector3(0, -0.04 * w, 0))
 		&"shift_grip":
-			# Re-takes the grip on a long haft: the hands slide and the shoulders roll.
 			_rotate_bone("ArmR", Vector3(0.25, 0.0, -0.15) * w)
 			_rotate_bone("Chest", Vector3(0.0, -0.15, 0.0) * w)
 
@@ -1811,17 +2198,26 @@ func _overlay_upper(clip: StringName, phase: float) -> void:
 		if bone >= 0:
 			skeleton.set_bone_pose_rotation(bone, anim.rotation_track_interpolate(bone + 1, t))
 
-## A body turning on the spot steps round instead of spinning on planted feet: the yaw rate adds a
-## small sideways shuffle to the gait while the body itself stands or barely moves.
+## A body turning on the spot steps round instead of spinning on planted feet: yaw accumulation
+## releases the outer foot at ~25 deg increments (45/90/180 deg turns) and drives a clean step.
 func _turn_steps(motion: Vector2, delta: float) -> Vector2:
 	var yaw := global_basis.get_euler().y
 	if delta <= 0.0 or is_nan(_last_yaw):
 		_last_yaw = yaw
 		return Vector2.ZERO
-	var rate := wrapf(yaw - _last_yaw, -PI, PI) / delta
+	var dyaw := wrapf(yaw - _last_yaw, -PI, PI)
+	var rate := dyaw / delta
 	_last_yaw = yaw
 	_turning = lerpf(_turning, clampf(rate / 5.0, -1.0, 1.0), 1.0 - exp(-12.0 * delta))
 	var still := 1.0 - smoothstep(0.12, 0.3, motion.length())
+	if still > 0.3:
+		_turn_accum += dyaw
+		if absf(_turn_accum) >= deg_to_rad(25.0):
+			# Turning left (+yaw) lifts the right (outer) foot first, then alternates.
+			_turn_release_side = "R" if _turn_accum > 0.0 else "L"
+			_turn_accum = 0.0
+	else:
+		_turn_accum = 0.0
 	return Vector2(-_turning * 0.32 * still, 0.0)
 
 ## Scales a bone's swing about a mean pose: < 1 smaller, > 1 larger (quaternions, so a large

@@ -12,6 +12,8 @@ extends RefCounted
 const Profile = preload("res://scenes/ai/tactics_profile.gd")
 const SPEAR_LUNGE = preload("res://scenes/expedition/enemies/spear_lunge.tres")
 const BRUTE_SWEEP = preload("res://scenes/expedition/enemies/brute_sweep.tres")
+const SHIELD_STEP = preload("res://scenes/expedition/enemies/shield_step.tres")
+const THROWER_POKE = preload("res://scenes/expedition/enemies/thrower_poke.tres")
 const GROWN := "res://scenes/expedition/enemies/grown/"
 
 static var _cache := {}
@@ -30,80 +32,84 @@ static func _make(role: StringName) -> Profile:
 	p.role = role
 	match role:
 		&"husk":
-			# I: walks in, rakes, reaches after a target that just stepped out of range.
+			# I: threatens on approach with its stepping reach, rakes up close.
 			p.tier = Profile.Tier.INSTINCT
-			p.band = Vector2(0.9, 1.35)
+			p.band = Vector2(0.9, 1.65)
 			p.can_reposition = false
 			p.can_retreat = false
 			p.variation = false
 			p.moves = [
-				{id = &"claw", attack = &"light", range = Vector2(0.7, 1.45), cooldown = 45, cost = 1, base = 40.0, tags = []},
-				{id = &"reach", attack = &"heavy", range = Vector2(1.45, 2.3), cooldown = 100, cost = 1, base = 34.0, tags = [&"reach"]},
+				{id = &"claw", attack = &"light", range = Vector2(0.7, 1.43), cooldown = 45, cost = 1, base = 40.0, tags = []},
+				{id = &"reach", attack = &"heavy", range = Vector2(1.35, 1.82), cooldown = 85, cost = 1, base = 42.0, tags = [&"opener"]},
 			]
 		&"spearman":
-			# II: holds its distance, counters with the thrust, lunges along an open line.
+			# II: holds its distance, lunges along an open line, thrusts from place when crowded.
 			p.band = Vector2(2.1, 3.0)
 			p.moves = [
-				{id = &"thrust", attack = &"light", range = Vector2(1.4, 2.55), cooldown = 55, cost = 1, base = 44.0, tags = []},
-				{id = &"lunge", attack = SPEAR_LUNGE, range = Vector2(2.4, 3.9), cooldown = 150, cost = 1, base = 32.0, tags = [&"lunge"]},
+				{id = &"thrust", attack = &"light", range = Vector2(1.1, 2.75), cooldown = 55, cost = 1, base = 44.0, tags = []},
+				{id = &"lunge", attack = SPEAR_LUNGE, range = Vector2(2.4, 3.68), cooldown = 140, cost = 1, base = 38.0, tags = [&"lunge", &"opener"]},
 			]
 		&"shield":
-			# II: shield up, short diagonal steps, a readable answer after a blocked blow.
-			p.band = Vector2(1.2, 1.9)
+			# II: shield up, stepping opener for shieldbearer, thrusting heavy for bone sentry,
+			# plus a readable counter after a blocked blow.
+			p.band = Vector2(1.3, 2.1)
 			p.moves = [
-				{id = &"strike", attack = &"light", range = Vector2(0.9, 1.75), cooldown = 50, cost = 1, base = 42.0, tags = []},
-				{id = &"heavy", attack = &"heavy", range = Vector2(1.0, 1.75), cooldown = 90, cost = 1, base = 30.0, tags = [&"distinct"]},
-				{id = &"counter", attack = &"light", range = Vector2(0.9, 1.75), cooldown = 120, cost = 1, base = 40.0, tags = [&"counter"]},
+				{id = &"strike", attack = &"light", range = Vector2(0.9, 1.73), cooldown = 50, cost = 1, base = 42.0, tags = []},
+				{id = &"step", attack = SHIELD_STEP, range = Vector2(1.55, 2.18), cooldown = 90, cost = 1, base = 42.0, tags = [&"shield_only", &"opener"]},
+				{id = &"heavy", attack = &"heavy", range = Vector2(1.5, 2.33), cooldown = 90, cost = 1, base = 42.0, tags = [&"distinct", &"opener"]},
+				{id = &"counter", attack = &"light", range = Vector2(0.9, 1.85), cooldown = 120, cost = 1, base = 44.0, tags = [&"counter"]},
 			]
 		&"thrower":
-			# II: throws along a clear line, then moves to the next firing spot.
+			# II: throws along a clear line, then moves to the next firing spot; short defensive
+			# poke only if cornered with no retreat path.
 			p.band = Vector2(5.0, 8.0)
 			p.moves = [
-				{id = &"throw", attack = &"light", range = Vector2(4.0, 8.5), cooldown = 95, cost = 1, base = 48.0, tags = [&"projectile"]},
+				{id = &"throw", attack = &"light", range = Vector2(4.0, 8.5), cooldown = 95, cost = 1, base = 48.0, tags = [&"projectile", &"opener"]},
+				{id = &"poke", attack = THROWER_POKE, range = Vector2(1.1, 1.88), cooldown = 85, cost = 1, base = 34.0, tags = [&"cornered"]},
 			]
 		&"ghoul":
 			# III: low side darts, claws, and a crouched pounce that only lands where it can.
 			p.tier = Profile.Tier.SPECIALIST
-			p.band = Vector2(2.5, 4.7)
+			p.band = Vector2(2.5, 4.5)
 			p.reaction_ticks = Vector2i(9, 13)
 			p.memory = true
 			p.moves = [
-				{id = &"claws", attack = &"light", range = Vector2(0.6, 1.25), cooldown = 55, cost = 1, base = 40.0, tags = []},
+				{id = &"claws", attack = &"light", range = Vector2(0.6, 1.28), cooldown = 55, cost = 1, base = 40.0, tags = []},
 				# Landing in reach, it rakes at once: a pounce that lands used to be followed by
 				# seconds of standing a metre from the hero and backing off.
 				{id = &"pounce", attack = &"heavy", follow = load("res://scenes/expedition/enemies/ghoul_swipe.tres"),
-						range = Vector2(2.3, 4.3), cooldown = 180, cost = 1, base = 40.0, tags = [&"leap"]},
+						range = Vector2(2.3, 4.15), cooldown = 175, cost = 1, base = 44.0, tags = [&"leap", &"opener"]},
 			]
 		&"brute":
 			# III: presses with its bulk, a stepping blow, a wide sweep against a flank, a slam.
 			p.tier = Profile.Tier.SPECIALIST
-			p.band = Vector2(2.1, 3.4)
+			p.band = Vector2(2.1, 3.2)
 			p.memory = true
 			p.can_retreat = false
 			p.moves = [
-				{id = &"strike", attack = &"light", range = Vector2(1.3, 2.65), cooldown = 75, cost = 2, base = 42.0, tags = []},
-				{id = &"sweep", attack = BRUTE_SWEEP, range = Vector2(1.5, 3.0), cooldown = 210, cost = 2, base = 24.0, tags = [&"sweep"]},
-				{id = &"slam", attack = &"heavy", range = Vector2(1.7, 3.2), cooldown = 240, cost = 2, base = 30.0, tags = []},
+				{id = &"strike", attack = &"light", range = Vector2(1.35, 2.78), cooldown = 75, cost = 2, base = 44.0, tags = [&"opener"]},
+				{id = &"sweep", attack = BRUTE_SWEEP, range = Vector2(1.2, 2.63), cooldown = 210, cost = 2, base = 28.0, tags = [&"sweep"]},
+				{id = &"slam", attack = &"heavy", range = Vector2(1.9, 3.2), cooldown = 220, cost = 2, base = 36.0, tags = [&"opener"]},
 			]
 		&"watchman":
-			# II: a patrol with a torch. A wide sweep of the torch up close (the flame draws the
-			# arc), a cut of the short blade at a hero in front; the torch comes back up after.
-			p.band = Vector2(1.4, 2.4)
+			# II: a patrol with a torch. A stepping torch sweep threatens on approach, a cut of the
+			# short blade up close; the torch comes back up after.
+			p.band = Vector2(1.4, 2.2)
 			p.moves = [
-				{id = &"torch", attack = &"heavy", range = Vector2(1.1, 2.0), cooldown = 70, cost = 1, base = 42.0, tags = []},
-				{id = &"blade", attack = &"light", range = Vector2(1.1, 1.8), cooldown = 60, cost = 1, base = 38.0, tags = []},
+				{id = &"torch", attack = &"heavy", range = Vector2(1.25, 1.95), cooldown = 70, cost = 1, base = 44.0, tags = [&"opener"]},
+				{id = &"blade", attack = &"light", range = Vector2(0.9, 1.73), cooldown = 60, cost = 1, base = 38.0, tags = []},
 			]
 		&"hooker":
 			# III: works the end of a long pole. The diagonal drag with a step; at a hero on its
 			# flank, the wide return. It changes its line slowly and does not back off.
 			p.tier = Profile.Tier.SPECIALIST
-			p.band = Vector2(2.2, 3.0)
+			p.band = Vector2(2.3, 3.1)
 			p.memory = true
 			p.can_retreat = false
 			p.moves = [
-				{id = &"drag", attack = &"light", range = Vector2(1.8, 3.0), cooldown = 80, cost = 2, base = 42.0, tags = []},
-				{id = &"flank", attack = load("res://scenes/expedition/enemies/hook_flank.tres"), range = Vector2(1.5, 2.6),
-						cooldown = 150, cost = 2, base = 30.0, tags = [&"sweep"]},
+				{id = &"drag", attack = &"light", range = Vector2(2.35, 3.23), cooldown = 80, cost = 2, base = 44.0, tags = [&"opener"]},
+				{id = &"flank", attack = load("res://scenes/expedition/enemies/hook_flank.tres"), range = Vector2(2.05, 2.93),
+						cooldown = 150, cost = 2, base = 32.0, tags = [&"sweep"]},
 			]
 		&"grown":
 			# IV: the boss in the hamlet's square. Its second phase (at 55% health, after the

@@ -413,6 +413,13 @@ func _pose(target: Marker3D, delta: float) -> void:
 	if _combat.action == &"roll" and _roll_backwards:
 		phase = 1.0 - phase
 	_rig.gait_reference = move_speed
+	if "role_name" in _rig:
+		_rig.role_name = &"hero"
+	if "load_weight" in _rig:
+		var mass := armor_mass + (_combat.weapon.mass if _combat != null and _combat.weapon != null else 0.0)
+		_rig.load_weight = mass / CAPACITY
+	if "on_floor" in _rig:
+		_rig.on_floor = is_on_floor()
 	_rig.track_velocity(get_real_velocity(), delta, _combat.action != &"")
 	_rig.skid = move_toward(_rig.skid, 1.0 if _skid_time > 0.0 else 0.0, delta * 9.0)
 	_rig.apply_motion(_combat.clip(), phase, local_motion, delta)
