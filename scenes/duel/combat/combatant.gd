@@ -108,6 +108,15 @@ var contact_frozen: bool
 ## Horizontal shove from the last blow, decays quickly. Body controllers add it to motion.
 var push: Vector3
 var combo_step: int
+## Set by a body that poses its rig after moving: the blade is swept from this tick's pose in
+## resolve_contact(), called after the rig is posed, instead of last tick's pose inside
+## advance() (what is seen cutting is what cuts, on the same tick).
+var deferred_contact := false
+var _contact_due := 0
+## One per contact resolved on this body: its final outcome (&"parry", &"block",
+## &"guard_break", &"hurt", &"stagger", &"death"), the world direction pushed away from the
+## attacker, and the blow's weight. Reactions and voices take the outcome, not the steps to it.
+signal struck(outcome: StringName, away: Vector3, weight: float)
 ## Set by the body each tick: true while sprinting (a light becomes the running attack).
 var running := false
 var _since_roll := 99.0
@@ -210,14 +219,32 @@ func advance(delta: float) -> void:
 			if attack.projectile_speed > 0.0:
 				_launch_bolt()
 		if attack.projectile_speed <= 0.0 and (not attack.landing_strike or leap_landed):
-			_strike()
+			if deferred_contact:
+				_contact_due = 1
+			else:
+				_strike()
 		# The ground is struck as the swing bottoms out, at the end of the active window.
 		if attack != null and attack.shockwave_radius > 0.0 and action_age >= attack.windup + attack.active:
 			_shockwave()
 	elif attack != null and attack.projectile_speed <= 0.0:
-		_blade_previous = _blade()
+		if deferred_contact:
+			_contact_due = 2
+		else:
+			_blade_previous = _blade()
 	if action_age >= action_duration:
 		_set_action(&"", 0.0)
+
+
+## The contact of this tick against the pose just set (see deferred_contact).
+func resolve_contact() -> void:
+	var due := _contact_due
+	_contact_due = 0
+	if attack == null or due == 0:
+		return
+	if due == 1:
+		_strike()
+	else:
+		_blade_previous = _blade()
 
 
 func start_attack(definition: AttackData) -> bool:
@@ -469,6 +496,7 @@ func receive_attack(attacker: Node, incoming: AttackData, shot_source_direction:
 		_impact_effect(incoming, power_scale * poise_scale)
 		_damage(health)
 		_emit(&"death", incoming.impact)
+		struck.emit(&"death", away, incoming.impact)
 		return true
 	var frontal := -heading.global_basis.z.dot(towards_attacker.normalized()) >= BLOCK_FACING
 	_contact_time = incoming.hit_stop()
@@ -478,6 +506,7 @@ func receive_attack(attacker: Node, incoming: AttackData, shot_source_direction:
 		_set_action(&"parry", PARRY_SUCCESS_RECOVERY)
 		_contact_time = PARRY_HITSTOP
 		_emit(&"parry", 0.8)
+		struck.emit(&"parry", away, incoming.impact)
 		return true
 	if frontal and guarding():
 		_contact_time = BLOCK_HITSTOP
@@ -487,11 +516,13 @@ func receive_attack(attacker: Node, incoming: AttackData, shot_source_direction:
 		push = away * incoming.knockback() * 0.55
 		if could_hold:
 			_emit(&"block", incoming.impact)
+			struck.emit(&"block", away, incoming.impact)
 		else:
 			_damage(incoming.damage * 0.5)
 			if action != &"dead":
 				_set_action(&"stagger", 0.75)
 				_emit(&"guard_break", 1.0)
+			struck.emit(&"death" if action == &"dead" else &"guard_break", away, incoming.impact)
 		return true
 
 	var resist: Array = RESISTANCE.get(armor, [1.0, 1.0, 1.0, 1.0])
@@ -507,11 +538,13 @@ func receive_attack(attacker: Node, incoming: AttackData, shot_source_direction:
 	_impact_effect(incoming, power_scale * poise_scale)
 	if action == &"dead":
 		_emit(&"death", incoming.impact)
+		struck.emit(&"death", away, incoming.impact)
 		return true
 	_emit(&"hit", incoming.impact)
 	if critical and was == &"dazed":
 		_emit(&"critical", 1.0)
 	var force := incoming.impact * power_scale * poise_scale
+	var serial_before := action_serial
 	posture = maxf(0.0, posture - incoming.posture_damage * power_scale * poise_scale)
 	_posture_wait = 0.90
 	_poise_damage += force * POISE_PER_IMPACT * (0.4 if hyper_armor() else 1.0)
@@ -519,6 +552,7 @@ func receive_attack(attacker: Node, incoming: AttackData, shot_source_direction:
 	var player := opponent_mask == 4
 	if was == &"knockdown":
 		# A fallen body stays down; blows only add to the damage.
+		struck.emit(&"hurt", away, force)
 		return true
 	if posture <= 0.0 and not player and not steady and force >= 0.75:
 		# A heavy blow that breaks posture bowls the body over outright.
@@ -542,6 +576,9 @@ func receive_attack(attacker: Node, incoming: AttackData, shot_source_direction:
 		# Hero and foes alike flinch once the blows outweigh their poise (hero: 28).
 		_poise_damage = 0.0
 		_set_action(&"flinch", HEAVY_FLINCH_TIME if incoming.impact >= 0.65 else FLINCH_TIME)
+	# One outcome for the whole contact: the body reeled (any reaction taking it over), or not.
+	var reeled := action_serial != serial_before and action in [&"flinch", &"stagger", &"dazed", &"knockdown"]
+	struck.emit(&"stagger" if reeled else &"hurt", away, force)
 	return true
 
 

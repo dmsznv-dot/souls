@@ -61,3 +61,30 @@ walks each family through its own motor and checks this, that a stop leaves both
 they stand, and that a teleport and an attack let every hold go. `tests/gait.gd` and
 `tests/rig_life.gd` measure the clips' own timing on a body that stands still, so they switch
 the holds off.
+
+## Stage 2: contact, reactions, phases
+
+- **The blade cuts from the pose shown.** `Combatant.advance()` used to sweep the blade from
+  the pose the rig had been given on the previous tick (contacts were tested before the body
+  moved and was posed). Bodies that pose after moving (`guard.gd`, `player.gd`) now set
+  `deferred_contact`, and `resolve_contact()` sweeps the blade after the rig is posed: what is
+  seen cutting is what cuts, on the same tick (`tests/reactions.gd`: 12 of 12 active ticks).
+- **One outcome per contact.** `Combatant.struck(outcome, away, weight)` is emitted once per
+  `receive_attack()` with the final result: `parry`, `block`, `guard_break`, `hurt` (taken,
+  no reaction), `stagger` (any reaction took the body: flinch, stagger, daze, knockdown) or
+  `death`. The rig and the voices answer the outcome, never the steps to it.
+- **Directional reactions.** A reeling body leans away from where the blow came from (chest,
+  pelvis and head, most at mid-reaction): a blow from the left leans it right. A blow that
+  does not break poise jolts the chest and the near shoulder (never the weapon arm in a swing)
+  for 4-8 ticks. A blow taken on a guard jolts the shield arm and softens the knees; a broken
+  guard throws the shield arm wide and opens the chest. Visual only: health, stamina, poise
+  and timings are untouched.
+- **Physics time.** The winded heave and the dazed sway followed the wall clock; they follow
+  the body's own physics clock now (the same pose for the same tick at any frame rate).
+- **Pause gestures by role** (one every 2.5-6 s, standing, not watching the hero): the
+  shieldbearer settles its shield strap, the spearman looks round a corner and re-takes its
+  grip, a husk or brute sinks onto its good leg; giving up a search, a foe looks round the
+  last corner before it goes.
+- **Backing off on guard** (spearman, shieldbearer, watcher): the weight sits back over the
+  rear foot, chest drawn back and upright, lower in the knees, instead of the walk cycle
+  played in reverse.

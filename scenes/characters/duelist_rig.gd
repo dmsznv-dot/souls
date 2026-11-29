@@ -163,6 +163,20 @@ var _twitch := Vector3.ZERO
 var _twitch_bone := &"Head"
 var _twitch_timer := 2.0
 var _bad_stance := 0.0
+var _body_clock := 0.0
+## The last blow taken: the direction it pushed the body (local: x right, y forward), what it
+## did, and how long ago. A blow that does not break poise only jolts the chest and the near
+## shoulder for 4-8 ticks; a reaction leans the body away from where the blow came from.
+var _react_away := Vector2.ZERO
+var _react_outcome := &""
+var _react_weight := 0.0
+var _react_age := 99.0
+## Gestures this body makes in a pause (the shieldbearer's strap, a look round a corner, a husk
+## settling on its good leg), set by the body's controller from its role.
+var accent_kinds: Array[StringName] = []
+var _accent: StringName = &""
+var _accent_age := 99.0
+var _accent_in := 4.0
 ## Stride warp last applied to the thighs (1 = the clip's own swing).
 var stride_warp := 1.0
 var blend_start: Array[Quaternion] = []
@@ -987,6 +1001,9 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		if perf != null:
 			perf.mark(StringName("clip:" + clip))
 	breath_clock = fposmod(breath_clock + delta / 3.4 * float(_traits.get("breath", 1.0)), 1.0)
+	# The body's own clock (physics time): the reeling and heaving poses follow it, not the
+	# wall clock, so a pose is the same for the same tick whatever the frame rate.
+	_body_clock += delta
 	match clip:
 		&"locomotion":
 			_locomote(local_motion + _turn_steps(local_motion, delta),delta)
@@ -1042,9 +1059,10 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		_posture(delta)
 	if clip not in [&"dead", &"knockdown", &"roll"]:
 		_head_and_twitch(clip, delta)
+	_reactions(clip, phase, delta)
 	if clip == &"winded":
 		# Spent after a string: shoulders drop and the chest heaves.
-		var heave := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.011)
+		var heave := 0.5 + 0.5 * sin(_body_clock * 11.0)
 		var settle := smoothstep(0.0, 0.25, phase) * (1.0 - smoothstep(0.8, 1.0, phase))
 		for entry in [["Chest", 0.3 + 0.08 * heave], ["Head", 0.18]]:
 			var bone := skeleton.find_bone(entry[0])
@@ -1052,7 +1070,7 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 			skeleton.set_bone_pose_rotation(bone, (slump * Basis(skeleton.get_bone_pose_rotation(bone))).get_rotation_quaternion())
 	if clip == &"dazed":
 		# Reeling: the head lolls and the chest circles, slower as the daze wears off.
-		var t := Time.get_ticks_msec() * 0.001
+		var t := _body_clock
 		var fade := 1.0 - smoothstep(0.8, 1.0, phase)
 		for entry in [["Head", 0.32, 0.0], ["Chest", 0.12, 1.3]]:
 			var bone := skeleton.find_bone(entry[0])
@@ -1218,6 +1236,14 @@ func _locomote(motion: Vector2, delta: float) -> void:
 				Basis(skeleton.get_bone_pose_rotation(pelvis_bone))).get_rotation_quaternion())
 		skeleton.set_bone_pose_rotation(head_bone, (Basis.from_euler(Vector3(0.14 * drive * moving, 0.0, -0.08 * lurch)) *
 				Basis(skeleton.get_bone_pose_rotation(head_bone))).get_rotation_quaternion())
+	if guard_up and backward < 0.0 and creature in [HUMAN, BRUTE]:
+		# Backing off on guard: the weight sits back over the rear foot, the chest upright and
+		# drawn back, lower in the knees; not a walk cycle played in reverse.
+		var back := smoothstep(0.05, 0.3, speed)
+		_rotate_bone("Chest", Vector3(0.12 * back, 0.0, 0.0))
+		_rotate_bone("Pelvis", Vector3(0.06 * back, 0.0, 0.0))
+		var drop_back := skeleton.get_bone_pose_position(0)
+		skeleton.set_bone_pose_position(0, drop_back + Vector3(0, -0.04 * back, 0.03 * back))
 	# The supporting boot sets the standing height after the change in limb lengths.
 	var sole := INF
 	for foot in ["FootL","FootR"]:
@@ -1465,6 +1491,105 @@ func _solve_leg(side: String, target: Vector3, weight: float) -> void:
 	skeleton.set_bone_pose_rotation(thigh, skeleton.get_bone_pose_rotation(thigh).slerp(thigh_local, weight))
 	skeleton.set_bone_pose_rotation(shin, skeleton.get_bone_pose_rotation(shin).slerp(shin_local, weight))
 	skeleton.set_bone_pose_rotation(foot, skeleton.get_bone_pose_rotation(foot).slerp(foot_local, weight))
+
+## A contact's outcome on this body (from Combatant.struck): the world direction it was pushed.
+func react(outcome: StringName, away: Vector3, weight: float) -> void:
+	var local := global_basis.orthonormalized().inverse() * away
+	_react_away = Vector2(local.x, -local.z).normalized() if Vector2(local.x, local.z).length() > 0.01 else Vector2(0, -1)
+	_react_outcome = outcome
+	_react_weight = clampf(weight, 0.2, 1.2)
+	_react_age = 0.0
+
+
+## Starts an accent gesture now (or the body's own pick when kind is empty).
+func accent(kind: StringName = &"") -> void:
+	if kind.is_empty():
+		if accent_kinds.is_empty():
+			return
+		kind = accent_kinds[_rng.randi() % accent_kinds.size()]
+	_accent = kind
+	_accent_age = 0.0
+
+
+func _rotate_bone(bone_name: String, euler: Vector3) -> void:
+	var bone := skeleton.find_bone(bone_name)
+	if bone >= 0 and euler != Vector3.ZERO:
+		skeleton.set_bone_pose_rotation(bone, (Basis.from_euler(euler) * Basis(skeleton.get_bone_pose_rotation(bone))).get_rotation_quaternion())
+
+
+## The reaction layers over whatever the clip posed.
+func _reactions(clip: StringName, phase: float, delta: float) -> void:
+	_react_age += delta
+	# Leaning back means +x on the chest; to the body's right, -z.
+	var lean := Vector3(-_react_away.y, 0.0, -_react_away.x)
+	if clip in [&"flinch", &"stagger", &"dazed"] and _react_age < 2.5:
+		# Reeling away from the blow: the chest and the pelvis tip with it, most at mid-reaction.
+		var envelope := pow(sin(PI * clampf(phase, 0.0, 1.0)), 0.7)
+		var amount := (0.34 if clip == &"stagger" else 0.26) * _react_weight * envelope
+		_rotate_bone("Chest", lean * amount)
+		_rotate_bone("Pelvis", lean * amount * 0.35)
+		_rotate_bone("Head", lean * amount * 0.5)
+	elif _react_age < 0.2 and _react_outcome in [&"hurt", &"block"] and clip != &"dead":
+		# A blow taken on the body (or the guard) without reeling: a jolt that rises in two ticks
+		# and dies away within eight. On the weapon arm in a swing only the chest gives.
+		var envelope := _react_age / 0.033 if _react_age < 0.033 else exp(-(_react_age - 0.033) / 0.045)
+		var amount := (0.2 if _react_outcome == &"hurt" else 0.12) * _react_weight * envelope
+		_rotate_bone("Chest", lean * amount)
+		_rotate_bone("Head", lean * amount * 0.6)
+		var striking := clip in STRIKE_CLIPS
+		var near := "ArmL" if _react_away.x > 0.0 else "ArmR"
+		if _react_outcome == &"block":
+			near = "ArmL"
+			# The knees give a little under a blow taken on the shield.
+			var pelvis := skeleton.get_bone_pose_position(0)
+			skeleton.set_bone_pose_position(0, pelvis + Vector3(0, -0.035 * envelope * _react_weight, 0))
+		if not (striking and near == "ArmR"):
+			_rotate_bone(near, Vector3(lean.x * 0.8, 0.0, lean.z) * amount * 2.0)
+	if clip == &"stagger" and _react_outcome == &"guard_break" and _react_age < 1.0:
+		# A broken guard: the shield arm thrown wide, the chest open.
+		var open := sin(PI * clampf(_react_age / 0.75, 0.0, 1.0))
+		_rotate_bone("ArmL", Vector3(-0.5, 0.0, -0.9) * open)
+		_rotate_bone("Chest", Vector3(0.25, 0.3, 0.0) * open)
+	_accents(clip, delta)
+
+
+## Pause gestures: rare (one in 2.5-6 s), only standing in locomotion, never in a fight's action.
+func _accents(clip: StringName, delta: float) -> void:
+	if accent_kinds.is_empty():
+		return
+	_accent_age += delta
+	var standing := clip == &"locomotion" and stride.length() < 0.08 and look_target == Vector3.INF
+	if standing and _accent_age > 1.6:
+		_accent_in -= delta
+		if _accent_in <= 0.0:
+			_accent_in = _rng.randf_range(2.5, 6.0)
+			accent()
+	if _accent_age > 1.4 or clip != &"locomotion":
+		return
+	var w := sin(PI * clampf(_accent_age / 1.4, 0.0, 1.0))
+	match _accent:
+		&"strap":
+			# Settles the shield's strap: the shield arm lifts and turns in, the head drops to it.
+			_rotate_bone("ArmL", Vector3(0.5, 0.3, 0.2) * w)
+			_rotate_bone("ElbowL", Vector3(0.6, 0.0, 0.0) * w)
+			_rotate_bone("Head", Vector3(0.3, -0.25, 0.0) * w)
+		&"look_corner":
+			# Checks a corner: the head and the chest turn, the head first.
+			var side := 1.0 if int(_body_clock) % 2 == 0 else -1.0
+			_rotate_bone("Head", Vector3(0.0, 0.8 * side, 0.0) * w)
+			_rotate_bone("Chest", Vector3(0.0, 0.25 * side, 0.0) * w * w)
+		&"settle":
+			# Sinks onto its good leg: the pelvis drops and tips, the chest lists the other way.
+			var good := -1.0 if String(_traits.get("limp_side", "L")) == "R" else 1.0
+			_rotate_bone("Pelvis", Vector3(0.0, 0.0, 0.08 * good) * w)
+			_rotate_bone("Chest", Vector3(0.05, 0.0, -0.1 * good) * w)
+			var pelvis := skeleton.get_bone_pose_position(0)
+			skeleton.set_bone_pose_position(0, pelvis + Vector3(0, -0.04 * w, 0))
+		&"shift_grip":
+			# Re-takes the grip on a long haft: the hands slide and the shoulders roll.
+			_rotate_bone("ArmR", Vector3(0.25, 0.0, -0.15) * w)
+			_rotate_bone("Chest", Vector3(0.0, -0.15, 0.0) * w)
+
 
 ## The upper body (chest, head, arms, cape) from an authored clip over the legs' own pose.
 const UPPER_BONES: Array[String] = ["Chest", "Head", "Cape", "ArmL", "ElbowL", "HandL", "ArmR", "ElbowR", "HandR"]

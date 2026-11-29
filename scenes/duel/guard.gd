@@ -32,6 +32,12 @@ enum Mode { IDLE, HUNT, SEARCH, RETURN }
 @export var pursuit_speed: float = 2.85
 ## Ground speed at which a body of the hero's size plays a full run (the hero's run speed).
 const GAIT_REFERENCE := 4.5
+## Pause gestures per role (docs/npc-rigs.md): the shieldbearer settles its strap, the spearman
+## looks round a corner and re-takes its grip, a husk sinks onto its good leg.
+const ACCENTS := {
+	&"shield": [&"strap"], &"spearman": [&"look_corner", &"shift_grip"], &"husk": [&"settle"],
+	&"watcher": [&"look_corner"], &"brute": [&"settle"], &"watchman": [&"look_corner"], &"hooker": [&"shift_grip"],
+}
 ## With the AI off, a velocity to walk at (recordings and tests drive the body through its own
 ## motor and rig this way); INF for none.
 var scripted_motion := Vector3.INF
@@ -172,6 +178,14 @@ func _ready() -> void:
 	# Sight checks of a group spread over different ticks.
 	_sight_delay = float(get_instance_id() % 8) / 60.0
 	_combat.feedback.connect(_on_own_feedback)
+	_combat.deferred_contact = true
+	# The final outcome of each contact: the rig answers it (lean away, jolt, guard thrown wide).
+	if _rig.has_method(&"react"):
+		_combat.struck.connect(func(outcome: StringName, away: Vector3, weight: float) -> void: _rig.react(outcome, away, weight))
+	if "accent_kinds" in _rig:
+		var kinds: Array[StringName] = []
+		kinds.assign(ACCENTS.get(role, []))
+		_rig.accent_kinds = kinds
 	if boss_enabled:
 		# A boss is never bowled over, and only heavy, repeated blows make it flinch.
 		_combat.steady = true
@@ -287,6 +301,7 @@ func _physics_process(delta: float) -> void:
 		var watching := ai_enabled and mode == Mode.HUNT and _visible and is_instance_valid(player) and _combat.health > 0.0
 		_rig.look_target = player.global_position + Vector3.UP * 1.5 if watching else Vector3.INF
 	_rig.apply_motion(_combat.clip(), _combat.pose_phase(), local_motion, delta)
+	_combat.resolve_contact()
 
 
 ## Wanting to walk but barely moving (a body or prop in the way the path did not foresee) for
@@ -543,6 +558,9 @@ func _wander(delta: float) -> Vector3:
 			if _search_time > 5.0 or global_position.distance_to(_last_seen) < 1.0:
 				if _search_time > 5.0:
 					mode = Mode.RETURN
+					# Giving up the search, it looks round the last corner before it goes.
+					if _rig.has_method(&"accent"):
+						_rig.accent(&"look_corner")
 				return Vector3.ZERO
 			_face(_last_seen, delta)
 			return _navigate_to(_last_seen) * 0.75

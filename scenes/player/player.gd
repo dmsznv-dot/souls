@@ -103,6 +103,11 @@ func _ready() -> void:
 	safe_margin = 0.002
 	floor_stop_on_slope = true
 	floor_constant_speed = true
+	if _combat != null:
+		_combat.deferred_contact = true
+		_combat.struck.connect(func(outcome: StringName, away: Vector3, weight: float) -> void:
+			if _rig != null and _rig.has_method(&"react"):
+				_rig.react(outcome, away, weight))
 	if _combat != null and not weapons.is_empty():
 		_combat.equip(weapons[0])
 
@@ -200,6 +205,9 @@ func _physics_process(delta: float) -> void:
 	_land(falling_speed)
 	_update_heading(target, direction, delta)
 	_pose(target, delta)
+	if _combat != null:
+		# The blade is swept from the pose just set: what is seen cutting is what cuts.
+		_combat.resolve_contact()
 
 
 func _stick() -> Vector2:
