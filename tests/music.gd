@@ -45,10 +45,11 @@ func _run() -> void:
 func _test_scores(music: Node) -> void:
 	var stems_ok := true
 	var aligned := true
-	for area: StringName in music.AREAS:
-		for kind in ["explore", "combat"]:
+	for kind in ["explore", "combat"]:
+		var table: Dictionary = music.SCORES if kind == "explore" else music.THEMES
+		for score: StringName in table:
 			var lengths := []
-			for path: String in music.AREAS[area][kind]:
+			for path: String in table[score]:
 				var stream := load(path) as AudioStream
 				if stream == null:
 					stems_ok = false
@@ -85,8 +86,51 @@ func _test_scores(music: Node) -> void:
 	hero.get_node("Combat").health = 100000.0
 	hero.global_position = hamlet.to_global(Vector3(4, 0.1, -78))
 	await _ticks(200)
-	_check(before == &"hamlet" and music.area == &"grown" and music.intensity == 2,
+	_check(before == &"hamlet" and music.area == &"grown" and music.intensity == 2 and music.combat_theme == &"grown",
 		"the hamlet plays its score, and its boss fight the boss's theme (%s, %s)" % [before, music.area])
+	await _test_pools(music)
+
+
+## Ordinary fights draw from the three dark themes, never the same twice running; exploration
+## draws from the scores already heard, the area's own about half the time; reaching an area
+## unlocks its score for good.
+func _test_pools(music: Node) -> void:
+	music.set_intensity(1)
+	music.play_area(&"forest")
+	var themes := []
+	var repeats := 0
+	for i in 12:
+		music.set_intensity(2)
+		themes.append(music.combat_theme)
+		if i > 0 and themes[i] == themes[i - 1]:
+			repeats += 1
+		music.set_intensity(1)
+	var drawn := {}
+	for t: StringName in themes:
+		drawn[t] = true
+	_check(repeats == 0 and drawn.size() == 3 and drawn.keys().all(func(t: StringName) -> bool: return t in music.COMBAT_POOL),
+			"forest fights draw hamlet, dread and siege themes, never one twice running %s" % [themes])
+	for score: StringName in [&"forest", &"barrows", &"crossing", &"belfry", &"hamlet"]:
+		music.unlock(score)
+	var saved := ConfigFile.new()
+	saved.load(music.SAVE_PATH)
+	_check((saved.get_value("music", "unlocked", []) as Array).has("belfry"), "unlocked scores are remembered between sessions")
+	var picks := {}
+	var home := 0
+	for i in 40:
+		music._choose_score(&"forest")
+		picks[music.explore_score] = true
+		if music.explore_score == &"forest":
+			home += 1
+	_check(picks.size() >= 5 and home >= 10 and home <= 30,
+			"exploring the forest draws from every unlocked score, its own about half the time (%d of 40 own; %s)" % [home, picks.keys()])
+	music._choose_score(&"forest", music.explore_score)
+	var before: StringName = music.explore_score
+	music._explore_time = 10000.0
+	await _ticks(2)
+	_check(music.explore_score != before, "after a full turn of its melodies another score is drawn")
+	music.play_area(&"court")
+	_check(music.explore_score == &"court", "the Gatekeeper's court always plays its own score")
 
 
 func _ticks(count: int) -> void:

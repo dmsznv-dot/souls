@@ -55,6 +55,17 @@ def bowed(note: int, seconds: float) -> np.ndarray:
     return (tone + rosin) * env_adsr(len(t), 0.32, 0.3, 0.82, 0.45)
 
 
+def spiccato(note: int, seconds: float) -> np.ndarray:
+    """A bowed string struck short and hard: the same saw and body as bowed, a bite of rosin at
+    the start, gone in a fraction of a second."""
+    f = midi(note)
+    t = t_axis(seconds + 0.12)
+    raw = 2.0 * ((f * t) % 1.0) - 1.0
+    tone = lp(raw, 1800) * 0.8 + bp(raw, 220, 700) * 0.55
+    rosin = bp(noise(len(t)), f * 2, min(f * 12, 12000)) * 0.08 * np.exp(-t * 30)
+    return (tone + rosin) * env_adsr(len(t), 0.008, 0.07, 0.45, 0.08)
+
+
 def glass(note: int, seconds: float) -> np.ndarray:
     """A glass harmonica: pure partials with a slow tremolo, swelling in and out."""
     f = midi(note)
@@ -480,8 +491,104 @@ def older_areas() -> None:
     ], dict(seconds=4.0, wet=0.5, tone=4500))
 
 
+# ---------------------------------------------------------------- the combat pool
+# Fights in the forest and its branches draw one of three themes at random: the hamlet's and
+# these two, in the same layout (rhythm, lead, phase-two layer) and as dark: minor, driving.
+
+def dread_combat() -> None:
+    """F minor at 136 with a C major dominant: a sawing string ostinato in sixteenths, timpani on
+    one and three, a galloping frame drum; a brass and organ line that leans on the leading tone."""
+    bpm, bars = 136, 24
+    beat = 60 / bpm
+    length_s = bars * 4 * beat
+    length = int(length_s * SR)
+    harmony = ["Fm", "Fm", "Db", "Db", "Bbm", "Bbm", "C", "C", "Fm", "Fm", "Bbm", "Db", "Fm", "Fm", "C", "C",
+               "Db", "Db", "C", "C", "Fm", "Bbm", "C", "Fm"]
+    rhythm = np.zeros(length)
+    phase = np.zeros(length)
+    for bar, chord in enumerate(harmony):
+        at = bar * 4 * beat
+        root = n(SHAPES[chord][0])
+        tones = [n(v) + 12 for v in SHAPES[chord]]
+        for k in range(16):
+            # Root, root, third, root... the saw of a low string section.
+            tone = tones[[0, 0, 1, 0, 2, 0, 1, 0][k % 8]]
+            place_wrapped(rhythm, spiccato(tone - 12, beat * 0.2), at + k * beat / 4, 0.2 if k % 4 == 0 else 0.13)
+        place_wrapped(rhythm, timpani(root - 12, 0.9), at, 0.85)
+        place_wrapped(rhythm, timpani(root - 12, 0.7), at + 2 * beat, 0.6)
+        for hit, low in ((0, True), (0.75, True), (1, False), (2, True), (2.75, True), (3, False), (3.5, False)):
+            place_wrapped(rhythm, frame_drum(low), at + hit * beat, 0.62 if low else 0.36)
+        if bar % 4 == 3:
+            for q in range(4):
+                place_wrapped(rhythm, war_snare(), at + (3 + q * 0.25) * beat, 0.22 + 0.06 * q)
+        if bar % 2 == 0:
+            for v in SHAPES[chord]:
+                place_wrapped(phase, choir_voice(n(v) + 12, 8 * beat + 0.6), at, 0.2)
+            place_wrapped(phase, bell(root + 24, 3.0), at, 0.22)
+    tune = [("F4", 1), ("Ab4", 1), ("C5", 2), ("Db5", 1), ("C5", 1), ("Bb4", 2), ("Ab4", 1), ("G4", 1), ("F4", 2), ("E4", 4),
+            ("F4", 1), ("G4", 1), ("Ab4", 2), ("Bb4", 1), ("Ab4", 1), ("G4", 2), ("Ab4", 1), ("Bb4", 1), ("C5", 2), ("Db5", 4),
+            ("F5", 2), ("E5", 1), ("F5", 1), ("Db5", 2), ("C5", 2), ("Bb4", 1), ("C5", 1), ("Db5", 1), ("C5", 1), ("Ab4", 4),
+            ("G4", 1), ("Ab4", 1), ("Bb4", 1), ("C5", 1), ("Db5", 2), ("C5", 2), ("Bb4", 1), ("Ab4", 1), ("G4", 1), ("E4", 1), ("F4", 4),
+            ("C5", 1), ("Db5", 1), ("E5", 2), ("F5", 1), ("E5", 1), ("Db5", 2), ("C5", 1), ("Bb4", 1), ("Ab4", 2), ("G4", 4),
+            ("Ab4", 1), ("C5", 1), ("F5", 2), ("E5", 1), ("Db5", 1), ("C5", 2), ("Db5", 1), ("C5", 1), ("Bb4", 1), ("G4", 1), ("F4", 4)]
+    check(tune, bars * 4)
+    lead = np.zeros(length)
+    line(lead, tune, beat, 0.0, lambda note, s: brass(note, s, 0.75), 0.24, -12, 0.9, 0.1)
+    line(lead, tune, beat, 0.0, organ_lead, 0.22, 0, 0.9, 0.1)
+    write("music/dread_combat_rhythm", rms_normalize(loop_reverb(rhythm, seconds=1.7, wet=0.24, tone=4600), -20), True)
+    write("music/dread_combat_lead", rms_normalize(tape(loop_reverb(lead, seconds=2.4, wet=0.36, tone=5000), 0.0015), -22), True)
+    write("music/dread_combat_phase", rms_normalize(loop_reverb(phase, seconds=3.4, wet=0.5, tone=3800), -23), True)
+
+
+def siege_combat() -> None:
+    """D minor at 140, harmonic minor's A major pulling home: a war drum march with snare on two
+    and four, a buzzing drone, a harpsichord in eighths; strings and brass carry the line."""
+    bpm, bars = 140, 24
+    beat = 60 / bpm
+    length_s = bars * 4 * beat
+    length = int(length_s * SR)
+    harmony = ["Dm", "Dm", "Bb", "Bb", "Gm", "Gm", "A", "A", "Dm", "Dm", "F", "C", "Bb", "Gm", "A", "A",
+               "Dm", "Bb", "Gm", "A", "Dm", "Gm", "A", "Dm"]
+    rhythm = np.zeros(length)
+    phase = np.zeros(length)
+    buzz = []
+    for bar, chord in enumerate(harmony):
+        at = bar * 4 * beat
+        root = n(SHAPES[chord][0])
+        tones = [n(v) + 12 for v in SHAPES[chord]] + [root + 24]
+        for k in range(8):
+            place_wrapped(rhythm, harpsichord(tones[[0, 3, 1, 3, 2, 3, 1, 3][k]], 0.45), at + k * beat / 2, 0.12)
+        place_wrapped(rhythm, timpani(root - 12, 0.8), at, 0.8)
+        for hit in (0, 0.5, 1.5, 2, 2.5):
+            place_wrapped(rhythm, frame_drum(True), at + hit * beat, 0.55)
+        place_wrapped(rhythm, war_snare(), at + 1 * beat, 0.42)
+        place_wrapped(rhythm, war_snare(), at + 3 * beat, 0.48)
+        if bar % 2 == 1:
+            place_wrapped(rhythm, war_snare(), at + 3.5 * beat, 0.3)
+        buzz += [at + q * beat for q in range(4)]
+        if bar % 2 == 0:
+            for v in SHAPES[chord]:
+                place_wrapped(phase, choir_voice(n(v) + 12, 8 * beat + 0.6), at, 0.2)
+            place_wrapped(phase, bowed(root + 12, 8 * beat), at, 0.14)
+    rhythm += hurdy_drone([n("D2"), n("A2")], length_s, buzz) * 0.18
+    tune = [("D5", 2), ("A4", 1), ("Bb4", 1), ("C5", 2), ("A4", 2), ("Bb4", 1), ("A4", 1), ("G4", 1), ("F4", 1), ("E4", 4),
+            ("F4", 1), ("G4", 1), ("A4", 2), ("Bb4", 2), ("C5", 2), ("D5", 1), ("C5", 1), ("Bb4", 1), ("A4", 1), ("C#5", 4),
+            ("D5", 1), ("E5", 1), ("F5", 2), ("E5", 1), ("D5", 1), ("C#5", 2), ("D5", 1), ("A4", 1), ("Bb4", 2), ("A4", 4),
+            ("G4", 1), ("A4", 1), ("Bb4", 2), ("A4", 1), ("G4", 1), ("F4", 2), ("E4", 1), ("F4", 1), ("G4", 1), ("E4", 1), ("D4", 4),
+            ("A5", 2), ("G5", 1), ("F5", 1), ("E5", 2), ("D5", 2), ("C#5", 1), ("D5", 1), ("E5", 1), ("C#5", 1), ("A4", 4),
+            ("Bb4", 1), ("D5", 1), ("G5", 2), ("F5", 1), ("E5", 1), ("D5", 2), ("C#5", 1), ("D5", 1), ("E5", 1), ("C#5", 1), ("D5", 4)]
+    check(tune, bars * 4)
+    lead = np.zeros(length)
+    line(lead, tune, beat, 0.0, lambda note, s: brass(note, s, 0.7), 0.26, 0, 0.9, 0.1)
+    line(lead, tune, beat, 0.0, bowed, 0.2, -12, 0.95, 0.2)
+    write("music/siege_combat_rhythm", rms_normalize(loop_reverb(rhythm, seconds=1.6, wet=0.24, tone=5000), -20), True)
+    write("music/siege_combat_lead", rms_normalize(tape(loop_reverb(lead, seconds=2.2, wet=0.35, tone=5200), 0.0015), -22), True)
+    write("music/siege_combat_phase", rms_normalize(loop_reverb(phase, seconds=3.2, wet=0.5, tone=3800), -23), True)
+
+
 if __name__ == "__main__":
     only = sys.argv[1:]
-    for step in [barrows, grave_combat, hamlet, hamlet_combat, grown_combat, crossing, belfry, older_areas]:
+    for step in [barrows, grave_combat, hamlet, hamlet_combat, grown_combat, crossing, belfry, older_areas,
+                 dread_combat, siege_combat]:
         if not only or step.__name__ in only:
             step()
