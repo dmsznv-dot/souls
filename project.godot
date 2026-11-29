@@ -25,6 +25,7 @@ Director="*res://scenes/ai/combat_director.gd"
 Weather="*res://scenes/fx/weather.gd"
 DevMenu="*res://scenes/ui/dev_menu.gd"
 LightBudget="*res://scenes/fx/light_budget.gd"
+Voices="*res://scenes/audio/voice_pool.gd"
 
 [display]
 

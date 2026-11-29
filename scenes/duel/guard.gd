@@ -41,6 +41,15 @@ const ACCENTS := {
 ## With the AI off, a velocity to walk at (recordings and tests drive the body through its own
 ## motor and rig this way); INF for none.
 var scripted_motion := Vector3.INF
+## The foe's voice (docs/npc-voices.md), at its head.
+var voice: NpcVoice
+var _voice_serial := -1
+var _voice_effort := -1
+var _contacts := 0
+## When the hunt last ended: a new notice only after a real pause.
+var _hunt_ended_at := -100.0
+## Roused out of a grave: the rising was its voice; the first hunt starts silent.
+var _risen_voice := false
 @export var notice_distance: float = 6.2
 @export var role: StringName = &"watcher"
 ## Name on the health bar. Empty falls back to the area's caption for the role.
@@ -182,6 +191,7 @@ func _ready() -> void:
 	# The final outcome of each contact: the rig answers it (lean away, jolt, guard thrown wide).
 	if _rig.has_method(&"react"):
 		_combat.struck.connect(func(outcome: StringName, away: Vector3, weight: float) -> void: _rig.react(outcome, away, weight))
+	_setup_voice()
 	if "accent_kinds" in _rig:
 		var kinds: Array[StringName] = []
 		kinds.assign(ACCENTS.get(role, []))
@@ -204,6 +214,58 @@ func _ready() -> void:
 			_boss_moves[StringName(move)] = load(BOSS + move + ".tres")
 
 
+func _setup_voice() -> void:
+	voice = NpcVoice.new()
+	voice.name = "VoicePoint"
+	var head := $LockPoint as Node3D
+	voice.position = Vector3(0, (head.position.y if head != null else 1.2) + 0.3, 0)
+	$Heading.add_child(voice)
+	var speaking := role
+	if boss_enabled:
+		speaking = &"gatekeeper"
+	elif _rig.has_method(&"gait_scale"):
+		speaking = &"grown"
+	voice.setup(speaking, hash([String(role), _post.snappedf(0.1), "voice"]))
+	_combat.struck.connect(_voice_contact)
+	phase_changed.connect(func(_phase: int) -> void: voice.say(&"boss_phase", 1000 + boss_phase))
+
+
+## The final outcome of a contact, one voice for it.
+func _voice_contact(outcome: StringName, _away: Vector3, weight: float) -> void:
+	_contacts += 1
+	var cue := &""
+	match outcome:
+		&"death":
+			cue = &"death"
+		&"guard_break":
+			cue = &"guard_break"
+		&"stagger":
+			cue = &"hurt_heavy"
+		&"hurt":
+			cue = &"hurt_heavy" if weight >= 0.7 else &"hurt_light"
+		&"block":
+			cue = &"block_effort" if weight >= 0.65 else &""
+	if not cue.is_empty():
+		voice.say(cue, _contacts)
+
+
+## Each tick: a warning as a heavy swing starts, the effort as it cuts, breath and idle sounds.
+func _voice_tick(delta: float) -> void:
+	if voice == null:
+		return
+	var serial: int = _combat.action_serial
+	var blow: DuelAttack = _combat.attack
+	if blow != null and serial != _voice_serial:
+		_voice_serial = serial
+		if blow.impact >= 0.55 or blow.windup >= 0.45:
+			voice.say(&"warning", serial)
+	if blow != null and _voice_effort != serial and _combat.action_age >= blow.windup:
+		_voice_effort = serial
+		voice.say(&"effort", serial)
+	var flat := Vector2(velocity.x, velocity.z).length()
+	voice.tick(delta, _combat.health > 0.0, mode == Mode.HUNT, flat)
+
+
 func is_engaged() -> bool:
 	return ai_enabled and mode == Mode.HUNT and _combat.health > 0.0
 
@@ -220,7 +282,9 @@ func rouse() -> void:
 	_last_seen = player.global_position
 	_sighted = player.global_position
 	_known = player.global_position
+	_risen_voice = true
 	_engage()
+	_risen_voice = false
 
 
 func hear_alarm(at: Vector3) -> void:
@@ -229,6 +293,9 @@ func hear_alarm(at: Vector3) -> void:
 	mode = Mode.SEARCH
 	_last_seen = at
 	_search_time = 0.0
+	# An ally's alarm: it goes to look, and says so quietly (no cry of its own).
+	if voice != null:
+		voice.say(&"search")
 
 
 func _physics_process(delta: float) -> void:
@@ -302,6 +369,7 @@ func _physics_process(delta: float) -> void:
 		_rig.look_target = player.global_position + Vector3.UP * 1.5 if watching else Vector3.INF
 	_rig.apply_motion(_combat.clip(), _combat.pose_phase(), local_motion, delta)
 	_combat.resolve_contact()
+	_voice_tick(delta)
 
 
 ## Wanting to walk but barely moving (a body or prop in the way the path did not foresee) for
@@ -462,10 +530,14 @@ func _think(delta: float) -> Vector3:
 		if not boss_enabled and _lost_time > SIGHT_GRACE and (arrived or stuck or _lost_time > 6.0):
 			mode = Mode.SEARCH
 			_search_time = 0.0
+			_hunt_ended_at = _tick / 60.0
+			if voice != null:
+				voice.say(&"search")
 			_forget_fight()
 			return Vector3.ZERO
 	if not boss_enabled and global_position.distance_to(_post) > leash and player_from_post > leash * 0.9:
 		mode = Mode.RETURN
+		_hunt_ended_at = _tick / 60.0
 		_forget_fight()
 		return Vector3.ZERO
 	# What it acts on: the player while seen and for a short grace, then the last seen spot.
@@ -548,6 +620,10 @@ func _engage() -> void:
 		if not _alerted:
 			_alerted = true
 			noticed.emit()
+		# One cry per hunt: again only after the last hunt has been over for 5 s. A body
+		# risen from a grave already spoke as it came up; a boss announces itself.
+		if voice != null and not _risen_voice and _tick / 60.0 - _hunt_ended_at >= 5.0:
+			voice.say(&"boss_intro" if boss_enabled or voice.profile.family == &"grown" else &"notice", 5000 + _tick)
 		Director.alert(self, 9.0)
 
 

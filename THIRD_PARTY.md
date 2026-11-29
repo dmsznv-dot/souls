@@ -26,4 +26,4 @@ The ash paving, ruined aqueducts, eclipse shrine, garden walls, horizon and lant
 
 ## Audio
 
-All sound effects, ambience and music in `assets/audio/` are original and synthesized from code by `tools/audio/generate_audio.py`. No recorded samples or third-party audio are used.
+All sound effects, ambience, music and foe voices in `assets/audio/` are original and synthesized from code by `tools/audio/generate_audio.py`, `tools/audio/generate_music.py` and `tools/audio/generate_voices.py`. No recorded samples or third-party audio are used.

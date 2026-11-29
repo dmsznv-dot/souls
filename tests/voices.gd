@@ -99,11 +99,12 @@ func _test_pool(pool: Node) -> void:
 	_check(pool.active_count() <= pool.SLOTS - pool.RESERVED, "ordinary voices fill at most 6 of the 8 places (%d)" % pool.active_count())
 	var urgent: StringName = pool.play(profile, &"death", point, Vector3.ZERO, 9100, 1)
 	_check(urgent == &"played", "a death still finds a place in a full pool")
+	pool.clear()
 	var quiet := 0
 	for i in 6:
 		if pool.play(profile, &"idle", point, Vector3.ZERO, 9200 + i, i) == &"played":
 			quiet += 1
-	_check(quiet <= pool.QUIET_LIMIT, "quiet idle voices at most 3 at once (%d)" % quiet)
+	_check(quiet >= 1 and quiet <= pool.QUIET_LIMIT, "quiet idle voices at most 3 at once (%d)" % quiet)
 	# A wall between the camera and the voice: the court's wall.
 	var camera := root.get_viewport().get_camera_3d()
 	var space := camera.get_world_3d().direct_space_state
@@ -115,10 +116,11 @@ func _test_pool(pool: Node) -> void:
 			break
 	if behind != Vector3.INF:
 		var start: int = pool.journal.size()
-		var husk_far := NpcVoiceProfile.for_role(&"brute")
-		pool.play(husk_far, &"notice", null, behind, 9300, 1)
+		pool.clear()
+		var keeper := NpcVoiceProfile.for_role(&"gatekeeper")
+		pool.play(keeper, &"boss_intro", null, behind, 9300, 1)
 		var entry: Dictionary = pool.journal[start] if pool.journal.size() > start else {}
-		_check(entry.get("bus", &"") == &"MobVoiceMuffled" or entry.get("result", &"") == &"distance",
+		_check(entry.get("bus", &"") == &"MobVoiceMuffled" and entry.get("result", &"") == &"played",
 				"a voice behind a wall plays through the muffled bus (%s, %s)" % [entry.get("bus", ""), entry.get("result", "")])
 
 

@@ -24,6 +24,11 @@ var journal: Array = []
 var refused := {&"cooldown": 0, &"repeat": 0, &"chance": 0, &"distance": 0, &"budget": 0, &"silent": 0}
 
 
+func _ready() -> void:
+	# A new scene starts silent: no voice of the last one goes on (or holds a place).
+	get_tree().scene_changed.connect(clear)
+
+
 ## Loads a family's banks ahead of the fight (never a first load() on the tick of a blow).
 func prepare(profile: NpcVoiceProfile) -> void:
 	for cue: StringName in profile.cues:
@@ -83,6 +88,14 @@ func note(emitter: int, event: int, cue: StringName, priority: int, distance: fl
 			priority = priority, distance = snappedf(distance, 0.1), bus = bus, result = result})
 	if journal.size() > 64:
 		journal.pop_front()
+
+
+## Stops every voice (a scene change, a rest at the bonfire).
+func clear() -> void:
+	for entry: Dictionary in _active.duplicate():
+		if is_instance_valid(entry.player):
+			_release(entry.player)
+	_active.clear()
 
 
 ## Stops every voice of an emitter (its zone unloaded, it respawned).

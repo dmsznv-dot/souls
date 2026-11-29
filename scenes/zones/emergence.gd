@@ -81,6 +81,10 @@ func wake(group: StringName, count: int = -1) -> int:
 		point.timer = delay + _rng.randf_range(warn.x, warn.y)
 		point.tries = 0.0
 		_warn(point)
+		if i < 2:
+			# The first two of a waking group are heard from the earth (or the doorway) before
+			# they are seen, a few tenths of a second apart; the rest rise silent.
+			_voice_from(point, 0.1 + i * _rng.randf_range(0.28, 0.42))
 		delay += _rng.randf_range(STAGGER.x, STAGGER.y)
 	return n
 
@@ -214,3 +218,14 @@ func _note(line: String) -> void:
 	log.append(line)
 	if log.size() > 64:
 		log.pop_front()
+
+
+func _voice_from(point: Dictionary, after: float) -> void:
+	var pool := get_node_or_null(^"/root/Voices")
+	if pool == null or area == null:
+		return
+	var at: Vector3 = area.to_global(point.at) + Vector3(0, -0.4 if point.kind == &"grave" else 1.2, 0)
+	var profile := NpcVoiceProfile.for_role(&"husk")
+	get_tree().create_timer(after).timeout.connect(func() -> void:
+		if is_inside_tree() and point.state == State.WARNING:
+			pool.play(profile, &"emerge", null, at, hash(point.id), 1))
