@@ -39,7 +39,10 @@ static func gather(root: Node) -> Array:
 			var multimesh := many.multimesh
 			if multimesh == null or multimesh.mesh == null:
 				continue
-			var key := [&"multi", _material_key(many.material_override), _format(multimesh.mesh, 0),
+			var surf_mat: Material = many.material_override
+			if surf_mat == null and multimesh.mesh.get_surface_count() > 0:
+				surf_mat = multimesh.mesh.surface_get_material(0)
+			var key := [&"multi", _material_key(surf_mat), _format(multimesh.mesh, 0),
 					multimesh.use_colors, multimesh.use_custom_data]
 			if not seen.has(key):
 				seen[key] = true
@@ -72,16 +75,15 @@ static func _material_key(material: Material) -> Variant:
 		return [base.get_class(), base.transparency, base.shading_mode, base.diffuse_mode, base.specular_mode,
 				base.blend_mode, base.cull_mode, base.depth_draw_mode, base.no_depth_test, base.vertex_color_use_as_albedo,
 				base.billboard_mode, base.albedo_texture != null, base.normal_enabled, base.emission_enabled,
-				base.disable_receive_shadows, base.disable_ambient_light, base.texture_filter, base.use_point_size,
-				base.fixed_size, base.uv1_triplanar, base.roughness_texture != null, base.metallic_texture != null]
+				base.rim_enabled, base.disable_receive_shadows, base.disable_ambient_light, base.texture_filter,
+				base.use_point_size, base.fixed_size, base.uv1_triplanar, base.roughness_texture != null, base.metallic_texture != null]
 	return material
 
 
-## Draws every item at each spot (global transforms looking at the items) for a few frames.
-## Await it. Items are copies; the originals are not touched.
-## stand_ins: scenes (foes) whose meshes only exist once they are in the tree; one of each is
-## added, asleep and out of every group, at the last spot (meant to be far from the player).
-static func run(host: Node, items: Array, spots: Array, frames: int = 3, stand_ins: Array = []) -> void:
+## Draws every item at each spot in small per-frame batches so shader compilation never freezes
+## a single frame. Await it. Items are copies; the originals are not touched.
+## stand_ins: PackedScenes or Node3Ds (foes/bosses) added one per frame at the last spot.
+static func run(host: Node, items: Array, spots: Array, frames: int = 2, stand_ins: Array = []) -> void:
 	if (items.is_empty() and stand_ins.is_empty()) or not host.is_inside_tree():
 		return
 	var tree := host.get_tree()
@@ -91,6 +93,7 @@ static func run(host: Node, items: Array, spots: Array, frames: int = 3, stand_i
 		saved_mask = main_camera.cull_mask
 		main_camera.cull_mask &= ~LAYER
 	var rigs: Array[Node] = []
+	var holders: Array[Node3D] = []
 	for spot: Transform3D in spots:
 		var port := SubViewport.new()
 		port.name = "ShaderWarmup"
@@ -109,27 +112,55 @@ static func run(host: Node, items: Array, spots: Array, frames: int = 3, stand_i
 		holder.name = "Items"
 		port.add_child(holder)
 		holder.global_transform = spot * Transform3D(Basis.IDENTITY, Vector3(0, 0, -1.6))
-		for item: Array in items:
-			var copy := _copy(item)
-			if copy != null:
-				holder.add_child(copy)
-				_layer(copy)
-				if item[0] == &"particles":
-					copy.set(&"emitting", true)
-		if spot == spots[-1]:
-			for scene: PackedScene in stand_ins:
-				var body := scene.instantiate()
-				body.process_mode = Node.PROCESS_MODE_DISABLED
-				holder.add_child(body)
-				for group in body.get_groups():
-					body.remove_from_group(group)
-				if body is CollisionObject3D:
-					(body as CollisionObject3D).collision_layer = 0
-					(body as CollisionObject3D).collision_mask = 0
-				_layer(body)
 		rigs.append(port)
-	for i in frames:
-		await tree.process_frame
+		holders.append(holder)
+
+	# Slice items across frames (8 per batch) so OpenGL compiles incrementally without hitches.
+	const BATCH := 8
+	for start in range(0, items.size(), BATCH):
+		if not is_instance_valid(host) or not host.is_inside_tree():
+			break
+		var added: Array[Node] = []
+		for idx in range(start, mini(start + BATCH, items.size())):
+			var item: Array = items[idx]
+			for holder in holders:
+				if not is_instance_valid(holder):
+					continue
+				var copy := _copy(item)
+				if copy != null:
+					holder.add_child(copy)
+					_layer(copy)
+					if item[0] == &"particles":
+						copy.set(&"emitting", true)
+					added.append(copy)
+		for _f in maxi(frames, 1):
+			await tree.process_frame
+		for node in added:
+			if is_instance_valid(node):
+				node.queue_free()
+
+	# Warm enemy/boss stand-ins one per frame on the last spot.
+	if not holders.is_empty():
+		var last_holder := holders[-1]
+		for entry in stand_ins:
+			if not is_instance_valid(host) or not host.is_inside_tree() or not is_instance_valid(last_holder):
+				break
+			var body: Node = entry.instantiate() if entry is PackedScene else (entry as Node)
+			if body == null:
+				continue
+			body.process_mode = Node.PROCESS_MODE_DISABLED
+			last_holder.add_child(body)
+			for group in body.get_groups():
+				body.remove_from_group(group)
+			if body is CollisionObject3D:
+				(body as CollisionObject3D).collision_layer = 0
+				(body as CollisionObject3D).collision_mask = 0
+			_layer(body)
+			for _f in maxi(frames, 1):
+				await tree.process_frame
+			if is_instance_valid(body):
+				body.queue_free()
+
 	for rig in rigs:
 		if is_instance_valid(rig):
 			rig.queue_free()

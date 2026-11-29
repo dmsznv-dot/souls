@@ -286,34 +286,42 @@ static func torch(index: int) -> Node3D:
 	return root
 
 
+static var _flame_materials := {}
+static var _flame_shape: Curve
+static var _flame_ramp: Gradient
+
+
 static func flames(lifetime: float, amount: int, size: float, spread_radius: float = 0.06) -> CPUParticles3D:
 	var fire := CPUParticles3D.new()
 	fire.name = "Flames"
 	fire.amount = amount
 	fire.lifetime = lifetime
 	fire.local_coords = false
+	var is_tongue := size > 0.05
+	var mat_key := &"tongue" if is_tongue else &"spark"
+	if not _flame_materials.has(mat_key):
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		glow.vertex_color_use_as_albedo = true
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		glow.albedo_texture = FireFx._texture(mat_key)
+		glow.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		glow.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_flame_materials[mat_key] = glow
 	var quad := QuadMesh.new()
-	quad.size = Vector2(size, size)
-	var glow := StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	glow.vertex_color_use_as_albedo = true
-	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	# The same soft tongue as the living fires (scenes/fx/fire_fx.gd), added over what is behind.
-	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	glow.albedo_texture = FireFx._texture(&"tongue" if size > 0.05 else &"spark")
-	glow.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	glow.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	quad.size = Vector2(size, size * (1.5 if size > 0.05 else 1.0))
-	quad.material = glow
+	quad.size = Vector2(size, size * (1.5 if is_tongue else 1.0))
+	quad.material = _flame_materials[mat_key]
 	fire.mesh = quad
 	fire.angle_min = -15.0
 	fire.angle_max = 15.0
-	var shape := Curve.new()
-	shape.add_point(Vector2(0.0, 0.6))
-	shape.add_point(Vector2(0.3, 1.0))
-	shape.add_point(Vector2(1.0, 0.3))
-	fire.scale_amount_curve = shape
+	if _flame_shape == null:
+		_flame_shape = Curve.new()
+		_flame_shape.add_point(Vector2(0.0, 0.6))
+		_flame_shape.add_point(Vector2(0.3, 1.0))
+		_flame_shape.add_point(Vector2(1.0, 0.3))
+	fire.scale_amount_curve = _flame_shape
 	fire.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	fire.emission_sphere_radius = spread_radius
 	fire.direction = Vector3.UP
@@ -323,11 +331,12 @@ static func flames(lifetime: float, amount: int, size: float, spread_radius: flo
 	fire.initial_velocity_max = 0.8
 	fire.scale_amount_min = 0.7
 	fire.scale_amount_max = 1.5
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.86, 0.45, 1.0))
-	ramp.add_point(0.4, Color(1.0, 0.45, 0.1, 0.95))
-	ramp.set_color(ramp.get_point_count() - 1, Color(0.35, 0.08, 0.04, 0.0))
-	fire.color_ramp = ramp
+	if _flame_ramp == null:
+		_flame_ramp = Gradient.new()
+		_flame_ramp.set_color(0, Color(1.0, 0.86, 0.45, 1.0))
+		_flame_ramp.add_point(0.4, Color(1.0, 0.45, 0.1, 0.95))
+		_flame_ramp.set_color(_flame_ramp.get_point_count() - 1, Color(0.35, 0.08, 0.04, 0.0))
+	fire.color_ramp = _flame_ramp
 	return fire
 
 

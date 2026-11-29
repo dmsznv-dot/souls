@@ -123,8 +123,6 @@ func prepare(hero: CharacterBody3D, streamed: bool) -> void:
 		return
 	Marks.mark(self, StringName(zone_id + ":toon"))
 	NoirLighting.toon(self)
-	for flicker in find_children("Flicker", "Node", true, false):
-		flicker.set_base_energy((flicker.get_parent() as Light3D).light_energy)
 	prepared = true
 	_building = false
 	_pacing = false
@@ -418,7 +416,7 @@ func lamp(at: Vector3, energy: float, reach: float, color: Color, profile: Strin
 	light.light_color = color
 	light.light_energy = energy
 	light.omni_range = reach
-	light.omni_attenuation = 1.2
+	light.omni_attenuation = 0.95
 	_content.add_child(light)
 	light.position = at
 	if profile != &"":

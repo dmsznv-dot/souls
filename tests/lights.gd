@@ -49,6 +49,31 @@ func _run() -> void:
 	_check(wanted > 32, "the scene wants more lights than the renderer draws (%d)" % wanted)
 	_check(drawn <= budget.BUDGET, "the lights drawn stay within the budget (%d of %d)" % [drawn, budget.BUDGET])
 	_check(near_missing.is_empty(), "every light within 14 m of the camera is drawn %s" % [near_missing])
+	# Verify violet grave fires retain full energy after kindling (regression for base_energy=0 bug)
+	# and that hero rig materials have toon + light-driven rim reflection enabled.
+	var max_violet := 0.0
+	for fire in zone.find_children("GraveFire*", "Node3D", true, false):
+		var l: OmniLight3D = fire.get("light")
+		if l != null and l.is_visible_in_tree():
+			max_violet = maxf(max_violet, l.light_energy)
+	_check(max_violet >= 7.0, "kindled violet grave fires shine at full energy (max=%.2f >= 7.0)" % max_violet)
+	var bonfire_flicker := area.find_child("BonfireLight", true, false).get_node("Flicker")
+	_check(bonfire_flicker.base_energy >= 10.0, "bonfire keeps full base_energy after fire tuning (%.2f >= 10.0)" % bonfire_flicker.base_energy)
+	var hero_rig := hero.get_node("Heading/Rig")
+	var rim_parts := 0
+	for view in hero_rig.find_children("*", "MeshInstance3D", true, false):
+		var mat := (view as MeshInstance3D).material_override as StandardMaterial3D
+		if mat != null and mat.rim_enabled and mat.diffuse_mode == BaseMaterial3D.DIFFUSE_TOON:
+			rim_parts += 1
+	_check(rim_parts > 5, "hero rig materials enable toon shading and light-driven rim reflections (%d parts)" % rim_parts)
+	# Verify RetroFX particle/shockwave bursts reuse persistent pools without adding scene children.
+	var fx := root.get_node("RetroFX")
+	var before_children := current_scene.get_child_count()
+	for k in 12:
+		fx.dust(hero.global_position, 6, 0.3)
+		fx.sparks(hero.global_position + Vector3.UP, Color(0.75, 0.35, 1.0), 8)
+		fx.shockwave(hero.global_position, 2.0, Color(0.75, 0.35, 1.0))
+	_check(current_scene.get_child_count() == before_children, "pooled RetroFX bursts allocate zero scene nodes")
 	print("Lights: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 

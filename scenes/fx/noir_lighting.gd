@@ -15,8 +15,8 @@ static func apply(root: Node, accents: Array = []) -> void:
 	for light in root.find_children("*", "DirectionalLight3D", true, false):
 		var moon := light as DirectionalLight3D
 		moon.light_color = MOON
-		moon.light_energy = 1.3
-		moon.shadow_opacity = 0.95
+		moon.light_energy = 1.1
+		moon.shadow_opacity = 0.98
 		moon.light_angular_distance = 0.0
 		moon.rotation_degrees = Vector3(-52, 38, 0)
 	for light in root.find_children("*", "OmniLight3D", true, false):
@@ -24,9 +24,9 @@ static func apply(root: Node, accents: Array = []) -> void:
 		if not (lamp.name.begins_with("Lamp") or lamp.name.begins_with("WatchFire")):
 			continue
 		lamp.light_color = LANTERN
-		lamp.light_energy = 6.0
-		lamp.omni_range = maxf(lamp.omni_range, 5.0) * 1.7
-		lamp.omni_attenuation = 0.9
+		lamp.light_energy = 8.5
+		lamp.omni_range = maxf(lamp.omni_range, 5.5) * 1.75
+		lamp.omni_attenuation = 0.85
 		lamp.shadow_enabled = false
 		if not lamp.has_node("Flicker"):
 			# One component owns the light's energy: flicker, gust dips, drift, flame lean.
@@ -34,13 +34,15 @@ static func apply(root: Node, accents: Array = []) -> void:
 			flicker.name = "Flicker"
 			flicker.profile = &"lantern" if lamp.name.begins_with("Lamp") else &"torch"
 			lamp.add_child(flicker)
+		else:
+			lamp.get_node("Flicker").set_base_energy(lamp.light_energy)
 	for i in accents.size():
 		var neon := OmniLight3D.new()
 		neon.name = "NeonAccent%d" % i
 		neon.light_color = NEON
-		neon.light_energy = 3.6
-		neon.omni_range = 8.0
-		neon.omni_attenuation = 1.1
+		neon.light_energy = 5.2
+		neon.omni_range = 9.5
+		neon.omni_attenuation = 0.95
 		root.add_child(neon)
 		neon.global_position = accents[i]
 	toon(root)

@@ -27,9 +27,14 @@ func _ready() -> void:
 
 
 ## The owner's wish: a fire that is out, a lamp switched off. The budget decides the rest.
+## When a light turns on (e.g. a graveyard fire kindling near the hero), refresh immediately so it
+## illuminates the character on the same frame instead of waiting for the periodic pass.
 func set_wanted(light: Light3D, on: bool) -> void:
+	var was := bool(light.get_meta(&"owner_on", true))
 	light.set_meta(&"owner_on", on)
 	light.visible = on and light.get_meta(&"budget_on", true)
+	if on and (not was or not light.visible):
+		refresh()
 
 
 func tracked() -> int:
@@ -64,13 +69,20 @@ func _process(delta: float) -> void:
 	refresh()
 
 
-## One pass: rank the lights that want to be on by distance to the camera (a wide light ranks
-## a little nearer: its pool reaches further), keep the nearest BUDGET on.
+## One pass: rank the lights that want to be on by distance to the player & camera (a wide light
+## ranks a little nearer: its pool reaches further), keep the nearest BUDGET on so every fire
+## beside the hero lights him and the world immediately.
 func refresh() -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return
 	var eye := camera.global_position
+	var hero_pos := eye
+	var scene := get_tree().current_scene
+	if scene != null:
+		var player := scene.get_node_or_null(^"Player") as Node3D
+		if player != null and player.is_inside_tree():
+			hero_pos = player.global_position + Vector3.UP * 1.1
 	var ranked: Array = []
 	for light in _lights:
 		if not is_instance_valid(light) or not light.is_inside_tree():
@@ -78,7 +90,8 @@ func refresh() -> void:
 		if not light.get_meta(&"owner_on", true) or not light.get_parent() is Node3D or not (light.get_parent() as Node3D).is_visible_in_tree():
 			continue
 		var reach: float = (light as OmniLight3D).omni_range if light is OmniLight3D else (light as SpotLight3D).spot_range
-		var score := light.global_position.distance_to(eye) - reach * 0.5
+		var dist := minf(light.global_position.distance_to(eye), light.global_position.distance_to(hero_pos))
+		var score := dist - reach * 0.5
 		if light.get_meta(&"budget_on", true) and light.visible:
 			score -= HOLD_METRES
 		ranked.append([score, light])

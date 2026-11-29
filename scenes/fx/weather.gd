@@ -64,7 +64,10 @@ var _rain_player: AudioStreamPlayer
 var _gust_player: AudioStreamPlayer
 var _thunder_player: AudioStreamPlayer
 var _wet_materials: Array[BaseMaterial3D] = []
+var _wet_seen: Dictionary = {}
 var _dry_roughness: Array[float] = []
+var _branch_material: StandardMaterial3D
+var _branch_twig_mesh: BoxMesh
 var _moon: DirectionalLight3D
 var _moon_energy: float
 
@@ -107,6 +110,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Area controllers hand over the moon and the materials that get glossy in the rain.
 func bind_area(root: Node) -> void:
 	_wet_materials.clear()
+	_wet_seen.clear()
 	_dry_roughness.clear()
 	_moon = null
 	for light in root.get_tree().current_scene.find_children("*", "DirectionalLight3D", true, false):
@@ -125,9 +129,23 @@ func bind_area(root: Node) -> void:
 
 
 func _register_wet(material: BaseMaterial3D) -> void:
-	if material != null and not _wet_materials.has(material) and material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+	if material != null and not _wet_seen.has(material) and material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+		_wet_seen[material] = true
 		_wet_materials.append(material)
 		_dry_roughness.append(material.roughness)
+
+
+## Lightweight copies of all weather particle emitters for off-screen ShaderWarmup.
+func warmup_samples() -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "WeatherSamples"
+	for src in [_debris, _ash, _rain_drops, _splashes]:
+		if src != null:
+			var copy := src.duplicate(0) as CPUParticles3D
+			copy.amount = 2
+			copy.emitting = true
+			holder.add_child(copy)
+	return holder
 
 
 func _process(delta: float) -> void:
@@ -221,7 +239,7 @@ func _update_rain(delta: float) -> void:
 	wet = move_toward(wet, 1.0 if rain > 0.15 else 0.0, delta * (0.06 if rain > 0.15 else float(_target.get("dry", 0.02))))
 	var gloss := float(_target.get("gloss", 1.0))
 	for i in _wet_materials.size():
-		_wet_materials[i].roughness = lerpf(_dry_roughness[i], 0.28, wet * 0.85 * gloss)
+		_wet_materials[i].roughness = lerpf(_dry_roughness[i], 0.22, wet * 0.85 * gloss)
 
 
 func _update_storm(delta: float) -> void:
@@ -252,18 +270,21 @@ func _send_branch() -> void:
 		return
 	var branch := MeshInstance3D.new()
 	branch.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if _branch_material == null:
+		_branch_material = StandardMaterial3D.new()
+		_branch_material.albedo_color = Color(0.16, 0.11, 0.1)
+		_branch_material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	if _branch_twig_mesh == null:
+		_branch_twig_mesh = BoxMesh.new()
+		_branch_twig_mesh.size = Vector3(0.03, 0.03, 0.35)
+		_branch_twig_mesh.material = _branch_material
 	var stick := BoxMesh.new()
 	stick.size = Vector3(0.06, 0.06, randf_range(0.6, 1.1))
-	var bark := StandardMaterial3D.new()
-	bark.albedo_color = Color(0.16, 0.11, 0.1)
-	stick.material = bark
+	stick.material = _branch_material
 	branch.mesh = stick
 	for k in 2:
 		var twig := MeshInstance3D.new()
-		var twig_mesh := BoxMesh.new()
-		twig_mesh.size = Vector3(0.03, 0.03, 0.35)
-		twig_mesh.material = bark
-		twig.mesh = twig_mesh
+		twig.mesh = _branch_twig_mesh
 		branch.add_child(twig)
 		twig.position = Vector3(0, 0, -0.2 + k * 0.35)
 		twig.rotation = Vector3(0.6 - k * 1.2, 0.7, 0)

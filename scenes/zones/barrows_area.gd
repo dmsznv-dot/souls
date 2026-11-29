@@ -156,6 +156,8 @@ func _terrain() -> void:
 		var z := -1.0 - (depth - 1 - j)
 		for i in width:
 			heights[j * width + i] = height(-HALF_WIDTH + i, z)
+		if j % 16 == 15:
+			await pace()
 	# Collision: one height map, a metre a sample, centred on the downs.
 	var shape := HeightMapShape3D.new()
 	shape.map_width = width
@@ -165,9 +167,11 @@ func _terrain() -> void:
 	holder.shape = shape
 	_geometry.add_child(holder)
 	holder.position = Vector3(0, 0, -1.0 - (depth - 1) * 0.5)
-	# Visual: chunks of 30 m, so no mesh spans more lights than the renderer gives one object.
+	await pace()
+	# Visual: chunks of 15 m, so no mesh spans more lights than the renderer gives one object.
 	var chunk := 15
-	var ground := Props.vertex_material(0.95)
+	var ground := Props.vertex_material(0.84)
+	var built_chunks := 0
 	for ci in range(0, width - 1, chunk):
 		for cj in range(0, depth - 1, chunk):
 			var tool := SurfaceTool.new()
@@ -192,6 +196,9 @@ func _terrain() -> void:
 			view.mesh = tool.commit()
 			view.material_override = ground
 			_visual.add_child(view)
+			built_chunks += 1
+			if built_chunks % 2 == 0:
+				await pace()
 
 
 # ---------------------------------------------------------------- layout
@@ -217,11 +224,12 @@ func _warmup_samples(holder: Node3D) -> void:
 	d.attach(holder, "Kit")
 	var fire := FireFx.new()
 	fire.palette = &"violet"
+	fire.lit = true
 	holder.add_child(fire)
 
 
 func _layout() -> void:
-	_terrain()
+	await _terrain()
 	await pace()
 	# Banks the player cannot climb: invisible walls just inside the steep edges.
 	for side: float in [-1.0, 1.0]:
@@ -252,16 +260,17 @@ func _layout() -> void:
 	await pace()
 	_ridge_cover()
 	await pace()
-	_trees()
+	await _trees()
 	await pace()
-	lamp(Vector3(TEAR.y + 0.8, 2.3, FENCE_Z + 0.6), 6.0, 8.0, Color(1.0, 0.6, 0.28), &"lantern", "Lamp")
-	lamp(Vector3(GATE.x - 0.8, 2.2, FENCE_Z + 0.6), 4.0, 6.0, Color(1.0, 0.56, 0.24), &"torch", "WatchFireGate")
-	cold_light(point(CIRCLE.x, CIRCLE.y) + Vector3(0, 2.4, 0), 2.0, 12.0, Color(0.55, 0.45, 1.0))
+	lamp(Vector3(TEAR.y + 0.8, 2.3, FENCE_Z + 0.6), 8.5, 10.0, Color(1.0, 0.58, 0.24), &"lantern", "Lamp")
+	lamp(Vector3(GATE.x - 0.8, 2.2, FENCE_Z + 0.6), 7.5, 9.0, Color(1.0, 0.54, 0.22), &"torch", "WatchFireGate")
+	var circle_glow := cold_light(point(CIRCLE.x, CIRCLE.y) + Vector3(0, 2.2, 0), 5.5, 14.0, Color(0.72, 0.34, 1.0))
+	circle_glow.omni_attenuation = 0.85
 	loop_sound("res://assets/audio/ambience/rain.ogg", Vector3(0, 3.0, -50.0), -12.0, 20.0)
 
 
 func _detail_nodes() -> void:
-	_light_fires()
+	await _light_fires()
 	ambient(Detail.mist(Vector3(hollow_x(-50.0), -1.2, -50.0), Vector3(10.0, 0.4, 30.0), 18))
 	ambient(Detail.mist(point(CIRCLE.x, CIRCLE.y) + Vector3(0, 0.5, 0), Vector3(9.0, 0.3, 9.0), 8))
 	# Rare fireflies over the wet hollow and round the circle.
@@ -615,17 +624,20 @@ func _detail_regions() -> Array:
 ## The violet fires: unlit until the hero comes near or the dead of their group stir.
 func _light_fires() -> void:
 	_fires.clear()
-	for spot: Array in _fire_spots:
+	for i in _fire_spots.size():
+		var spot: Array = _fire_spots[i]
 		var fire := FireFx.new()
 		fire.name = "GraveFire%d" % _fires.size()
 		fire.palette = &"violet"
 		fire.size = 1.6
-		fire.light_energy = 2.6
-		fire.light_range = 9.0
+		fire.light_energy = 10.5
+		fire.light_range = 13.5
 		fire.lit = false
 		_content.add_child(fire)
-		fire.position = (spot[0] as Vector3) + Vector3(0, 1.15 * 1.5 + 0.3, 0)
+		fire.position = (spot[0] as Vector3) + Vector3(0, 1.15 * 1.5 + 0.2, 0)
 		_fires.append([fire, spot[1]])
+		if i % 4 == 3:
+			await pace()
 	if emergence != null:
 		emergence.group_woken.connect(func(group: StringName) -> void:
 			for entry: Array in _fires:
@@ -692,6 +704,8 @@ func _trees() -> void:
 		_geometry.add_child(trunk)
 		trunk.position = point(x, z) + Vector3(0, 2.3, 0)
 		placed += 1
+		if placed % 3 == 0:
+			await pace()
 
 
 # ---------------------------------------------------------------- the circle's stone

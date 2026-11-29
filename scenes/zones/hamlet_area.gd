@@ -286,16 +286,16 @@ func _layout() -> void:
 	_roof_parapets()
 	await pace()
 	# Light: a lantern under the outskirts' awning, lamps along the streets, braziers in the square.
-	lamp(Vector3(7.5, 2.6, -4.0), 6.0, 8.0, Color(1.0, 0.6, 0.28), &"lantern", "Lamp")
-	lamp(Vector3(-2.6, 2.8, -26.0), 4.5, 7.0, Color(1.0, 0.58, 0.26), &"lantern", "Lamp")
-	lamp(Vector3(12.6, 2.8, -52.0), 4.5, 7.0, Color(1.0, 0.58, 0.26), &"lantern", "Lamp")
+	lamp(Vector3(7.5, 2.6, -4.0), 8.5, 10.5, Color(1.0, 0.58, 0.24), &"lantern", "Lamp")
+	lamp(Vector3(-2.6, 2.8, -26.0), 7.0, 9.5, Color(1.0, 0.56, 0.22), &"lantern", "Lamp")
+	lamp(Vector3(12.6, 2.8, -52.0), 7.0, 9.5, Color(1.0, 0.56, 0.22), &"lantern", "Lamp")
 	# Inside the open houses: a lantern under the beams.
 	for house: StringName in INNER_LAMPS:
-		lamp(INNER_LAMPS[house], 2.4, 10.0, Color(1.0, 0.62, 0.3), &"lantern", "Lantern")
+		lamp(INNER_LAMPS[house], 4.8, 11.0, Color(1.0, 0.60, 0.28), &"lantern", "Lantern")
 	# The square's lantern posts by the courtyard (the braziers and the yard's fire are fires,
 	# made with the detail).
-	lamp(Vector3(-12.6, 2.6, -77.0), 3.5, 6.5, Color(1.0, 0.58, 0.26), &"lantern", "Lamp")
-	lamp(Vector3(12.6, 2.6, -77.0), 3.5, 6.5, Color(1.0, 0.58, 0.26), &"lantern", "Lamp")
+	lamp(Vector3(-12.6, 2.6, -77.0), 6.5, 9.0, Color(1.0, 0.56, 0.22), &"lantern", "Lamp")
+	lamp(Vector3(12.6, 2.6, -77.0), 6.5, 9.0, Color(1.0, 0.56, 0.22), &"lantern", "Lamp")
 	loop_sound("res://assets/audio/ambience/rain.ogg", Vector3(0, 3.0, -30.0), -6.0, 14.0)
 	loop_sound("res://assets/audio/ambience/rain.ogg", Vector3(0, 3.0, -88.0), -6.0, 16.0)
 	await pace()
@@ -341,20 +341,30 @@ func _detail_nodes() -> void:
 		spec.leaf = leaf
 	ambient(Detail.mist(FOUNTAIN + Vector3(0, 0.6, 0), Vector3(12.0, 0.3, 12.0), 10))
 	# Living fires: the braziers, the yard's watch fire, the hearths.
+	var fire_count := 0
 	for spec: Array in STREET_FIRES:
-		_fire(spec[0], spec[1], 5.5, 10.0)
+		_fire(spec[0], spec[1], 8.5, 12.5)
+		fire_count += 1
+		if fire_count % 4 == 0:
+			await pace()
 	# The dead town burns: flames out of broken windows, and out of the gutted houses whose
 	# roofs have fallen in. Every fire casts light (LightBudget keeps the nearest drawn).
 	for at: Vector3 in _burning_windows():
-		_fire(at, 1.9, 2.8, 6.5)
+		_fire(at, 1.9, 4.5, 8.5)
+		fire_count += 1
+		if fire_count % 4 == 0:
+			await pace()
 	for house: StringName in RUINED:
 		var r: Rect2 = HOUSES[house][0]
-		_fire(Vector3(r.get_center().x, STOREY * HOUSES[house][1] - 0.4, r.get_center().y), 2.8, 3.5, 11.0)
+		_fire(Vector3(r.get_center().x, STOREY * HOUSES[house][1] - 0.4, r.get_center().y), 2.8, 5.5, 12.5)
+		fire_count += 1
+		if fire_count % 4 == 0:
+			await pace()
 	for house: StringName in HEARTHS:
 		var hearth: Array = HEARTHS[house]
 		var back: Vector2 = hearth[0]
 		var facing := Vector3(0, 0, 1).rotated(Vector3.UP, hearth[1])
-		_fire(Vector3(back.x, 0.22, back.y) + facing * 0.5, 0.95, 2.4, 7.5)
+		_fire(Vector3(back.x, 0.22, back.y) + facing * 0.5, 0.95, 5.5, 9.5)
 	_apply_progress()
 
 

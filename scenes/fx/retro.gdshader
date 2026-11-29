@@ -11,17 +11,17 @@ uniform float color_levels : hint_range(2.0, 64.0, 1.0) = 14.0;
 uniform float dither_strength : hint_range(0.0, 1.5) = 1.0;
 uniform float grain : hint_range(0.0, 0.2) = 0.045;
 uniform float grain_fps : hint_range(1.0, 60.0) = 14.0;
-uniform float saturation : hint_range(0.0, 2.0) = 1.12;
-uniform float contrast : hint_range(0.5, 1.6) = 1.12;
-uniform vec3 shadow_tint : source_color = vec3(0.13, 0.08, 0.20);
-uniform float shadow_lift : hint_range(0.0, 0.3) = 0.06;
+uniform float saturation : hint_range(0.0, 2.0) = 1.18;
+uniform float contrast : hint_range(0.5, 1.6) = 1.18;
+uniform vec3 shadow_tint : source_color = vec3(0.11, 0.07, 0.18);
+uniform float shadow_lift : hint_range(0.0, 0.3) = 0.035;
 uniform float vignette : hint_range(0.0, 1.0) = 0.42;
 uniform float ink_strength : hint_range(0.0, 1.0) = 0.85;
 uniform float ink_threshold : hint_range(0.02, 0.6) = 0.13;
 uniform vec3 ink_color : source_color = vec3(0.035, 0.02, 0.06);
-uniform float black_point : hint_range(0.0, 0.3) = 0.045;
-uniform vec3 shadow_color : source_color = vec3(0.03, 0.03, 0.09);
-uniform vec3 highlight_tint : source_color = vec3(1.0, 0.9, 0.72);
+uniform float black_point : hint_range(0.0, 0.3) = 0.05;
+uniform vec3 shadow_color : source_color = vec3(0.022, 0.02, 0.065);
+uniform vec3 highlight_tint : source_color = vec3(1.0, 0.96, 0.92);
 uniform float flash : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 flash_color : source_color = vec3(1.0, 0.55, 0.3);
 
@@ -62,9 +62,9 @@ void fragment() {
 	c = mix(vec3(luma), c, saturation);
 	c = (c - 0.5) * contrast + 0.5;
 	c += shadow_tint * shadow_lift * (1.0 - smoothstep(0.0, 0.45, luma));
-	// Noir grade: crush the darks into violet-black, warm the lights.
-	c = mix(shadow_color, c, smoothstep(black_point, black_point + 0.28, luma));
-	c = mix(c, c * highlight_tint * 1.08, smoothstep(0.6, 1.0, luma) * 0.5);
+	// Noir grade: deep cold-violet shadows, preserve saturated coloured torch highlights.
+	c = mix(shadow_color, c, smoothstep(black_point, black_point + 0.24, luma));
+	c = mix(c, c * highlight_tint * 1.10, smoothstep(0.65, 1.0, luma) * 0.25);
 	c = mix(c, ink_color, ink);
 
 	float frame = floor(TIME * grain_fps);

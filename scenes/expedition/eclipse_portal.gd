@@ -46,9 +46,10 @@ func _ready() -> void:
 	disc.position = CENTER
 	_light = OmniLight3D.new()
 	_light.name = "EclipseLight"
-	_light.light_color = Color(0.58, 0.42, 1.0)
+	_light.light_color = Color(0.72, 0.36, 1.0)
 	_light.light_energy = 0.0
-	_light.omni_range = 11.0
+	_light.omni_range = 14.0
+	_light.omni_attenuation = 0.9
 	add_child(_light)
 	_light.position = CENTER + Vector3(0, 0, 1.2)
 	_embers = _make_embers()
@@ -75,7 +76,7 @@ func open(duration: float = 3.2) -> void:
 	_embers.emitting = true
 	var tween := create_tween()
 	tween.tween_property(self, ^"amount", 1.0, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.parallel().tween_property(_light, ^"light_energy", 4.5, duration)
+	tween.parallel().tween_property(_light, ^"light_energy", 8.5, duration)
 	tween.tween_callback(func() -> void: opened.emit())
 
 

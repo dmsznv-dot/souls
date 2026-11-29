@@ -8,6 +8,8 @@ const RUINS_AREA := "res://scenes/expedition/outer_ruins_area.tscn"
 const FOREST_AREA := "res://scenes/forest/forest_area.tscn"
 const ForestArea = preload("res://scenes/forest/forest_area.gd")
 const ShaderWarmup = preload("res://scenes/fx/shader_warmup.gd")
+const EclipsePortal = preload("res://scenes/expedition/eclipse_portal.gd")
+const GrownRig = preload("res://scenes/characters/grown_rig.gd")
 ## The Thornwood lies far from the court; only the eclipse ring leads there.
 const FOREST_OFFSET := Vector3(600.0, 0.0, 0.0)
 const OuterRuins = preload("res://scenes/expedition/outer_ruins.gd")
@@ -40,17 +42,44 @@ func _ready() -> void:
 	_warm_ruins.call_deferred()
 
 
-## Part of the level's load: the ruins are read now and their shaders compiled out of sight, so
-## the gate opening onto them does not stall on a first run (a new machine, driver or build).
+## Part of the level's load: wait asynchronously for the threaded ruins load (no main-thread stall),
+## then warm up ruins, portal vortex + embers, gate embers, weather, and RetroFX particles out of sight.
 func _warm_ruins() -> void:
 	if OS.get_cmdline_user_args().has("--no-warmup"):
 		return
-	if _ruins_scene == null:
-		_ruins_scene = ResourceLoader.load_threaded_get(RUINS_AREA) as PackedScene
-	if _ruins_scene == null:
+	while _ruins_scene == null:
+		if not is_inside_tree():
+			return
+		var status := ResourceLoader.load_threaded_get_status(RUINS_AREA)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			_ruins_scene = ResourceLoader.load_threaded_get(RUINS_AREA) as PackedScene
+			break
+		if status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			_ruins_scene = load(RUINS_AREA) as PackedScene
+			break
+		await get_tree().process_frame
+	if _ruins_scene == null or not is_inside_tree():
 		return
 	var sample := _ruins_scene.instantiate()
 	var items := ShaderWarmup.gather(sample)
+	# Include gate & portal shaders + embers + weather + RetroFX particles so opening the gate/portal
+	# or triggering first combat sparks/rain never stalls to compile an OpenGL program.
+	items.append_array(ShaderWarmup.gather(_gate))
+	var portal_sample := EclipsePortal.new()
+	portal_sample.name = "PortalWarmupSample"
+	var retro_sample: Node3D = RetroFX.warmup_samples()
+	var weather_sample: Node3D = Weather.warmup_samples()
+	var fx_bundle := Node3D.new()
+	fx_bundle.name = "WarmupFxBundle"
+	fx_bundle.visible = false
+	fx_bundle.position = Vector3(0.0, -80.0, 0.0)
+	add_child(fx_bundle)
+	fx_bundle.add_child(portal_sample)
+	portal_sample.set_process(false)
+	portal_sample.set_process_unhandled_input(false)
+	fx_bundle.add_child(retro_sample)
+	fx_bundle.add_child(weather_sample)
+	items.append_array(ShaderWarmup.gather(fx_bundle))
 	var foes := {}
 	for foe in sample.get_node("Enemies").get_children():
 		if not foe.scene_file_path.is_empty():
@@ -58,8 +87,10 @@ func _warm_ruins() -> void:
 	var stand_ins := []
 	for path: String in foes:
 		stand_ins.append(load(path))
-	await ShaderWarmup.run(self, items, ShaderWarmup.spots(self, $Player.global_position), 3, stand_ins)
+	await ShaderWarmup.run(self, items, ShaderWarmup.spots(self, $Player.global_position), 2, stand_ins)
 	sample.free()
+	if is_instance_valid(fx_bundle):
+		fx_bundle.queue_free()
 
 
 func _exit_tree() -> void:
@@ -356,7 +387,8 @@ func _arrive_in_forest() -> void:
 		var stand_ins := []
 		for path: String in ForestArea.foe_scenes():
 			stand_ins.append(load(path))
-		await ShaderWarmup.run(forest, items, ShaderWarmup.spots(forest, forest.entrance_transform().origin), 3, stand_ins)
+		stand_ins.append(GrownRig.new())
+		await ShaderWarmup.run(forest, items, ShaderWarmup.spots(forest, forest.entrance_transform().origin), 2, stand_ins)
 	# The portal's hum fades out by the standing stones.
 	_audio.play_cue(&"portal_open", forest.entrance_transform().origin + Vector3(0, 1.5, 2.0), 0.3)
 	_show_notice("THE THORNWOOD", 2.6)

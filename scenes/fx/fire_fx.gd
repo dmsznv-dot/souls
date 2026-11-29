@@ -26,28 +26,31 @@ var _level := 1.0
 var _target := 1.0
 
 static var _textures := {}
+static var _materials := {}
+static var _ramps := {}
+static var _curves := {}
 
 const PALETTES := {
-	&"orange": [Color(1.0, 0.92, 0.6), Color(1.0, 0.55, 0.16), Color(0.55, 0.12, 0.04), Color(1.0, 0.56, 0.22)],
-	&"violet": [Color(0.95, 0.85, 1.0), Color(0.62, 0.32, 1.0), Color(0.2, 0.06, 0.4), Color(0.6, 0.38, 1.0)],
+	&"orange": [Color(1.0, 0.92, 0.6), Color(1.0, 0.55, 0.16), Color(0.55, 0.12, 0.04), Color(1.0, 0.54, 0.18)],
+	&"violet": [Color(0.96, 0.86, 1.0), Color(0.72, 0.30, 1.0), Color(0.24, 0.05, 0.48), Color(0.76, 0.32, 1.0)],
 }
 
 
 func _ready() -> void:
 	var colors: Array = PALETTES.get(palette, PALETTES[&"orange"])
-	var tongues := _particles("Flames", _texture(&"tongue"), maxi(8, int(14 * size)), 0.62, 0.32 * size, true)
+	var tongues := _particles("Flames", &"tongue", maxi(8, int(14 * size)), 0.62, 0.32 * size, true)
 	tongues.emission_sphere_radius = 0.06 * size
 	tongues.initial_velocity_min = 0.35 * size
 	tongues.initial_velocity_max = 0.8 * size
 	tongues.gravity = Vector3(0, 1.4 * size, 0)
-	tongues.color_ramp = _ramp([[0.0, Color(colors[0], 0.0)], [0.12, Color(colors[0], 0.95)], [0.45, Color(colors[1], 0.8)], [1.0, Color(colors[2], 0.0)]])
-	tongues.scale_amount_curve = _curve([[0.0, 0.55], [0.3, 1.0], [1.0, 0.35]])
-	var core := _particles("CoreFlames", _texture(&"glow"), 4, 0.32, 0.42 * size, true)
+	tongues.color_ramp = _cached_ramp("%s_tongues" % palette, [[0.0, Color(colors[0], 0.0)], [0.12, Color(colors[0], 0.95)], [0.45, Color(colors[1], 0.8)], [1.0, Color(colors[2], 0.0)]])
+	tongues.scale_amount_curve = _cached_curve("tongues", [[0.0, 0.55], [0.3, 1.0], [1.0, 0.35]])
+	var core := _particles("CoreFlames", &"glow", 4, 0.32, 0.42 * size, true)
 	core.emission_sphere_radius = 0.03 * size
 	core.initial_velocity_min = 0.05
 	core.initial_velocity_max = 0.2 * size
-	core.color_ramp = _ramp([[0.0, Color(colors[0], 0.0)], [0.25, Color(colors[0], 0.7)], [1.0, Color(colors[1], 0.0)]])
-	var sparks := _particles("Sparks", _texture(&"spark"), maxi(3, int(5 * size)), 1.6, 0.045 * maxf(size, 0.7), true)
+	core.color_ramp = _cached_ramp("%s_core" % palette, [[0.0, Color(colors[0], 0.0)], [0.25, Color(colors[0], 0.7)], [1.0, Color(colors[1], 0.0)]])
+	var sparks := _particles("Sparks", &"spark", maxi(3, int(5 * size)), 1.6, 0.045 * maxf(size, 0.7), true)
 	sparks.emission_sphere_radius = 0.1 * size
 	sparks.spread = 40.0
 	sparks.initial_velocity_min = 0.4 * size
@@ -55,23 +58,23 @@ func _ready() -> void:
 	sparks.gravity = Vector3(0, 0.5, 0)
 	sparks.damping_min = 0.3
 	sparks.damping_max = 0.8
-	sparks.color_ramp = _ramp([[0.0, Color(colors[0], 1.0)], [0.6, Color(colors[1], 0.9)], [1.0, Color(colors[2], 0.0)]])
-	var smoke := _particles("Smoke", _texture(&"puff"), maxi(2, int(3 * size)), 2.2, 0.34 * size, false)
+	sparks.color_ramp = _cached_ramp("%s_sparks" % palette, [[0.0, Color(colors[0], 1.0)], [0.6, Color(colors[1], 0.9)], [1.0, Color(colors[2], 0.0)]])
+	var smoke := _particles("Smoke", &"puff", maxi(2, int(3 * size)), 2.2, 0.34 * size, false)
 	smoke.position = Vector3(0, 0.3 * size, 0)
 	smoke.emission_sphere_radius = 0.05 * size
 	smoke.initial_velocity_min = 0.25 * size
 	smoke.initial_velocity_max = 0.45 * size
 	smoke.gravity = Vector3(0, 0.25, 0)
-	var haze := Color(0.08, 0.07, 0.07) if palette == &"orange" else Color(0.12, 0.06, 0.18)
-	smoke.color_ramp = _ramp([[0.0, Color(haze, 0.0)], [0.25, Color(haze, 0.28)], [1.0, Color(haze, 0.0)]])
-	smoke.scale_amount_curve = _curve([[0.0, 0.5], [1.0, 1.6]])
+	var haze := Color(0.08, 0.07, 0.07) if palette == &"orange" else Color(0.14, 0.06, 0.22)
+	smoke.color_ramp = _cached_ramp("%s_smoke" % palette, [[0.0, Color(haze, 0.0)], [0.25, Color(haze, 0.28)], [1.0, Color(haze, 0.0)]])
+	smoke.scale_amount_curve = _cached_curve("smoke", [[0.0, 0.5], [1.0, 1.6]])
 	light = OmniLight3D.new()
 	light.name = "WatchFire" if palette == &"orange" else "GraveFire"
 	light.light_color = colors[3]
 	light.light_energy = light_energy
 	light.omni_range = light_range
-	light.omni_attenuation = 1.1
-	light.position = Vector3(0, 0.35 * size, 0)
+	light.omni_attenuation = 0.85 if palette == &"violet" else 0.95
+	light.position = Vector3(0, (0.20 if palette == &"violet" else 0.32) * size, 0)
 	add_child(light)
 	if light_energy <= 0.0:
 		# A fire that only shows (many fires near each other share the lights of a few).
@@ -121,7 +124,7 @@ func _apply() -> void:
 		light.light_energy = light_energy * _level
 
 
-func _particles(label: String, texture: Texture2D, amount: int, lifetime: float, quad: float, additive: bool) -> CPUParticles3D:
+func _particles(label: String, tex_kind: StringName, amount: int, lifetime: float, quad: float, additive: bool) -> CPUParticles3D:
 	var part := CPUParticles3D.new()
 	part.name = label
 	part.amount = amount
@@ -131,16 +134,7 @@ func _particles(label: String, texture: Texture2D, amount: int, lifetime: float,
 	part.local_coords = false
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2(quad, quad * (1.5 if label == "Flames" else 1.0))
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	material.vertex_color_use_as_albedo = true
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if additive else BaseMaterial3D.BLEND_MODE_MIX
-	material.albedo_texture = texture
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	mesh.material = material
+	mesh.material = _shared_material(tex_kind, additive)
 	part.mesh = mesh
 	part.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	part.direction = Vector3.UP
@@ -152,6 +146,34 @@ func _particles(label: String, texture: Texture2D, amount: int, lifetime: float,
 	add_child(part)
 	_parts.append(part)
 	return part
+
+
+static func _shared_material(tex_kind: StringName, additive: bool) -> StandardMaterial3D:
+	var key := "%s_%s" % [tex_kind, "add" if additive else "mix"]
+	if not _materials.has(key):
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		material.vertex_color_use_as_albedo = true
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if additive else BaseMaterial3D.BLEND_MODE_MIX
+		material.albedo_texture = _texture(tex_kind)
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_materials[key] = material
+	return _materials[key]
+
+
+static func _cached_ramp(key: String, points: Array) -> Gradient:
+	if not _ramps.has(key):
+		_ramps[key] = _ramp(points)
+	return _ramps[key]
+
+
+static func _cached_curve(key: String, points: Array) -> Curve:
+	if not _curves.has(key):
+		_curves[key] = _curve(points)
+	return _curves[key]
 
 
 static func _ramp(points: Array) -> Gradient:

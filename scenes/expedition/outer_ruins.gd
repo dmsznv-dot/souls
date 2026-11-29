@@ -27,6 +27,7 @@ var _focus: ProgressBar
 
 func _ready() -> void:
 	_area.setup($Player, false)
+	ResourceLoader.load_threaded_request("res://scenes/forest/forest.tscn", "PackedScene")
 	remaining_enemies = _area.remaining
 	Music.play_area(&"ruins", 2.0)
 	Weather.set_preset(&"ruins")
@@ -129,7 +130,12 @@ func _through_portal() -> void:
 	_audio.play_cue(&"portal_enter", $Player.global_position)
 	RetroFX.flash(0.3, Color(0.62, 0.48, 1.0))
 	$Player.can_fight = false
-	RetroFX.pass_through(Color(0.08, 0.05, 0.16), get_tree().change_scene_to_file.bind("res://scenes/forest/forest.tscn"))
+	RetroFX.pass_through(Color(0.08, 0.05, 0.16), func() -> void:
+		const FOREST_PATH := "res://scenes/forest/forest.tscn"
+		if ResourceLoader.load_threaded_get_status(FOREST_PATH) == ResourceLoader.THREAD_LOAD_LOADED:
+			get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(FOREST_PATH) as PackedScene)
+		else:
+			get_tree().change_scene_to_file(FOREST_PATH))
 
 
 func _set_notice(message: String) -> void:

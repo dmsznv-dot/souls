@@ -141,8 +141,9 @@ static func _weathered(mesh: Mesh, tint: Color) -> Mesh:
 		var material := source.duplicate() as BaseMaterial3D
 		material.albedo_color = source.albedo_color * tint
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-		material.roughness = 0.95
+		material.roughness = 0.78
 		material.metallic = 0.0
+		material.metallic_specular = 0.62
 		# The project's banded light (NoirLighting.toon walks mesh instances, not multimeshes).
 		material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		material.specular_mode = BaseMaterial3D.SPECULAR_TOON

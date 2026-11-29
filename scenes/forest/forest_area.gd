@@ -50,9 +50,10 @@ const LANTERN_SPACING := 15.0
 ## A zone is built when the player is closer than x metres to its entry and freed beyond y.
 const ZONE_LOAD := Vector2(100.0, 150.0)
 const ZONE_FOES := ["res://scenes/expedition/enemies/spearman.tscn", "res://scenes/expedition/enemies/shieldbearer.tscn",
-		"res://scenes/expedition/enemies/husk.tscn", "res://scenes/expedition/enemies/ghoul.tscn"]
+		"res://scenes/expedition/enemies/husk.tscn", "res://scenes/expedition/enemies/ghoul.tscn",
+		"res://scenes/expedition/enemies/watchman.tscn", "res://scenes/expedition/enemies/hooker.tscn"]
 const REST_DISTANCE := 2.6
-const MOON_ENERGY := 2.1
+const MOON_ENERGY := 1.45
 
 var world: World
 var bonfire_lit := false
@@ -253,6 +254,9 @@ func _stream_zones() -> void:
 
 
 func _prepare_zone(area: Node3D) -> void:
+	var music := get_node_or_null(^"/root/Music")
+	if music != null:
+		music.preload_area(StringName(area.zone_id))
 	await area.prepare(player, true)
 	if not is_instance_valid(area) or not area.prepared:
 		return
@@ -288,22 +292,25 @@ static func tune_moon(light: DirectionalLight3D) -> void:
 
 
 ## Fire against moonlight: firelight here burns hotter and reaches further than the noir
-## pass's defaults, so each lantern is a warm island in the blue.
+## pass's defaults, so each lantern is a warm island in the blue. Only update Flicker base_energy
+## on lights tuned here so unlit fires (bonfire, violet grave fires) never get overwritten.
 func _tune_fires() -> void:
 	for light in find_children("*", "OmniLight3D", true, false):
 		var lamp := light as OmniLight3D
 		if lamp.name.begins_with("Lamp"):
-			lamp.light_color = Color(1.0, 0.6, 0.26)
-			lamp.light_energy = 9.0
-			lamp.omni_range = 8.5
-			lamp.omni_attenuation = 1.2
+			lamp.light_color = Color(1.0, 0.58, 0.22)
+			lamp.light_energy = 10.5
+			lamp.omni_range = 10.0
+			lamp.omni_attenuation = 0.95
+			if lamp.has_node("Flicker"):
+				lamp.get_node("Flicker").set_base_energy(lamp.light_energy)
 		elif lamp.name.begins_with("WatchFire"):
-			lamp.light_color = Color(1.0, 0.5, 0.18)
-			lamp.light_energy = 8.0
-			lamp.omni_range = 7.5
-			lamp.omni_attenuation = 1.1
-	for flicker in find_children("Flicker", "Node", true, false):
-		flicker.set_base_energy((flicker.get_parent() as Light3D).light_energy)
+			lamp.light_color = Color(1.0, 0.48, 0.16)
+			lamp.light_energy = 9.5
+			lamp.omni_range = 9.0
+			lamp.omni_attenuation = 0.9
+			if lamp.has_node("Flicker"):
+				lamp.get_node("Flicker").set_base_energy(lamp.light_energy)
 
 
 static func environment() -> Environment:
@@ -319,10 +326,10 @@ static func environment() -> Environment:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.16, 0.24, 0.48)
-	env.ambient_light_energy = 0.17
+	env.ambient_light_color = Color(0.14, 0.20, 0.42)
+	env.ambient_light_energy = 0.10
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.1
+	env.tonemap_exposure = 1.15
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.05, 0.09, 0.18)
 	env.fog_light_energy = 1.0
@@ -429,9 +436,10 @@ func _place_arrival() -> void:
 	arrival.add_child(ring)
 	var glow := OmniLight3D.new()
 	glow.name = "EclipseGlow"
-	glow.light_color = Color(0.55, 0.42, 1.0)
-	glow.light_energy = 2.2
-	glow.omni_range = 6.0
+	glow.light_color = Color(0.70, 0.36, 1.0)
+	glow.light_energy = 6.0
+	glow.omni_range = 9.5
+	glow.omni_attenuation = 0.9
 	arrival.add_child(glow)
 	glow.position = Vector3(0, 1.6, 0.0)
 
@@ -798,17 +806,17 @@ func kindle() -> void:
 	var fire_light := light.get_node("Flicker")
 	var tween := create_tween()
 	tween.tween_property(fire_light, ^"ignition", 1.0, 1.2).set_trans(Tween.TRANS_SINE)
-	tween.parallel().tween_property(light, ^"omni_range", 9.5, 1.2)
+	tween.parallel().tween_property(light, ^"omni_range", 11.5, 1.2)
 
 
 ## An unlit bonfire smoulders: the same fire at a seventh of its strength.
 func _attach_bonfire_fire() -> void:
 	var light := _bonfire.get_node("Fire/BonfireLight") as OmniLight3D
-	# A hot pool around the fire with a hard falloff, so the clearing's edge stays moonlit blue.
-	light.omni_attenuation = 1.6
+	# A hot pool around the fire with crisp contrast against the moonlit clearing.
+	light.omni_attenuation = 1.15
 	var fire_light := preload("res://scenes/fx/fire_light.gd").new()
 	fire_light.name = "Flicker"
 	fire_light.profile = &"bonfire"
 	light.add_child(fire_light)
-	fire_light.set_base_energy(9.0)
-	fire_light.ignition = 0.13
+	fire_light.set_base_energy(11.5)
+	fire_light.ignition = 0.14

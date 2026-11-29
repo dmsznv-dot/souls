@@ -278,6 +278,8 @@ var _ground_drop := 0.0
 var _ground_cape := Quaternion.IDENTITY
 var _steps: AudioStreamPlayer3D
 const STEP_TAKES := ["step_0", "step_1", "step_2", "step_3", "step_4"]
+static var _step_streams: Array[AudioStream] = []
+static var _shared_library: AnimationLibrary
 
 func _ready() -> void:
 	cloth = _material("875339" if guard_variant else "276258")
@@ -305,9 +307,12 @@ func _ready() -> void:
 			_dress()
 	_steps = AudioStreamPlayer3D.new()
 	_steps.name = "Steps"
+	if _step_streams.is_empty():
+		for take: String in STEP_TAKES:
+			_step_streams.append(load("res://assets/audio/sfx/%s.wav" % take))
 	var takes := AudioStreamRandomizer.new()
-	for take: String in STEP_TAKES:
-		takes.add_stream(-1, load("res://assets/audio/sfx/%s.wav" % take))
+	for stream: AudioStream in _step_streams:
+		takes.add_stream(-1, stream)
 	takes.random_pitch = 1.08
 	takes.random_volume_offset_db = 2.0
 	_steps.stream = takes
@@ -323,17 +328,26 @@ func _ready() -> void:
 	set_weapon(weapon if weapon != null else DEFAULT_WEAPONS[equipment])
 	if offhand == &"torch":
 		_build_torch()
-	var library := POSES.create(skeleton)
-	for clip in EXTRA.get_animation_list():
-		library.add_animation(clip, EXTRA.get_animation(clip))
-	player.add_animation_library(&"", library)
+	if _shared_library == null:
+		_shared_library = POSES.create(skeleton)
+		for clip in EXTRA.get_animation_list():
+			_shared_library.add_animation(clip, EXTRA.get_animation(clip))
+	player.add_animation_library(&"", _shared_library)
 	apply_motion(&"locomotion", 0.0, Vector2.ZERO, 0.0)
 
 func _material(html: String, metal := 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(html)
 	mat.metallic = metal
-	mat.roughness = 0.76 - metal * 0.7
+	mat.roughness = clampf(0.64 - metal * 0.65, 0.22, 0.72)
+	mat.metallic_specular = clampf(0.68 + metal * 0.30, 0.5, 0.95)
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	mat.specular_mode = BaseMaterial3D.SPECULAR_TOON
+	# Light-coloured Fresnel rim so purple grave fires and orange torches visibly catch
+	# character & mob silhouettes (armor, cloaks, blades) in the light's exact hue.
+	mat.rim_enabled = true
+	mat.rim = 0.45 + metal * 0.25
+	mat.rim_tint = 0.15
 	return mat
 
 func _part(joint: String, label: String, mesh: Mesh, mat: Material, offset: Vector3,
@@ -1039,8 +1053,8 @@ func _build_torch() -> void:
 	torch_fire = FireFx.new()
 	torch_fire.name = "TorchFire"
 	torch_fire.size = 0.55
-	torch_fire.light_energy = 1.6
-	torch_fire.light_range = 4.5
+	torch_fire.light_energy = 5.5
+	torch_fire.light_range = 5.0
 	torch_fire.profile = &"torch"
 	torch_fire.top_level = true
 	add_child(torch_fire)

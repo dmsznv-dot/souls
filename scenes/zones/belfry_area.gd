@@ -105,7 +105,8 @@ func _layout() -> void:
 	for side in [-1.0, 1.0]:
 		box(Vector3(side * 2.3, FLOOR_Y + 1.8, -32.6), Vector3(0.5, 3.6, 0.5), rock)
 	box(Vector3(0, FLOOR_Y + 3.8, -32.6), Vector3(5.1, 0.5, 0.6), rock)
-	cold_light(Vector3(0, FLOOR_Y + 2.6, -32.0), 1.4, 4.0, Color(0.55, 0.42, 1.0))
+	var arch_glow := cold_light(Vector3(0, FLOOR_Y + 2.6, -32.0), 5.5, 8.5, Color(0.70, 0.36, 1.0))
+	arch_glow.omni_attenuation = 0.9
 	stairs(Vector3(0, FLOOR_Y, -33.4), Vector3(0, 0, -1), 5.0, HALL_Y - FLOOR_Y, 4.0, 12, rock)
 	await pace()
 	# The bell hall, a shaft open to the sky over the bell.

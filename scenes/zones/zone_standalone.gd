@@ -35,8 +35,6 @@ func _ready() -> void:
 	await _area.prepare($Player, false)
 	NoirLighting.apply(self)
 	ForestArea.tune_moon(moon)
-	for flicker in find_children("Flicker", "Node", true, false):
-		flicker.set_base_energy((flicker.get_parent() as Light3D).light_energy)
 	_area.activate()
 	_place_player(_area.entrance_transform())
 	Music.play_area(Music.score_for(StringName(_area.zone_id)), 2.0)

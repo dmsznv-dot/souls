@@ -26,12 +26,24 @@ const B_ARM_R := 13
 static func build_materials() -> Dictionary:
 	var flesh := StandardMaterial3D.new()
 	flesh.vertex_color_use_as_albedo = true
-	flesh.roughness = 0.90
+	flesh.roughness = 0.72
 	flesh.metallic = 0.0
+	flesh.metallic_specular = 0.62
+	flesh.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	flesh.specular_mode = BaseMaterial3D.SPECULAR_TOON
+	flesh.rim_enabled = true
+	flesh.rim = 0.42
+	flesh.rim_tint = 0.15
 	var seam := StandardMaterial3D.new()
 	seam.vertex_color_use_as_albedo = true
-	seam.roughness = 0.84
+	seam.roughness = 0.58
 	seam.metallic = 0.0
+	seam.metallic_specular = 0.72
+	seam.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	seam.specular_mode = BaseMaterial3D.SPECULAR_TOON
+	seam.rim_enabled = true
+	seam.rim = 0.48
+	seam.rim_tint = 0.15
 	return {"flesh": flesh, "seam": seam}
 
 
