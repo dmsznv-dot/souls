@@ -194,11 +194,21 @@ func _test_hamlet_doors() -> void:
 	combat.max_health = 100000.0
 	combat.health = 100000.0
 	hero.set_physics_process(false)
+	var door: Dictionary = area._doors["h1_e"]
+	var door_emitter := hash("door_h1_e")
+	var pool := root.get_node(^"Voices")
+	var heard_closed := false
 	for z in range(-10, -34, -2):
 		hero.global_position = area.to_global(Vector3(0, 0.1, z))
-		await _ticks(6)
+		hero.get_node(^"CameraRig").snap()
+		for i in 6:
+			await physics_frame
+			if not heard_closed and is_instance_valid(door.leaf) and absf(angle_difference(door.leaf.rotation.y, door.yaw)) < 0.05:
+				heard_closed = pool.journal.any(func(e: Dictionary) -> bool:
+					return e.emitter == door_emitter and e.cue == &"emerge" and e.bus == &"MobVoiceMuffled" and e.result == &"played")
 	await _ticks(60)
 	_check(area.emergence.state["woken"].has(&"street_a"), "walking the main street wakes its houses")
+	_check(heard_closed, "a muffled voice comes from inside the first door while it is shut")
 	var opened := false
 	for key in area._doors:
 		var leaf = area._doors[key].leaf
@@ -265,10 +275,11 @@ func _test_boss() -> void:
 			await physics_frame
 		var segment: PackedVector3Array = rig.blade_segment()
 		var reach := Vector2(segment[1].x - boss.global_position.x, segment[1].z - boss.global_position.z).length() if segment.size() == 2 else 0.0
-		if reach < 1.2:
+		var limb := &"shoulder" if move == "double_b" else &"core"
+		if reach < 1.2 or rig.contact_source() != limb:
 			limbs_ok = false
-			printerr("  ", move, " reach ", reach)
-	_check(limbs_ok, "every move strikes with the main body's claws, well out from its body")
+			printerr("  ", move, " reach ", reach, " source ", rig.contact_source())
+	_check(limbs_ok, "every move strikes with its leading claws, well out from its body")
 	# The slam's wave does not cross the fountain's basin.
 	await _until(func() -> bool: return combat.action == &"")
 	boss.global_position = area.to_global(area.FOUNTAIN + Vector3(0, 0, 5.2))

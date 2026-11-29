@@ -46,6 +46,8 @@ var voice: NpcVoice
 var _voice_serial := -1
 var _voice_effort := -1
 var _contacts := 0
+var _torch_crackle: AudioStreamPlayer3D
+var _hook_scrape: AudioStreamPlayer3D
 ## When the hunt last ended: a new notice only after a real pause.
 var _hunt_ended_at := -100.0
 ## Roused out of a grave: the rising was its voice; the first hunt starts silent.
@@ -192,6 +194,7 @@ func _ready() -> void:
 	if _rig.has_method(&"react"):
 		_combat.struck.connect(func(outcome: StringName, away: Vector3, weight: float) -> void: _rig.react(outcome, away, weight))
 	_setup_voice()
+	_setup_prop_audio()
 	if "accent_kinds" in _rig:
 		var kinds: Array[StringName] = []
 		kinds.assign(ACCENTS.get(role, []))
@@ -230,6 +233,24 @@ func _setup_voice() -> void:
 	phase_changed.connect(func(_phase: int) -> void: voice.say(&"boss_phase", 1000 + boss_phase))
 
 
+func _setup_prop_audio() -> void:
+	if role == &"watchman":
+		var fire: Node3D = _rig.get("torch_fire")
+		if fire != null:
+			_torch_crackle = get_node(^"/root/Music").attach_torch(fire.light, -11.0)
+	elif role == &"hooker":
+		var tip := _rig.find_child("BladeTip", true, false) as Node3D
+		if tip != null:
+			_hook_scrape = AudioStreamPlayer3D.new()
+			_hook_scrape.name = "HookScrape"
+			_hook_scrape.stream = preload("res://assets/audio/sfx/hook_scrape.wav")
+			_hook_scrape.bus = &"SFX"
+			_hook_scrape.volume_db = -9.0
+			_hook_scrape.unit_size = 2.5
+			_hook_scrape.max_distance = 14.0
+			tip.add_child(_hook_scrape)
+
+
 ## The final outcome of a contact, one voice for it.
 func _voice_contact(outcome: StringName, _away: Vector3, weight: float) -> void:
 	_contacts += 1
@@ -249,19 +270,32 @@ func _voice_contact(outcome: StringName, _away: Vector3, weight: float) -> void:
 		voice.say(cue, _contacts)
 
 
-## Each tick: a warning as a heavy swing starts, the effort as it cuts, breath and idle sounds.
+## Each tick: attack cues, breath and idle sounds, and audio from held equipment.
 func _voice_tick(delta: float) -> void:
 	if voice == null:
 		return
+	if is_instance_valid(_torch_crackle):
+		var lit: bool = _rig.torch_fire.is_lit()
+		if lit and not _torch_crackle.playing:
+			_torch_crackle.play(float(voice.life_id % 7))
+		elif not lit and _torch_crackle.playing:
+			_torch_crackle.stop()
 	var serial: int = _combat.action_serial
 	var blow: DuelAttack = _combat.attack
+	var dragging := role == &"hooker" and blow != null and blow.clip == &"hook_drag"
 	if blow != null and serial != _voice_serial:
 		_voice_serial = serial
-		if blow.impact >= 0.55 or blow.windup >= 0.45:
+		var warning := blow.clip == &"torch_swing" if role == &"watchman" else (
+			not dragging and (blow.impact >= 0.55 or blow.windup >= 0.45))
+		if warning:
 			voice.say(&"warning", serial)
 	if blow != null and _voice_effort != serial and _combat.action_age >= blow.windup:
 		_voice_effort = serial
-		voice.say(&"effort", serial)
+		voice.say(&"strain" if dragging else &"effort", serial)
+		if dragging and is_instance_valid(_hook_scrape):
+			_hook_scrape.play()
+	elif not dragging and is_instance_valid(_hook_scrape) and _hook_scrape.playing:
+		_hook_scrape.stop()
 	var flat := Vector2(velocity.x, velocity.z).length()
 	voice.tick(delta, _combat.health > 0.0, mode == Mode.HUNT, flat)
 
@@ -367,7 +401,18 @@ func _physics_process(delta: float) -> void:
 		# Eyes on the hero while it can see him in a fight; otherwise it glances about.
 		var watching := ai_enabled and mode == Mode.HUNT and _visible and is_instance_valid(player) and _combat.health > 0.0
 		_rig.look_target = player.global_position + Vector3.UP * 1.5 if watching else Vector3.INF
-	_rig.apply_motion(_combat.clip(), _combat.pose_phase(), local_motion, delta)
+	var clip := _combat.clip()
+	if boss_enabled:
+		_rig.wide_stance = float(boss_phase == 2)
+		var attack := _combat.attack
+		if attack != null:
+			if attack.delay > 0.0:
+				clip = &"keeper_delayed"
+			elif attack.leap > 0.0:
+				clip = &"keeper_leap"
+			elif clip in [&"enemy_thrust", &"stab"]:
+				clip = &"keeper_lunge"
+	_rig.apply_motion(clip, _combat.pose_phase(), local_motion, delta)
 	_combat.resolve_contact()
 	_voice_tick(delta)
 
@@ -1429,14 +1474,19 @@ func _landing_for(target: Vector3) -> Vector3:
 	return landing
 
 
-## One line for the F2 overlay: what the foe is doing and why.
+## The nearest foe's tactical intent and pose diagnostics for F2.
 func debug_line() -> String:
 	var refused := []
 	for id in rejections:
 		refused.append("%s: %s" % [id, rejections[id]])
-	return "%s  %s  %s (%d)  sees %s  token %s  %s" % [title if not title.is_empty() else String(role),
-			Mode.keys()[mode], _intent, _tick - _intent_since, "yes" if _visible else "no",
+	var line := "%s  #%d   %s  %s (%d)  sees %s  token %s  %s" % [
+			title if not title.is_empty() else String(role), get_instance_id(), Mode.keys()[mode],
+			_intent, _tick - _intent_since, "yes" if _visible else "no",
 			"yes" if Director.holds(self) else "no", " · ".join(refused)]
+	line += "\n%s   |   Contact %s" % [_combat.phase_name(), _combat.debug_contact_source()]
+	if _rig.has_method(&"motion_debug_line"):
+		line += "   |   " + _rig.motion_debug_line()
+	return line
 
 
 ## World scale of the body that walks (a grown body's core), for choosing the gait.

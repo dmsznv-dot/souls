@@ -54,10 +54,18 @@ func add_group(id: StringName, center: Vector3, radius: float, wake := Vector2i(
 	groups[id] = {center = center, radius = radius, wake = wake}
 
 
-func add_point(id: String, group: StringName, at: Vector3, yaw: float, kind: StringName, foe: StringName, tint := Color(0, 0, 0, 0)) -> void:
+func add_point(id: String, group: StringName, at: Vector3, yaw: float, kind: StringName, foe: StringName,
+		tint := Color(0, 0, 0, 0), voice_at := Vector3.INF) -> void:
 	var spent: bool = state.get("spent", {}).has(id)
+	var voice_source: Marker3D
+	if voice_at != Vector3.INF:
+		voice_source = Marker3D.new()
+		voice_source.name = "Voice_%s" % id
+		add_child(voice_source)
+		voice_source.global_position = area.to_global(voice_at)
 	points.append({id = id, group = group, at = at, yaw = yaw, kind = kind, foe = foe, tint = tint,
-			state = State.SPENT if spent else State.DORMANT, timer = 0.0, body = null, tries = 0.0})
+			state = State.SPENT if spent else State.DORMANT, timer = 0.0, body = null, tries = 0.0,
+			voice_source = voice_source, voice_in = -1.0})
 
 
 ## Wakes a group at once (a burst near the stone circle, an event). Returns how many rise.
@@ -84,7 +92,7 @@ func wake(group: StringName, count: int = -1) -> int:
 		if i < 2:
 			# The first two of a waking group are heard from the earth (or the doorway) before
 			# they are seen, a few tenths of a second apart; the rest rise silent.
-			_voice_from(point, 0.1 + i * _rng.randf_range(0.28, 0.42))
+			point.voice_in = 0.1 + i * _rng.randf_range(0.28, 0.42)
 		delay += _rng.randf_range(STAGGER.x, STAGGER.y)
 	return n
 
@@ -95,6 +103,7 @@ func reset(keep_spent: bool = false) -> void:
 		if is_instance_valid(point.body):
 			point.body.queue_free()
 		point.body = null
+		point.voice_in = -1.0
 		if not keep_spent or point.state != State.SPENT:
 			point.state = State.DORMANT
 	if not keep_spent:
@@ -128,6 +137,10 @@ func _physics_process(delta: float) -> void:
 	for point in points:
 		match point.state:
 			State.WARNING:
+				if point.voice_in > 0.0:
+					point.voice_in -= delta
+					if point.voice_in <= 0.0:
+						_voice_from(point)
 				point.timer -= delta
 				if point.timer <= 0.0:
 					_try_emerge(point, hero)
@@ -220,12 +233,10 @@ func _note(line: String) -> void:
 		log.pop_front()
 
 
-func _voice_from(point: Dictionary, after: float) -> void:
+func _voice_from(point: Dictionary) -> void:
 	var pool := get_node_or_null(^"/root/Voices")
 	if pool == null or area == null:
 		return
 	var at: Vector3 = area.to_global(point.at) + Vector3(0, -0.4 if point.kind == &"grave" else 1.2, 0)
 	var profile := NpcVoiceProfile.for_role(&"husk")
-	get_tree().create_timer(after).timeout.connect(func() -> void:
-		if is_inside_tree() and point.state == State.WARNING:
-			pool.play(profile, &"emerge", null, at, hash(point.id), 1))
+	pool.play(profile, &"emerge", point.voice_source, at, hash(point.id), 1, point.kind == &"door")

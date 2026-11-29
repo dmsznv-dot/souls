@@ -252,15 +252,23 @@ func attach_torches(root: Node, paced: bool = false) -> void:
 			await get_tree().process_frame
 			if not is_instance_valid(light):
 				continue
-		var crackle := AudioStreamPlayer3D.new()
+		var crackle := attach_torch(light)
+		crackle.play(randf() * 7.0)
+
+
+## The same positional crackle can follow a held torch. Its owner controls playback.
+func attach_torch(source: Node3D, gain_db: float = -6.0) -> AudioStreamPlayer3D:
+	var crackle := source.get_node_or_null(^"Crackle") as AudioStreamPlayer3D
+	if crackle == null:
+		crackle = AudioStreamPlayer3D.new()
 		crackle.name = "Crackle"
 		crackle.stream = _looping(TORCH)
 		crackle.bus = &"Ambience"
 		crackle.unit_size = 2.5
 		crackle.max_distance = 14.0
-		crackle.volume_db = -6.0
-		light.add_child(crackle)
-		crackle.play(randf() * 7.0)
+		crackle.volume_db = gain_db
+		source.add_child(crackle)
+	return crackle
 
 
 func _process(delta: float) -> void:

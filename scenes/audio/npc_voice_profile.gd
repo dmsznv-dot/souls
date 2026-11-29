@@ -2,7 +2,7 @@ class_name NpcVoiceProfile
 extends Resource
 ## How a family of foes sounds (docs/npc-voices.md): its voice bank (assets/audio/voices/<family>/
 ## <cue>_<nn>.wav) and, per cue, its priority, cooldown, chance, gain, reach and pitch. One
-## profile serves every foe of the family; the instance's own state lives in its NpcVoice.
+## profile serves every foe in a role; the instance's own state lives in its NpcVoice.
 ##
 ## Priorities: 6 boss staging, 5 death, 4 urgent telegraph, 3 heavy reaction, 2 notice and
 ## effort, 1 light pain, 0 breath and idle.
@@ -24,6 +24,7 @@ const BASE := {
 	&"emerge": {priority = 2, cooldown = 1.0, chance = 1.0, gain_db = -4.0, reach = 16.0},
 	&"warning": {priority = 4, cooldown = 0.5, chance = 1.0, gain_db = -2.0, reach = 22.0},
 	&"effort": {priority = 2, cooldown = 0.3, chance = 1.0, gain_db = -3.0, reach = 16.0},
+	&"strain": {priority = 2, cooldown = 0.3, chance = 1.0, gain_db = -3.0, reach = 16.0},
 	&"hurt_light": {priority = 1, cooldown = 0.8, chance = 0.4, gain_db = -5.0, reach = 14.0},
 	&"hurt_heavy": {priority = 3, cooldown = 0.4, chance = 1.0, gain_db = -2.0, reach = 16.0},
 	&"guard_break": {priority = 3, cooldown = 0.4, chance = 1.0, gain_db = -2.0, reach = 16.0},
@@ -54,6 +55,7 @@ const ROLES := {
 	&"shield": [&"human", 0.9], &"sentry": [&"sentry", 1.0], &"watchman": [&"human", 1.03],
 	&"hooker": [&"brute", 1.2], &"grown": [&"grown", 1.0], &"gatekeeper": [&"gatekeeper", 1.0],
 }
+const ROLE_CUES := {&"watchman": [&"warning"], &"hooker": [&"strain"]}
 ## Aliases: a cue a family lacks played from another of its banks.
 var alias: Dictionary = {}
 
@@ -61,10 +63,9 @@ static var _cache := {}
 
 
 static func for_role(role: StringName) -> NpcVoiceProfile:
+	if _cache.has(role):
+		return _cache[role]
 	var entry: Array = ROLES.get(role, [&"human", 1.0])
-	var key := "%s@%s" % [entry[0], entry[1]]
-	if _cache.has(key):
-		return _cache[key]
 	var made := NpcVoiceProfile.new()
 	made.family = entry[0]
 	made.pitch = entry[1]
@@ -72,14 +73,15 @@ static func for_role(role: StringName) -> NpcVoiceProfile:
 	made.idle_every = spec.get("idle", Vector2(6.0, 14.0))
 	made.alias = spec.get("alias", {})
 	var overrides: Dictionary = spec.get("overrides", {})
+	var extra: Array = ROLE_CUES.get(role, [])
 	for cue: StringName in BASE:
-		var has: bool = cue in spec["cues"] or made.alias.has(cue)
+		var has: bool = cue in spec["cues"] or cue in extra or made.alias.has(cue)
 		if not has:
 			continue
 		var settings: Dictionary = (BASE[cue] as Dictionary).duplicate()
 		settings.merge(overrides.get(cue, {}), true)
 		made.cues[cue] = settings
-	_cache[key] = made
+	_cache[role] = made
 	return made
 
 

@@ -41,9 +41,9 @@ func active_count() -> int:
 
 
 ## Plays a cue from a voice point (attached: the voice follows the body) or, with `point` null,
-## at a world position (a grave, a doorway before the body is there). Returns what happened.
+## at a world position (a grave). A source behind a closed door is muffled on every camera angle.
 func play(profile: NpcVoiceProfile, cue: StringName, point: Node3D, at: Vector3 = Vector3.ZERO,
-		emitter: int = 0, event: int = -1) -> StringName:
+		emitter: int = 0, event: int = -1, muffled: bool = false) -> StringName:
 	var settings: Dictionary = profile.cues.get(cue, {})
 	var stream: AudioStream = _stream(profile.family, profile.bank(cue)) if not settings.is_empty() else null
 	var where := point.global_position if point != null and point.is_inside_tree() else at
@@ -59,7 +59,7 @@ func play(profile: NpcVoiceProfile, cue: StringName, point: Node3D, at: Vector3 
 		result = &"budget"
 	var bus := BUS
 	if result == &"played":
-		bus = MUFFLED_BUS if _blocked(camera, where) else BUS
+		bus = MUFFLED_BUS if muffled or _blocked(camera, where) else BUS
 		var player := AudioStreamPlayer3D.new()
 		player.stream = stream
 		player.bus = bus

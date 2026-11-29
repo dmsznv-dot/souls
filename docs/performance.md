@@ -24,6 +24,75 @@ First-run shader compilation only shows with empty caches: delete `user://shader
 (macOS: `~/Library/Application Support/Godot/app_userdata/souls/shader_cache`) and, if possible,
 the driver's own shader cache.
 
+## NPC comparison
+
+Run the three courtyard fixtures on the same machine with the Compatibility renderer.
+Each fixture uses the same camera and hero route, warms up for six seconds and samples
+fifteen seconds with VSync disabled. Check the actual viewport in the JSON before comparing
+runs. The fixture fails if its expected fighters or mobile lights drop out of the sample.
+
+```sh
+tools/bench/npc_all.sh /path/to/godot /path/to/after
+# Use a separately imported 207b0f5 checkout with the benchmark and profiling hooks
+# copied in. Keep its gameplay unchanged.
+PROJECT_PATH=/path/to/baseline tools/bench/npc_all.sh /path/to/godot /path/to/before
+```
+
+The JSON gives P95 wall-clock frame time, timing for the underlying duelist rigs, timing for
+foot IK and the number of visible mobile fires. Pose time includes IK. Frame time also
+includes other work such as placing the Grown's grafts. Measure each profile against the
+16.7 ms limit or a maximum increase of 10% from its baseline.
+
+The matched runs used Godot 4.7.2, an Apple M3 Pro and an actual 1280×720 viewport.
+All three met the 16.7 ms target. All eight foes stayed engaged, the Grown stayed
+within 8.64 m of the camera, and both handheld fires stayed lit.
+
+| Fixture | Frame P95, ms, before → after | Pose P95, ms, before → after | Foot IK P95, ms, before → after | Mobile fires |
+| --- | ---: | ---: | ---: | ---: |
+| Eight foes | 9.936 → 9.644 | 0.644 → 0.660 | 0.094 → 0.095 | 0 |
+| Close Grown | 7.852 → 7.879 | 0.289 → 0.109 | 0.030 → 0.016 | 0 |
+| Two torches | 6.644 → 6.331 | 0.217 → 0.244 | 0.027 → 0.029 | 2 |
+
+Matched results with the NPC changes in the same viewport:
+
+| Fixture | Frame P95, ms | Pose P95, ms | Foot IK P95, ms | Mobile fires |
+| --- | ---: | ---: | ---: | ---: |
+| Eight foes | 9.644 | 0.660 | 0.095 | 0 |
+| Close Grown | 7.879 | 0.109 | 0.016 | 0 |
+| Two torches | 6.331 | 0.244 | 0.029 | 2 |
+
+### Movement recordings
+
+Both cameras run the same 355-frame route at 30 fps and output a 640×360 MP4 and stance
+metrics for each family. The historical baseline uses `563da1e`, which adds the recorder's
+scripted motion directly after `2553183`. Watchman and hooker use `207b0f5` as their baseline.
+
+```sh
+tools/records/record_all.sh /path/to/godot /path/to/after
+KINDS="watchman hooker" tools/records/record_all.sh /path/to/godot /path/to/after
+```
+
+| Family | Baseline max stance slip, m |
+| --- | ---: |
+| Husk | 0.144 |
+| Spearman | 0.292 |
+| Crawler | 0.071 |
+| Brute | 0.260 |
+| Torch watchman | 0.000 |
+| Ash hooker | 0.000 |
+
+### Voice recordings
+
+```sh
+tools/records/record_voice_routes.sh /path/to/godot /path/to/voice-takes
+```
+
+The scripted routes take 135 seconds each in real time. They write the game's stereo mix,
+the Music, MobVoice and MobVoiceMuffled stems, and a timestamped pool journal. Use the stems
+and journal to check peaks, left/right placement and music masking. The mix includes the
+master bus limiter. A short duel smoke test captured seven right-of-camera cues and the
+voice stem was 2.47 dB louder on the right by RMS. The mix peaked at −0.8 dBFS.
+
 ## What keeps frames even
 
 | Area | What happens |

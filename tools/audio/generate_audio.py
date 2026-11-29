@@ -687,6 +687,35 @@ def impact_sfx() -> None:
     write("sfx/exhausted", normalize(fade(gasp), -10))
 
 
+def forest_ambush() -> None:
+    """Leaves and dry branches break as the foes leap; their cries come from the foes."""
+    local = np.random.default_rng(2231)
+    length = int(0.72 * SR)
+    burst = np.zeros(length)
+    leaves_len = int(0.6 * SR)
+    leaves = bp(local.standard_normal(leaves_len), 700, 5000) * env_adsr(leaves_len, 0.01, 0.15, 0.4, 0.3)
+    place(burst, leaves, 0.0, 0.8)
+    for _ in range(6):
+        snap_len = int(0.03 * SR)
+        snap = hp(local.standard_normal(snap_len), 1200) * exp_decay(snap_len, 0.006)
+        place(burst, snap, local.uniform(0, 0.35), local.uniform(0.5, 1.0))
+    write("sfx/ambush", normalize(fade(burst), -7))
+
+
+def hook_scrape() -> None:
+    """An irregular iron rasp over stone with a few hard grains in the pull."""
+    local = np.random.default_rng(2241)
+    length = int(0.34 * SR)
+    texture = local.standard_normal(length)
+    rasp = bp(texture, 590, 3100) + bp(texture, 3370, 7400) * 0.22
+    rasp *= env_adsr(length, 0.022, 0.07, 0.56, 0.105)
+    for at, gain in [(0.05, 0.5), (0.134, 0.7), (0.213, 0.42)]:
+        chip_len = int(0.04 * SR)
+        chip = bp(local.standard_normal(chip_len), 780, 4900) * exp_decay(chip_len, 0.008)
+        place(rasp, chip, at, gain)
+    write("sfx/hook_scrape", normalize(fade(rasp), -6))
+
+
 def forest_audio() -> None:
     """The Thornwood: night ambience, a sparse exploration score, portal, ambush and bonfire."""
     local = np.random.default_rng(777)
@@ -769,17 +798,7 @@ def forest_audio() -> None:
     place(rush, thump(1.4, 70, 25, 0.5), 0.3, 1.2)
     write("sfx/portal_enter", normalize(fade(reverb(rush, 2.0, 0.35, 5000), 0.005, 0.5), -2))
 
-    # Ambush: branches snapping and leaves thrashing, then a low snarl.
-    length = int(1.4 * SR)
-    burst = np.zeros(length)
-    place(burst, bp(noise(int(0.6 * SR)), 700, 5000) * env_adsr(int(0.6 * SR), 0.01, 0.15, 0.4, 0.3), 0.0, 0.8)
-    for k in range(6):
-        snap_len = int(0.03 * SR)
-        place(burst, hp(noise(snap_len), 1200) * exp_decay(snap_len, 0.006), local.uniform(0, 0.35), local.uniform(0.5, 1.0))
-    growl_len = int(0.9 * SR)
-    growl = saw(55, 0.9) * (0.6 + 0.4 * np.sin(2 * np.pi * 23 * t_axis(0.9))) * env_adsr(growl_len, 0.1, 0.2, 0.6, 0.4)
-    place(burst, lp(growl, 600), 0.25, 0.5)
-    write("sfx/ambush", normalize(fade(burst), -3))
+    forest_ambush()
 
     # Bonfire kindling: a whoomp of catching flame and a low warm chord.
     length = int(3.0 * SR)
@@ -1046,3 +1065,4 @@ if __name__ == "__main__":
     forest_audio()
     thornwood_sfx()
     zones_audio()
+    hook_scrape()

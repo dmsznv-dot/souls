@@ -19,10 +19,19 @@ var _label: Label
 var _log: FileAccess
 var _last_physics_frames: int
 var _hitches: int
+var _profile_requested := false
+var _pose_usec := 0
+var _ik_usec := 0
+## CPU time spent building all rig poses this frame, including the foot solve.
+var pose_ms := 0.0
+var ik_ms := 0.0
+var pose_sampling := false
 
 
 func _ready() -> void:
 	layer = 100
+	_profile_requested = OS.get_cmdline_user_args().has("--pose-metrics")
+	pose_sampling = _profile_requested
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_label = Label.new()
 	_label.visible = false
@@ -49,9 +58,15 @@ func mark(label: StringName) -> void:
 	_marks[_frame].append(String(label))
 
 
+func sample_pose(total_usec: int, ik_usec: int) -> void:
+	_pose_usec += total_usec
+	_ik_usec += ik_usec
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F4:
 		_label.visible = not _label.visible
+		pose_sampling = _label.visible or _profile_requested
 
 
 func _process(_delta: float) -> void:
@@ -61,6 +76,10 @@ func _process(_delta: float) -> void:
 	_frame += 1
 	var physics_steps := Engine.get_physics_frames() - _last_physics_frames
 	_last_physics_frames = Engine.get_physics_frames()
+	pose_ms = _pose_usec / 1000.0
+	ik_ms = _ik_usec / 1000.0
+	_pose_usec = 0
+	_ik_usec = 0
 	var median := _median()
 	if _times.size() >= 30 and ms > maxf(MIN_HITCH_MS, median * 1.8):
 		_hitches += 1
@@ -84,8 +103,9 @@ func _process(_delta: float) -> void:
 		if f < _frame - 3:
 			_marks.erase(f)
 	if _label.visible:
-		_label.text = "%.0f fps  ·  %.1f ms (median %.1f)  ·  %d hitches\n%s" % [
-			Engine.get_frames_per_second(), ms, median, _hitches, "\n".join(_recent)]
+		_label.text = "%.0f fps  ·  %.1f ms (median %.1f)  ·  %d hitches\nPose %.2f ms  ·  Foot IK %.2f ms  ·  Mobile fire lights %d\n%s" % [
+			Engine.get_frames_per_second(), ms, median, _hitches, pose_ms, ik_ms,
+			LightBudget.active_mobile_fires(), "\n".join(_recent)]
 
 
 func _median() -> float:

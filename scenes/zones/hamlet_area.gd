@@ -224,7 +224,8 @@ func _init() -> void:
 		[&"spearman", Vector3(10.0, 0.0, -59.0), 0.0, ash],
 		[&"spearman", Vector3(17.0, ROOF_Y + 0.2, -60.0), PI, ash],
 		[&"shieldbearer", Vector3(-3.0, 0.0, -70.5), PI * 0.5, ash],
-		# A patrol with a torch: its light on the walls is seen before its face.
+		# One torch just inside the gate, another round the corner deeper in town.
+		[&"watchman", Vector3(1.0, 0.0, GATE_Z - 4.0), PI, ash],
 		[&"watchman", Vector3(-6.0, 0.0, -45.0), 0.0, ash],
 	]
 
@@ -438,7 +439,7 @@ func _house_collision(name: StringName) -> void:
 		var outward := _door_out(door[0])
 		var yaw := atan2(outward.x, outward.z)
 		_doors["%s_%s" % [name, door[0]]] = {hinge = hinge[0] + outward * 0.05, yaw = yaw - PI * 0.5, out = outward,
-				spawn = hinge[1] + outward * 1.1, leaf = null, house = name}
+				spawn = hinge[1] + outward * 1.1, voice = hinge[1] - outward * 0.75 + Vector3.UP * 1.2, leaf = null, house = name}
 
 
 func _door_point(r: Rect2, door: Array) -> Array:
@@ -988,7 +989,8 @@ func _emergence() -> void:
 		if not door_groups.has(spec.house):
 			continue
 		var kind: StringName = &"husk" if spec.house != &"h2" else &"shieldbearer"
-		emergence.add_point("door_%s" % key, door_groups[spec.house], spec.spawn, atan2(spec.out.x, spec.out.z) + PI, &"door", kind, tint)
+		emergence.add_point("door_%s" % key, door_groups[spec.house], spec.spawn,
+				atan2(spec.out.x, spec.out.z) + PI, &"door", kind, tint, spec.voice)
 	# Corners: a spearman steps out from behind the corner by the long house, a crawler from
 	# the alley's end, a husk from the back yard's shed.
 	emergence.add_point("corner_long_house", &"corner", Vector3(-1.5, 0, -45.0), PI * 0.5, &"corner", &"spearman", tint)
@@ -1004,7 +1006,7 @@ func _physics_process(delta: float) -> void:
 	_watch_fight(delta)
 	if emergence == null:
 		return
-	# A door a foe is about to push open swings as the warning; a door stays open once used.
+	# The warning comes through the shut door. It swings open as the foe steps out.
 	for point: Dictionary in emergence.points:
 		if point.kind != &"door":
 			continue
@@ -1014,7 +1016,7 @@ func _physics_process(delta: float) -> void:
 		var leaf = _doors[key].leaf
 		if not is_instance_valid(leaf):
 			continue
-		var open: bool = point.state != Emergence.State.DORMANT
+		var open: bool = point.state in [Emergence.State.EMERGING, Emergence.State.ACTIVE, Emergence.State.SPENT]
 		var target: float = _doors[key].yaw + (1.6 if open else 0.0)
 		leaf.rotation.y = lerp_angle(leaf.rotation.y, target, 0.12)
 

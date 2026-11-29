@@ -92,8 +92,9 @@ the holds off.
 ## Stage 4: the torch watchman and the ash hooker
 
 **Torch watchman** (`scenes/expedition/enemies/watchman.tscn`, role `watchman`): a patrol at
-the road's end before the bonfire's clearing (forest `POSTS`, about 18 m from the fire) and in
-the hamlet's streets. 1.8 m/s, 45 health; a short watch blade in the right hand, a torch in
+the road's end before the bonfire's clearing (forest `POSTS`, about 18 m from the fire). In
+the hamlet, one watchman stands just inside the gate and another patrols a corner. Speed
+1.8 m/s, 45 health, a short watch blade in the right hand, a torch in
 the left (`rig.offhand = &"torch"`).
 
 - The torch is carried forward and low on the walk and lifted 25 cm when alert or when the
@@ -104,7 +105,8 @@ the left (`rig.offhand = &"torch"`).
 - **Torch swing** (21/7/33 ticks, 1.1-2.0 m): the light cut mirrored, the left arm leading; the
   torch is what strikes (`blade_segment()` returns the torch while the swing lasts).
   **Blade cut** (24/6/30, 1.1-1.8 m) with the torch held high.
-- The torch goes out when its bearer dies and catches again if it rises.
+- The torch's positional crackle follows the head and stops when the flame goes out with
+  its bearer. Raising the torch for a swing has a sharp intake of breath.
 
 **Ash hooker** (`scenes/expedition/enemies/hooker.tscn`, role `hooker`): on the downs' cross
 path between the ridge and the hollow. 2.0 m/s, 70 health, scaled 1.08, a two-handed ash pole
@@ -112,6 +114,7 @@ with an iron hook (`SoulsWeapon.Form.HOOK`, 1.8 m; only the head cuts).
 
 - **Drag** (33/8/42 ticks, 1.8-3.0 m): both hands high on the right, the hook's point up, then
   the pole drawn down and across to the left with a step (about 0.6 m) that pulls the hook in.
+  A sustained strain comes from the hooker as it pulls, with a separate scrape at the hook tip.
 - **Flank return** (39/10/48, 1.5-2.6 m) at a hero on its flank: a wide sweep, the body turning
   110 degrees toward that side as it cuts.
 - Tactics: works its distance (2.2-3.0 m), does not back off; turns with visible steps.

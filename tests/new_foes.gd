@@ -19,6 +19,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _test_torch()
+	await _test_hook_audio()
 	for move: Array in [[WATCHMAN, "heavy", "torch swing", 1.6, 0.0], [WATCHMAN, "light", "torch-bearer's blade", 1.4, 0.0],
 			[HOOKER, "light", "hook drag", 2.4, 0.0], [HOOKER, "flank", "hook's flank return", 2.3, 1.0]]:
 		await _test_move(move[0], move[1], move[2], move[3], move[4])
@@ -97,10 +98,16 @@ func _test_torch() -> void:
 	_check(fire != null and fire.is_lit(), "the watchman carries a lit torch")
 	if fire == null:
 		return
+	var crackle := fire.get_node_or_null(^"WatchFire/Crackle") as AudioStreamPlayer3D
+	_check(crackle != null and crackle.playing and crackle.bus == &"Ambience",
+			"the held flame carries its own positional crackle")
 	var worst := 0.0
 	var tilt := 0.0
 	var combat: Node = foe.get_node("Combat")
 	combat.start_attack(combat.heavy_attack)
+	var serial: int = combat.action_serial
+	var voice: NpcVoice = foe.voice
+	var pool := root.get_node(^"Voices")
 	var struck_with_torch := false
 	for i in 50:
 		await physics_frame
@@ -111,21 +118,68 @@ func _test_torch() -> void:
 			struck_with_torch = true
 	_check(worst < 0.02 and tilt < 0.01, "the flame rides on the torch's head (%.3f m) and stays upright as the hand swings (%.3f rad)" % [worst, tilt])
 	_check(struck_with_torch, "in a torch swing the torch is what strikes")
+	var warnings: Array = pool.journal.filter(func(e: Dictionary) -> bool:
+		return e.emitter == voice.life_id and e.event == serial and e.cue == &"warning" and e.result == &"played")
+	_check(warnings.size() == 1, "one sharp inhale accompanies the raised torch")
 	var light: Light3D = fire.get("light")
 	_check(light != null and light.omni_range >= 3.5 and light.omni_range <= 5.0, "the torch lights its surroundings (range %.1f m)" % (light.omni_range if light else 0.0))
+	for i in 17:
+		await physics_frame
+	var blade := combat.light_attack.duplicate() as DuelAttack
+	blade.windup = 0.55
+	var blade_started: bool = combat.start_attack(blade)
+	serial = combat.action_serial
+	await physics_frame
+	await physics_frame
+	_check(blade_started and not pool.journal.any(func(e: Dictionary) -> bool:
+		return e.emitter == voice.life_id and e.event == serial and e.cue == &"warning"),
+		"the torch inhale stays with the torch swing even if a sword windup is long")
 	combat.health = 1.0
 	combat.receive_attack(hero.get_node("Combat"), load("res://scenes/duel/combat/heavy.tres"))
 	for i in 120:
 		await physics_frame
 	_check(not fire.is_lit(), "the torch goes out when its bearer dies")
+	_check(crackle != null and not crackle.playing, "the crackle stops when the torch goes out")
+
+
+func _test_hook_audio() -> void:
+	var foe := await _arena(HOOKER, 2.4)
+	var scrape := foe.find_child("HookScrape", true, false) as AudioStreamPlayer3D
+	_check(scrape != null and scrape.get_parent().name == &"BladeTip" and scrape.bus == &"SFX",
+			"the hook has a separate positional scrape at its tip")
+	if scrape == null:
+		return
+	var combat: Node = foe.get_node("Combat")
+	combat.start_attack(combat.light_attack)
+	var serial: int = combat.action_serial
+	var voice: NpcVoice = foe.voice
+	var pool := root.get_node(^"Voices")
+	var scraped_early := false
+	var scraped_in_pull := false
+	for i in 55:
+		await physics_frame
+		if scrape.playing:
+			if combat.action_age < combat.light_attack.windup:
+				scraped_early = true
+			else:
+				scraped_in_pull = true
+	var cues: Array = pool.journal.filter(func(e: Dictionary) -> bool:
+		return e.emitter == voice.life_id and e.event == serial and e.result == &"played")
+	_check(cues.size() == 1 and cues[0].cue == &"strain", "the hook pull uses one sustained strain")
+	_check(scraped_in_pull and not scraped_early, "the hook scrapes as it draws down")
 
 
 func _test_posts() -> void:
-	var hamlet_specs: Array = load("res://scenes/zones/hamlet_area.gd").new().foes_spec
-	_check(hamlet_specs.any(func(s: Array) -> bool: return s[0] == &"watchman"), "a torch watchman patrols the hamlet")
+	var hamlet := load("res://scenes/zones/hamlet_area.gd").new() as Node
+	var hamlet_specs: Array = hamlet.get("foes_spec")
+	var guards := hamlet_specs.filter(func(s: Array) -> bool: return s[0] == &"watchman")
+	_check(guards.size() == 2 and guards.any(func(s: Array) -> bool: return absf(s[1].z - hamlet.GATE_Z) < 6.0),
+			"two torch watchmen patrol the hamlet, with one by the gate")
+	hamlet.free()
 	var downs := load("res://scenes/zones/barrows_area.gd").new() as Node
 	var downs_specs: Array = downs.get("foes_spec")
 	_check(downs_specs.any(func(s: Array) -> bool: return s[0] == &"hooker"), "an ash hooker keeps the downs' cross path")
+	downs.free()
 	change_scene_to_file("res://scenes/forest/forest.tscn")
 	await scene_changed
 	var area: Node = current_scene.get_node("Area")

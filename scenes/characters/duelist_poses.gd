@@ -101,6 +101,34 @@ const CHALLENGE := {
 	"ArmL":Vector3(-6,-4,-42), "ElbowL":Vector3(19,0,0), "Cape":Vector3(-17,0,8)
 }
 
+## Gatekeeper silhouettes read before the sword leaves its guard.
+const KEEPER_DELAY := {
+	"Chest": Vector3(24,-28,-9), "Head": Vector3(-23,19,0), "Pelvis": Vector3(7,-12,0),
+	"ThighR": Vector3(4,0,4), "ShinR": Vector3(-11,0,0), "Cape": Vector3(-18,0,10),
+}
+const KEEPER_LUNGE := {
+	"Chest": Vector3(-9,-53,6), "Head": Vector3(-2,41,0), "Pelvis": Vector3(-6,-36,3),
+	"ThighR": Vector3(29,0,8), "ShinR": Vector3(-39,0,0), "FootR": Vector3(13,0,0),
+	"ThighL": Vector3(3,0,-5), "ShinL": Vector3(-12,0,0),
+}
+const KEEPER_CROUCH := {
+	"Chest": Vector3(-27,-7,0), "Head": Vector3(19,7,0), "Pelvis": Vector3(-15,0,0),
+	"ThighR": Vector3(54,0,11), "ThighL": Vector3(52,0,-11),
+	"ShinR": Vector3(-82,0,0), "ShinL": Vector3(-82,0,0),
+	"FootR": Vector3(24,0,0), "FootL": Vector3(24,0,0),
+}
+const KEEPER_BRACE := {
+	"ThighR": Vector3(23,0,13), "ThighL": Vector3(23,0,-13),
+	"ShinR": Vector3(-39,0,0), "ShinL": Vector3(-39,0,0),
+	"FootR": Vector3(16,0,0), "FootL": Vector3(16,0,0),
+}
+## The Grown-Together's hanging arms stay folded while their mounts sway with the core.
+const GRAFT_ARMS := {
+	"ArmR": Vector3(17,0,4), "ArmL": Vector3(14,0,-6),
+	"ElbowR": Vector3(67,-11,0), "ElbowL": Vector3(74,9,0),
+	"HandR": Vector3(-34,5,0), "HandL": Vector3(-27,-8,0),
+}
+
 ## Legs of the running, rolling and jumping attacks (merged over the upper body of a cut).
 ## Driving off the back foot out of a run: trunk forward, the rear leg pushing.
 const LEG_PUSH := {
@@ -150,17 +178,26 @@ static func create(skeleton: Skeleton3D) -> AnimationLibrary:
 			[.72,follow_back,Vector3(-.035,-.06,-.075)],[.88,BACKHAND_OUT,-.024],[1,{}]])
 	_add(lib,skeleton,&"enemy_slash",[[0,{}],[.29,WIND_SLASH,-.04],[.44,load_slash,Vector3(.048,-.07,.035)],
 			[.59,CUT_ACROSS,Vector3(-.022,-.048,-.067)],[.74,follow_slash,Vector3(-.055,-.082,-.073)],[1,{}]])
-	_add(lib,skeleton,&"heavy",[[0,{}],[.22,WIND_HIGH,Vector3(.03,-.046,.015)],
+	var overhead := [[0,{}],[.22,WIND_HIGH,Vector3(.03,-.046,.015)],
 			[.44,load_high,Vector3(.055,-.015,.042)],[.61,CUT_DOWN,Vector3(-.04,-.105,-.08)],
-			[.73,follow_down,Vector3(-.049,-.133,-.084)],[.86,CUT_DOWN,-.075],[1,{}]])
-	_add(lib,skeleton,&"enemy_thrust",[[0,{}],[.30,DRAW_BACK,-.037],[.44,DRAW_BACK,Vector3(.043,-.075,.07)],
+			[.73,follow_down,Vector3(-.049,-.133,-.084)],[.86,CUT_DOWN,-.075],[1,{}]]
+	_add(lib,skeleton,&"heavy",overhead)
+	var thrust := [[0,{}],[.30,DRAW_BACK,-.037],[.44,DRAW_BACK,Vector3(.043,-.075,.07)],
 			[.56,LUNGE,Vector3(-.028,-.11,-.12)],[.66,LUNGE,Vector3(-.045,-.126,-.14)],
-			[.78,LUNGE,-.072],[1,{}]])
+			[.78,LUNGE,-.072],[1,{}]]
+	_add(lib,skeleton,&"enemy_thrust",thrust)
+	# The windup occupies 0.00–0.44, so each cue reaches its key in the first 30%.
+	_add(lib,skeleton,&"keeper_delayed",[[0,{}],[.12,KEEPER_DELAY,.008]] + overhead.slice(1))
+	_add(lib,skeleton,&"keeper_lunge",[[0,{}],[.12,KEEPER_LUNGE,Vector3(.045,-.055,.025)]] + thrust.slice(1))
+	_add(lib,skeleton,&"keeper_leap",[[0,{}],[.12,KEEPER_CROUCH,-.19]] + overhead.slice(1))
+	var graft_rest := GRAFT_ARMS.merged({"Chest":Vector3(-14,5,9),"Head":Vector3(16,-11,-12),
+			"ThighR":Vector3(11,0,7),"ThighL":Vector3(21,0,-7),"ShinR":Vector3(-37,0,0),"ShinL":Vector3(-26,0,0)})
+	_add(lib,skeleton,&"graft_rest",[[0,graft_rest],[1,graft_rest]])
 	_add(lib,skeleton,&"enemy_throw",[[0,{}],[.29,THROW_AIM,-.03],
 			[.44,THROW_AIM,Vector3(.046,-.052,.059)],[.53,THROW_RELEASE,Vector3(-.028,-.035,-.079)],
 			[.68,follow_slash,Vector3(-.045,-.092,-.081)],[1,{}]])
 	_add(lib,skeleton,&"boss_phase",[[0,{}],[.22,OATH,-.102],[.41,OATH,-.125],
-			[.65,CHALLENGE,.025],[.79,CHALLENGE,.012],[.93,DEFEND,-.055],[1,{}]])
+			[.65,CHALLENGE,.025],[.79,CHALLENGE,.012],[.93,DEFEND.merged(KEEPER_BRACE,true),-.075],[1,KEEPER_BRACE,-.075]])
 	# Body timelines shared by attacks whose blade paths are aliased in the rig.
 	for alias: Array in [[&"stab", &"enemy_thrust"], [&"light_c", &"enemy_thrust"], [&"cast", &"enemy_thrust"],
 			[&"dash_slash", &"light"], [&"slam", &"heavy"], [&"nova", &"heavy"], [&"spin_slash", &"light"],

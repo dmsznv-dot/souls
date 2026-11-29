@@ -18,6 +18,7 @@ var _focus: ProgressBar
 @onready var _stamina: ProgressBar = %Stamina
 @onready var _group_status: Label = %GroupStatus
 @onready var _notice: Label = %Notice
+@onready var _debug: Label = %Debug
 @onready var _result: PanelContainer = %Result
 @onready var _result_title: Label = %ResultTitle
 
@@ -70,12 +71,16 @@ func _process(delta: float) -> void:
 	_notice.visible = _notice_time > 0.0
 	%OpponentName.visible = false
 	%OpponentHealth.visible = false
+	if _debug.visible:
+		_debug.text = HudUtil.combat_debug_text($Player)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"restart_duel") and fallen:
 		rise()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"combat_debug"):
+		_debug.visible = not _debug.visible
 
 
 func _on_defeated() -> void:

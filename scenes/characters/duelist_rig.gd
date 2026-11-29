@@ -63,7 +63,7 @@ const STRIKE_CLIPS: Array[StringName] = [&"light", &"light_b", &"light_c", &"hea
 		&"torch_swing", &"hook_drag", &"hook_flank",
 		&"run_sweep", &"roll_thrust", &"roll_rise", &"jump_strike",
 		&"enemy_thrust", &"stab", &"dash_slash", &"slam", &"zombie_scratch", &"melee_hook", &"punch_cross",
-		&"spin_slash", &"leap_slam"]
+		&"spin_slash", &"leap_slam", &"keeper_delayed", &"keeper_lunge", &"keeper_leap"]
 ## Attack clips that borrow another clip's blade path.
 const SWING_ALIAS := {
 	&"enemy_slash": &"light", &"stab": &"enemy_thrust", &"light_c": &"enemy_thrust", &"cast": &"enemy_thrust",
@@ -72,6 +72,7 @@ const SWING_ALIAS := {
 	&"run_cleave": &"heavy", &"run_thrust": &"enemy_thrust", &"run_sweep": &"light",
 	&"roll_thrust": &"enemy_thrust", &"roll_rise": &"rising_cut", &"jump_strike": &"heavy",
 	&"hook_flank": &"light",
+	&"keeper_delayed": &"heavy", &"keeper_lunge": &"enemy_thrust", &"keeper_leap": &"heavy",
 }
 ## Attacks that grow out of a run, a roll or a jump: blended in over longer, from the pose the
 ## body is in, so there is no cut between the movement and the blow.
@@ -158,6 +159,9 @@ const SHOULDER_CARRY := [Vector3(0.2, 1.2, -0.27), Vector3(0.08, 0.6, 0.8), Vect
 ## Set by the body controller: true while locked on, guarding or fighting. Heavy two-handers
 ## come off the shoulder into the two-handed stance.
 var guard_up := true
+## Bend and spread the legs under the normal gait after a boss changes stance.
+var wide_stance := 0.0
+var show_strike_trail := true
 var _carry := 0.0
 
 @onready var skeleton: Skeleton3D = $Skeleton3D
@@ -187,8 +191,12 @@ var _glance_timer := 2.0
 var _twitch := Vector3.ZERO
 var _twitch_bone := &"Head"
 var _twitch_timer := 2.0
+const SECONDARY_DISTANCE := 28.0
+var _secondary_elapsed := 0.0
 var _bad_stance := 0.0
 var _body_clock := 0.0
+var _pose_ik_usec := 0
+@onready var _perf := get_node_or_null(^"/root/Perf")
 ## The last blow taken: the direction it pushed the body (local: x right, y forward), what it
 ## did, and how long ago. A blow that does not break poise only jolts the chest and the near
 ## shoulder for 4-8 ticks; a reaction leans the body away from where the blow came from.
@@ -202,6 +210,8 @@ var accent_kinds: Array[StringName] = []
 var _accent: StringName = &""
 var _accent_age := 99.0
 var _accent_in := 4.0
+var _accent_weight := 0.0
+var _accent_side := 1.0
 ## Stride warp last applied to the thighs (1 = the clip's own swing).
 var stride_warp := 1.0
 var blend_start: Array[Quaternion] = []
@@ -1001,6 +1011,7 @@ func _build_torch() -> void:
 	torch_fire.profile = &"torch"
 	torch_fire.top_level = true
 	add_child(torch_fire)
+	torch_fire.light.add_to_group(&"mobile_fire_lights")
 	# The fire node only moves, never turns: particles held in its space follow a swung torch
 	# (no flame left hanging in the air behind it) and still rise straight up.
 	for part in torch_fire.find_children("*", "CPUParticles3D", false, false):
@@ -1054,6 +1065,14 @@ func blade_segment() -> PackedVector3Array:
 	var grip := hand * _weapon_root.transform
 	return PackedVector3Array([grip * _blade_base.position, grip * _blade_tip.position])
 
+func contact_source() -> StringName:
+	if _torch != null and LEFT_SWINGS.has(last_clip):
+		return &"torch"
+	if _blade_tip == null or not _blade_tip.is_inside_tree():
+		return &"reach fallback"
+	return &"claws" if weapon != null and weapon.form == SoulsWeapon.Form.CLAW else &"weapon"
+
+
 ## Leans the upper body into acceleration. x = sideways, y = forward.
 func set_lean(value: Vector2) -> void:
 	lean = value
@@ -1085,9 +1104,41 @@ func track_velocity(velocity: Vector3, delta: float, busy: bool) -> void:
 func absorb(strength: float) -> void:
 	_dip = maxf(_dip, clampf(strength, 0.0, 1.0))
 
+## Start the next pose without carrying momentum or a blend from the previous encounter.
+func reset_motion() -> void:
+	plant_reset()
+	last_clip = &""
+	blend_remaining = 0.0
+	gait_clock = 0.0
+	breath_clock = 0.0
+	stride = Vector2.ZERO
+	stride_warp = 1.0
+	lean = Vector2.ZERO
+	drive = 0.0
+	skid = 0.0
+	_dip = 0.0
+	_last_velocity = Vector3.ZERO
+	_was_still = true
+	_last_yaw = NAN
+	_turning = 0.0
+	_look = Vector2.ZERO
+	_twitch = Vector3.ZERO
+	_accent = &""
+	_accent_age = 99.0
+	_accent_weight = 0.0
+	_secondary_elapsed = 0.0
+	_react_outcome = &""
+	_react_age = 99.0
+	_body_clock = 0.0
+	_ground_settled = false
+	_body_points.clear()
+	_trail.clear()
+
 func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: float) -> void:
 	if skeleton == null:
 		return
+	var pose_start := Time.get_ticks_usec() if _perf != null and _perf.pose_sampling else -1
+	_pose_ik_usec = 0
 	phase = clampf(phase, 0.0, 1.0)
 	var action_clip := clip
 	clip = _clip_for(clip)
@@ -1167,9 +1218,11 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		skeleton.set_bone_pose_rotation(chest, (tilt * Basis(skeleton.get_bone_pose_rotation(chest))).get_rotation_quaternion())
 	if clip == &"locomotion":
 		_posture(delta)
+	var secondary_delta := _secondary_step(delta)
 	if clip not in [&"dead", &"knockdown", &"roll"]:
-		_head_and_twitch(clip, delta)
+		_head_and_twitch(clip, secondary_delta)
 	_reactions(clip, phase, delta)
+	_accents(clip, secondary_delta)
 	if clip == &"winded":
 		# Spent after a string: shoulders drop and the chest heaves.
 		var heave := 0.5 + 0.5 * sin(_body_clock * 11.0)
@@ -1195,8 +1248,10 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		_jaw.rotation.x = lerpf(_jaw.rotation.x, open, 1.0 - exp(-18.0 * delta))
 	var segment := blade_segment()
 	if segment.size() == 2:
-		var cutting := clip in STRIKE_CLIPS and phase > 0.38 and phase < 0.76
+		var cutting := show_strike_trail and clip in STRIKE_CLIPS and phase > 0.38 and phase < 0.76
 		_trail.sample(segment[0], segment[1], cutting, delta)
+	if pose_start >= 0:
+		_perf.sample_pose(Time.get_ticks_usec() - pose_start, _pose_ik_usec)
 
 func _jump(phase: float) -> void:
 	# Overlap the three source clips so contact and flight meet without a pose cut.
@@ -1354,6 +1409,14 @@ func _locomote(motion: Vector2, delta: float) -> void:
 		_rotate_bone("Pelvis", Vector3(0.06 * back, 0.0, 0.0))
 		var drop_back := skeleton.get_bone_pose_position(0)
 		skeleton.set_bone_pose_position(0, drop_back + Vector3(0, -0.04 * back, 0.03 * back))
+	if wide_stance > 0.0:
+		# Bend and spread before grounding and IK so the wider steps still carry weight.
+		_rotate_bone("ThighL", Vector3(0.28, 0.0, -0.16) * wide_stance)
+		_rotate_bone("ThighR", Vector3(0.28, 0.0, 0.16) * wide_stance)
+		_rotate_bone("ShinL", Vector3(-0.48, 0.0, 0.0) * wide_stance)
+		_rotate_bone("ShinR", Vector3(-0.48, 0.0, 0.0) * wide_stance)
+		_rotate_bone("FootL", Vector3(0.20, 0.0, 0.0) * wide_stance)
+		_rotate_bone("FootR", Vector3(0.20, 0.0, 0.0) * wide_stance)
 	# The supporting boot sets the standing height after the change in limb lengths.
 	var sole := INF
 	for foot in ["FootL","FootR"]:
@@ -1410,12 +1473,44 @@ func _posture(delta: float) -> void:
 		var pelvis := skeleton.get_bone_pose_position(0)
 		skeleton.set_bone_pose_position(0, pelvis + Vector3(0.022 * sway, 0.0, 0.0))
 
-## The head follows what the body watches: a foe that sees the hero keeps its eyes on him
-## (turning the head up to 60 degrees, the chest a little with it); one that does not glances
-## about now and then. Husks twitch: a sudden jerk of the head, a shoulder or an arm that dies out.
+## The far rig samples decorative layers at half the physics rate. The sampled offsets
+## are still applied to every fresh pose, so a skipped sample cannot snap a bone to neutral.
+func _secondary_step(delta: float) -> float:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if _secondary_elapsed == 0.0 and camera != null and (
+			camera.global_position.distance_squared_to(global_position) > SECONDARY_DISTANCE * SECONDARY_DISTANCE):
+		_secondary_elapsed = delta
+		return 0.0
+	var elapsed := delta + _secondary_elapsed
+	_secondary_elapsed = 0.0
+	return elapsed
+
+
+## The head follows the hero or glances about; husks also twitch.
 func _head_and_twitch(clip: StringName, delta: float) -> void:
 	if _traits.is_empty() and look_target == Vector3.INF:
 		return
+	if delta > 0.0:
+		_update_look(delta)
+		if _traits.get("twitch", false):
+			_twitch_timer -= delta
+			if _twitch_timer <= 0.0:
+				_twitch_timer = _rng.randf_range(0.7, 3.4)
+				_twitch_bone = [&"Head", &"Head", &"Chest", &"ArmL", &"ArmR", &"ElbowL"][_rng.randi() % 6]
+				_twitch = Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)).normalized() * _rng.randf_range(0.22, 0.5)
+			_twitch *= exp(-8.0 * delta)
+
+	if clip == &"locomotion":
+		# The chest turns with the head on the move. In a strike it would steer the blade.
+		_rotate_bone("Chest", Vector3(0.0, _look.x * 0.25, 0.0))
+	var head := skeleton.find_bone("Head")
+	skeleton.set_bone_pose_rotation(head, (Basis(Vector3.UP, _look.x * 0.75) * Basis(Vector3.RIGHT, _look.y) *
+			Basis(skeleton.get_bone_pose_rotation(head))).get_rotation_quaternion())
+	if clip == &"locomotion" and _twitch.length_squared() > 0.000025:
+		_rotate_bone(_twitch_bone, _twitch)
+
+
+func _update_look(delta: float) -> void:
 	var goal := Vector2.ZERO
 	if look_target != Vector3.INF:
 		var head_at := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("Head")).origin)
@@ -1429,27 +1524,8 @@ func _head_and_twitch(clip: StringName, delta: float) -> void:
 			_glance_timer = _rng.randf_range(1.2, 4.5)
 			_glance = Vector2.ZERO if _rng.randf() < 0.4 else Vector2(_rng.randf_range(-0.75, 0.75), _rng.randf_range(-0.15, 0.1))
 		goal = _glance
-	# Eased like a spring-damped head: quick to start, soft to settle.
 	_look = _look.lerp(goal, 1.0 - exp(-7.0 * delta))
-	var head := skeleton.find_bone("Head")
-	var chest := skeleton.find_bone("Chest")
-	if clip == &"locomotion":
-		# The chest turns a little with the head only on the move: in a strike its twist would
-		# carry the weapon arm off the calibrated blade path.
-		skeleton.set_bone_pose_rotation(chest, (Basis(Vector3.UP, _look.x * 0.25) * Basis(skeleton.get_bone_pose_rotation(chest))).get_rotation_quaternion())
-	skeleton.set_bone_pose_rotation(head, (Basis(Vector3.UP, _look.x * 0.75) * Basis(Vector3.RIGHT, _look.y) *
-			Basis(skeleton.get_bone_pose_rotation(head))).get_rotation_quaternion())
-	if not _traits.get("twitch", false):
-		return
-	_twitch_timer -= delta
-	if _twitch_timer <= 0.0:
-		_twitch_timer = _rng.randf_range(0.7, 3.4)
-		_twitch_bone = [&"Head", &"Head", &"Chest", &"ArmL", &"ArmR", &"ElbowL"][_rng.randi() % 6]
-		_twitch = Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)).normalized() * _rng.randf_range(0.22, 0.5)
-	_twitch *= exp(-8.0 * delta)
-	if clip == &"locomotion" and _twitch.length() > 0.005:
-		var bone := skeleton.find_bone(_twitch_bone)
-		skeleton.set_bone_pose_rotation(bone, (Basis.from_euler(_twitch) * Basis(skeleton.get_bone_pose_rotation(bone))).get_rotation_quaternion())
+
 
 ## ---------------------------------------------------------------- planted feet
 ## A foot that takes the body's weight stays where it was put on the ground (plant ->
@@ -1478,8 +1554,24 @@ var _plant_origin := Vector3.INF
 var plant_debug := {}
 
 func plant_reset() -> void:
+	plant_debug.clear()
 	for side: String in _plant:
 		_plant[side] = {"lock": null, "weight": 0.0}
+
+
+func motion_debug_line() -> String:
+	var feet := PackedStringArray()
+	for side: String in _plant:
+		var state: Dictionary = _plant[side]
+		if state["lock"] == null:
+			continue
+		var anchor: Vector3 = state["lock"]
+		var ankle := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side)).origin)
+		feet.append("%s %s (%.2f, %.2f, %.2f), err %.3f m" % [
+			side, "held" if state["weight"] >= 1.0 else "release",
+			anchor.x, anchor.y, anchor.z, anchor.distance_to(ankle)])
+	var reaction := "%s %.2f s" % [_react_outcome, _react_age] if _react_age < 2.5 else "—"
+	return "Foot %s   |   Reaction %s" % [" / ".join(feet) if not feet.is_empty() else "—", reaction]
 
 func _plant_feet(delta: float, speed: float) -> void:
 	if not plant_enabled or skeleton == null:
@@ -1493,6 +1585,7 @@ func _plant_feet(delta: float, speed: float) -> void:
 	if camera != null and camera.global_position.distance_to(origin) > PLANT_DISTANCE:
 		plant_reset()
 		return
+	var ik_start := Time.get_ticks_usec() if _perf != null and _perf.pose_sampling else -1
 	var to_world := skeleton.global_transform
 	var to_skeleton := to_world.affine_inverse()
 	var soles := {}
@@ -1555,6 +1648,8 @@ func _plant_feet(delta: float, speed: float) -> void:
 		_solve_leg(side, targets[side], 1.0)
 		var after := skeleton.get_bone_global_pose(skeleton.find_bone("Foot" + side)).origin
 		plant_debug[side] = (targets[side] as Vector3).distance_to(after)
+	if ik_start >= 0:
+		_pose_ik_usec = Time.get_ticks_usec() - ik_start
 
 func _leg_length(side: String) -> float:
 	var shin := skeleton.find_bone("Shin" + side)
@@ -1619,6 +1714,7 @@ func accent(kind: StringName = &"") -> void:
 		kind = accent_kinds[_rng.randi() % accent_kinds.size()]
 	_accent = kind
 	_accent_age = 0.0
+	_accent_weight = 0.0
 
 
 func _rotate_bone(bone_name: String, euler: Vector3) -> void:
@@ -1660,23 +1756,25 @@ func _reactions(clip: StringName, phase: float, delta: float) -> void:
 		var open := sin(PI * clampf(_react_age / 0.75, 0.0, 1.0))
 		_rotate_bone("ArmL", Vector3(-0.5, 0.0, -0.9) * open)
 		_rotate_bone("Chest", Vector3(0.25, 0.3, 0.0) * open)
-	_accents(clip, delta)
 
 
 ## Pause gestures: rare (one in 2.5-6 s), only standing in locomotion, never in a fight's action.
 func _accents(clip: StringName, delta: float) -> void:
 	if accent_kinds.is_empty():
 		return
-	_accent_age += delta
-	var standing := clip == &"locomotion" and stride.length() < 0.08 and look_target == Vector3.INF
-	if standing and _accent_age > 1.6:
-		_accent_in -= delta
-		if _accent_in <= 0.0:
-			_accent_in = _rng.randf_range(2.5, 6.0)
-			accent()
-	if _accent_age > 1.4 or clip != &"locomotion":
+	if delta > 0.0:
+		_accent_age += delta
+		var standing := clip == &"locomotion" and stride.length() < 0.08 and look_target == Vector3.INF
+		if standing and _accent_age > 1.6:
+			_accent_in -= delta
+			if _accent_in <= 0.0:
+				_accent_in = _rng.randf_range(2.5, 6.0)
+				accent()
+		_accent_weight = sin(PI * _accent_age / 1.4) if _accent_age < 1.4 else 0.0
+		_accent_side = 1.0 if int(_body_clock) % 2 == 0 else -1.0
+	if _accent_weight <= 0.0 or clip != &"locomotion":
 		return
-	var w := sin(PI * clampf(_accent_age / 1.4, 0.0, 1.0))
+	var w := _accent_weight
 	match _accent:
 		&"strap":
 			# Settles the shield's strap: the shield arm lifts and turns in, the head drops to it.

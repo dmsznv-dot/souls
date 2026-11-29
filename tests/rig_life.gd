@@ -23,6 +23,7 @@ func _run() -> void:
 	get_root().add_child(stage)
 	await _arms_and_drive()
 	await _pack()
+	await _distant_layers()
 	print("Rig life: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 
@@ -128,6 +129,41 @@ func _pack() -> void:
 	_check(look.x > 0.7, "a foe's head turns to the hero off to its left (%.2f rad)" % look.x)
 	for husk in husks:
 		husk.queue_free()
+	await physics_frame
+
+
+func _distant_layers() -> void:
+	var camera := Camera3D.new()
+	stage.add_child(camera)
+	camera.make_current()
+	var husk := _spawn(HUSK, Vector3(0, 0, -32))
+	await physics_frame
+	var rig: Node3D = husk.get("_rig")
+	rig.look_target = rig.global_position + Vector3(-4.0, 1.5, -1.0)
+	rig.accent(&"settle")
+	rig.set("_twitch_timer", 1.0)
+	var initial_look: Vector2 = rig.get("_look")
+	var first_gait: float = rig.gait_clock
+	rig.apply_motion(&"locomotion", 0.0, Vector2(0, -0.4), DT)
+	var held_look: Vector2 = rig.get("_look")
+	var held_twitch: float = rig.get("_twitch_timer")
+	var held_accent: float = rig.get("_accent_age")
+	var second_gait: float = rig.gait_clock
+	rig.apply_motion(&"locomotion", 0.0, Vector2(0, -0.4), DT)
+	_check(held_look == initial_look and not held_look.is_equal_approx(rig.get("_look")),
+			"far head aim advances every other physics tick")
+	_check(held_twitch == 1.0 and is_equal_approx(rig.get("_twitch_timer"), 1.0 - 2.0 * DT)
+			and held_accent == 0.0 and is_equal_approx(rig.get("_accent_age"), 2.0 * DT),
+			"far twitch and accent clocks retain elapsed time")
+	_check(first_gait != second_gait and second_gait != rig.gait_clock,
+			"far gait advances on both physics ticks")
+	camera.position = Vector3(0, 0, -25)
+	var distant_look: Vector2 = rig.get("_look")
+	rig.apply_motion(&"locomotion", 0.0, Vector2(0, -0.4), DT)
+	_check(not distant_look.is_equal_approx(rig.get("_look")),
+			"approaching the camera restores per-tick updates")
+	husk.queue_free()
+	camera.queue_free()
 	await physics_frame
 
 

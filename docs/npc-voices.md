@@ -18,22 +18,22 @@ heard, told apart and understood (what is happening to it), without words.
 
 ## Families (assets/audio/voices/<family>/<cue>_<nn>.wav)
 
-72 mono 16-bit files, 4.7 MB.
+76 mono 16-bit files, about 5 MB.
 
 | Family | Who | Character |
 | --- | --- | --- |
-| husk | Ash Husk, Hollow Woodsman, the dead of the graves | hollow, rasping, low; torn "mm-aa" moans; a sob from the earth as a grave wakes |
+| husk | Ash Husk, Hollow Woodsman, the dead of the graves | hollow, rasping, low; torn "mm-aa" moans; a sob from the earth as a grave wakes, or a groan behind a shut door |
 | crawler | Cinder / Thorn Crawler | higher and drier: quick breaths, a hiss, a guttural click; a short sharp snarl |
-| brute | Ashbound / Bramble Brute (and the hooker, pitched up) | heavy uneven exhales, a growl on the big swing, one roar per encounter |
-| human | spearman, watcher, thrower, shieldbearer (lower), torch watchman | breath with little voice; a sharp intake on noticing; a chest grunt when hit; a firm exhale on a heavy block; a torn breath on a broken guard |
+| brute | Ashbound / Bramble Brute (and the hooker, pitched up) | heavy uneven exhales, a growl on the big swing, one roar per encounter; a sustained strain on the hooker's drag |
+| human | spearman, watcher, thrower, shieldbearer (lower), torch watchman | breath with little voice; a sharp intake on noticing or as the watchman raises the torch; a chest grunt when hit; a firm exhale on a heavy block; a torn breath on a broken guard |
 | sentry | Bone Sentry | no lungs: a rasp of air through the jaw and the click of bone |
 | gatekeeper | Ash Gatekeeper | under a helm: a short commanding roar, his own sound for the second phase |
 | grown | the Grown-Together | one leading voice and a weaker one answering late (mixed in advance) |
 
 ## Rules
 
-- **Cues**: idle, breath, search, notice, emerge, warning (a heavy swing starts), effort (the
-  cut), hurt_light, hurt_heavy, guard_break, block_effort, death, boss_intro, boss_phase. A
+- **Cues**: idle, breath, search, notice, emerge, warning (a heavy swing starts or a torch is
+  raised), effort (the cut), strain (the hooker's pull), hurt_light, hurt_heavy, guard_break, block_effort, death, boss_intro, boss_phase. A
   family without a cue is silent for it (or plays an alias: the crawler's light pain is its
   heavy one at a lower chance).
 - **One outcome, one voice.** `Combatant.struck` gives the final outcome of a contact; the
@@ -44,9 +44,9 @@ heard, told apart and understood (what is happening to it), without words.
   dropped (the attack's action serial, the contact's number, the hunt's tick).
 - **Perception**: a foe that sees the hero cries once per hunt, again only after the last hunt
   has been over for 5 s; an ally's alarm only sends it to search (a quiet sound, no cry); a
-  body roused out of a grave starts its hunt silent: the first two graves of a waking group
-  are heard from under the earth (muffled), a few tenths of a second apart; bosses announce
-  themselves (boss_intro) and their second phase.
+  body roused from a hiding place starts its hunt quietly. The first two points of a waking
+  group sound a few tenths of a second apart. Graves sound from under the earth and doors
+  from inside the house before they open. Bosses announce themselves and their second phase.
 - **Rates**: idle every 4-10 s (husk) or 6-14 s, never in a fight; breath every 2-4.5 s
   only while moving hard; light pain 25-50 % of plain hits with at least 0.8 s between.
 - **Pool** (`Voices` autoload): at most 8 voices at once, 2 places kept for priority 4 and
@@ -56,9 +56,11 @@ heard, told apart and understood (what is happening to it), without words.
 - **Space**: each voice plays from a `VoicePoint` at the foe's head and follows the body;
   reach per cue (9-12 m quiet, 14-18 m pain, 22 m alarm and warnings, 36 m bosses). A voice
   whose line to the camera is blocked by the world plays through `MobVoiceMuffled` (low-pass
-  2.4 kHz, -9 dB, sent through `MobVoice`); the earth over a grave muffles the same way.
+  2.4 kHz, -9 dB, sent through `MobVoice`). A closed door always muffles the warning voice.
 - **Buses**: `MobVoice` (to Master, -2 dB) and `MobVoiceMuffled`; weapons and bodies stay on
-  `SFX`, rain and wind on `Ambience`.
+  `SFX`, rain and wind on `Ambience`. The iron hook scrapes from its tip on `SFX` and the
+  held torch crackles from the moving flame on `Ambience`. The forest ambush effect plays
+  snapping branches and leaves alongside the foes' own cries.
 
 `tests/voices.gd` checks the buses, that every role's cues have takes, one voice per contact
 outcome, no repeat of an event, death alone on the killing blow and nothing on the dead, the

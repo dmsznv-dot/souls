@@ -36,6 +36,16 @@ func tracked() -> int:
 	return _lights.size()
 
 
+## Carried fires currently visible under the same light budget as the world.
+func active_mobile_fires() -> int:
+	var count := 0
+	for node in get_tree().get_nodes_in_group(&"mobile_fire_lights"):
+		var light := node as Light3D
+		if light != null and light.is_visible_in_tree() and light.light_energy > 0.0:
+			count += 1
+	return count
+
+
 func _on_added(node: Node) -> void:
 	if node is OmniLight3D or node is SpotLight3D:
 		_lights.append(node as Light3D)

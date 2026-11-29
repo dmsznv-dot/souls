@@ -10,6 +10,7 @@ pitch range, breathiness and roughness, so a family sounds like one creature in 
 
     python3 tools/audio/generate_voices.py            # everything
     python3 tools/audio/generate_voices.py husk brute # some families
+    python3 tools/audio/generate_voices.py watchman hooker # just the role-specific takes
 
 Files: assets/audio/voices/<family>/<cue>_<nn>.wav, mono 16-bit 44.1 kHz, dry (the game
 places and reverberates them), the lead silence trimmed to a few milliseconds.
@@ -260,6 +261,26 @@ def human() -> None:
     save("human", "guard_break", 1, torn, -5)
 
 
+def watchman() -> None:
+    """A quick, sharp intake through the teeth as the torch goes up."""
+    for take, seconds in enumerate((0.19, 0.23), start=1):
+        length = int(seconds * SR)
+        pull = breath_sound(seconds, True, rasp=0.08)
+        teeth = bp(noise(length), 2600, 6200) * _track([(0, 0), (0.10, 0.7), (0.43, 1), (1, 0)], length)
+        save("human", "warning", take, mix(pull, teeth, 0.65), -6)
+
+
+def hooker() -> None:
+    """A sustained breath under load, breaking as the pole is drawn through."""
+    for take, (seconds, pitch) in enumerate(((0.56, 76.0), (0.61, 71.0)), start=1):
+        strain = voice(seconds, [(0, pitch), (0.27, pitch * 1.23), (0.63, pitch * 1.14), (1, pitch * 0.8)],
+                       [(0, "u"), (0.32, "a"), (0.74, "o"), (1, "h")],
+                       amp=[(0, 0), (0.12, 0.65), (0.36, 1), (0.72, 0.84), (1, 0)],
+                       voiced=[(0, 0.8), (0.2, 1), (0.72, 0.95), (1, 0)],
+                       tract=0.86, creak=0.54, breath=0.52, jitter=0.028, tremor=0.032)
+        save("brute", "strain", take, strain, -4)
+
+
 def sentry() -> None:
     """Bone Sentry: dry and light, no lungs: a rasp of air through the jaw and the click of bone."""
     def rasp(seconds: float, gain: float = 1.0) -> np.ndarray:
@@ -335,9 +356,15 @@ def grown() -> None:
 
 FAMILIES = {"husk": husk, "crawler": crawler, "brute": brute, "human": human, "sentry": sentry,
             "gatekeeper": gatekeeper, "grown": grown}
+ROLE_TAKES = {"watchman": ("human", watchman), "hooker": ("brute", hooker)}
 
 if __name__ == "__main__":
     only = sys.argv[1:]
     for name, step in FAMILIES.items():
         if not only or name in only:
+            step()
+    for index, (name, (family, step)) in enumerate(ROLE_TAKES.items()):
+        if not only or name in only or family in only:
+            rng = np.random.default_rng(7340 + index)
+            ga.rng = np.random.default_rng(7350 + index)
             step()

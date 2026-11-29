@@ -663,6 +663,23 @@ func phase_name() -> String:
 	return "%s · recovery" % action
 
 
+func debug_contact_source() -> String:
+	if attack == null:
+		return "—"
+	if attack.projectile_speed > 0.0:
+		return "projectile"
+	var source := "weapon"
+	if rig != null and rig.has_method(&"contact_source"):
+		source = String(rig.contact_source())
+	elif _blade().is_empty():
+		source = "reach fallback"
+	if attack.landing_strike and not leap_landed:
+		source += " (on landing)"
+	if attack.shockwave_radius > 0.0:
+		source += " + ground wave"
+	return source if not source.is_empty() else "—"
+
+
 func lunge_speed() -> float:
 	if contact_frozen or attack == null:
 		return 0.0

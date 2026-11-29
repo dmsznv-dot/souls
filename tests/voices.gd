@@ -25,6 +25,16 @@ func _run() -> void:
 			if pool._stream(profile.family, profile.bank(cue)) == null:
 				missing.append("%s/%s" % [profile.family, cue])
 	_check(missing.is_empty(), "every role's cues have takes on disk %s" % [missing])
+	var watchman := NpcVoiceProfile.for_role(&"watchman")
+	var spearman := NpcVoiceProfile.for_role(&"spearman")
+	_check(watchman.family == &"human" and watchman.bank(&"warning") == &"warning" and spearman.bank(&"warning").is_empty(),
+			"the torch inhale belongs to the watchman in the human bank")
+	var hooker := NpcVoiceProfile.for_role(&"hooker")
+	var brute := NpcVoiceProfile.for_role(&"brute")
+	var strain := pool._stream(hooker.family, hooker.bank(&"strain")) as AudioStreamRandomizer
+	_check(brute.bank(&"strain").is_empty() and strain != null
+			and strain.streams_count >= 2 and strain.get_stream(0).get_length() / hooker.pitch >= 0.45,
+			"the hooker has its own sustained strain takes")
 	await _test_outcomes(pool)
 	await _test_pool(pool)
 	print("Voices: %d/%d checks passed." % [_checks - _failures, _checks])
