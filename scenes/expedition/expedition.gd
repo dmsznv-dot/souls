@@ -397,6 +397,10 @@ func _arrive_in_forest() -> void:
 			stand_ins.append(load(path))
 		stand_ins.append(GrownRig.new())
 		await ShaderWarmup.run(forest, items, ShaderWarmup.spots(forest, forest.entrance_transform().origin), 2, stand_ins)
+		# Then the stones as they really stand, all around, before the veil lifts: the first turn
+		# of the camera after arriving draws nothing new.
+		get_node(^"/root/Perf").mark(&"portal:look_around")
+		await ShaderWarmup.look_around(forest, forest.entrance_transform().origin, 2)
 	# The portal's hum fades out by the standing stones.
 	_audio.play_cue(&"portal_open", forest.entrance_transform().origin + Vector3(0, 1.5, 2.0), 0.3)
 	_show_notice("THE THORNWOOD", 2.6)

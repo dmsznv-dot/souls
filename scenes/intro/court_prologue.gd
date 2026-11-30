@@ -15,6 +15,7 @@ extends Node
 const SitPose = preload("res://scenes/characters/sit_pose.gd")
 const Props = preload("res://scenes/forest/forest_props.gd")
 const Speech = preload("res://scenes/ui/speech.gd")
+const ShaderWarmup = preload("res://scenes/fx/shader_warmup.gd")
 const RIG := preload("res://scenes/characters/duelist_rig.tscn")
 
 ## The only layer the opening camera draws: the hero's body in the black.
@@ -55,6 +56,8 @@ var _anxiety_rig: Node3D
 var _hero_rig: Node3D
 var _camera: Camera3D
 var _key: DirectionalLight3D
+var _port: SubViewport
+var _port_camera: Camera3D
 var _game_camera: Camera3D
 var _clock := 0.0
 var _rise := 0.0
@@ -101,6 +104,9 @@ func _start_intro() -> void:
 	(hero.get_node("Heading") as Node3D).global_rotation.y = 0.0
 	_mark_hero(hero)
 	_game_camera = court.get_viewport().get_camera_3d()
+	# While the screen is black: the court drawn all around where he will stand (reads the game
+	# camera's mask now, before the opening's own camera takes over).
+	ShaderWarmup.look_around(court, court.to_global(HERO_LIES), 2)
 	_camera = Camera3D.new()
 	_camera.name = "PrologueCamera"
 	_camera.cull_mask = HERO_LAYER
@@ -126,7 +132,27 @@ func _start_intro() -> void:
 	_key.global_rotation = Vector3(deg_to_rad(-58.0), deg_to_rad(28.0), 0.0)
 	_place_camera(0.0)
 	_camera.current = true
+	_prerender_court()
 	_speak_intro()
+
+
+## The court is not drawn at all in the opening, so the first frame of the dissolve would compile
+## every one of its shaders at once (a freeze of a second or more). Draw it once now, unseen,
+## from where the dissolve will look, while the screen is still black; the dissolve reuses it.
+func _prerender_court() -> void:
+	_port = SubViewport.new()
+	_port.name = "CourtView"
+	_port.size = court.get_viewport().get_visible_rect().size
+	_port.world_3d = court.get_viewport().world_3d
+	_port.render_target_update_mode = SubViewport.UPDATE_ONCE
+	court.add_child(_port)
+	_port_camera = Camera3D.new()
+	_port_camera.fov = _camera.fov
+	_port.add_child(_port_camera)
+	var target := court.to_global(HERO_LIES) + Vector3(0, 0.35, 0)
+	_port_camera.global_position = target + Vector3(0.35, 0.45, 1.0).normalized() * NEAR
+	_port_camera.look_at(target, Vector3.UP)
+	_port_camera.current = true
 
 
 ## Every visible part of the hero is drawn on the opening's own layer too.
@@ -162,16 +188,9 @@ func _speak_intro() -> void:
 ## the whole world, the same camera, laid over the black and brought up).
 func _dissolve() -> void:
 	phase = &"dissolve"
-	var port := SubViewport.new()
-	port.size = court.get_viewport().get_visible_rect().size
-	port.world_3d = court.get_viewport().world_3d
+	var port := _port
 	port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	court.add_child(port)
-	var world_camera := Camera3D.new()
-	world_camera.fov = _camera.fov
-	port.add_child(world_camera)
-	world_camera.global_transform = _camera.global_transform
-	world_camera.current = true
+	_port_camera.global_transform = _camera.global_transform
 	var layer := CanvasLayer.new()
 	layer.layer = 30
 	court.add_child(layer)

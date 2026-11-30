@@ -241,3 +241,42 @@ static func spots(root: Node, near: Vector3) -> Array:
 	var dark := near + Vector3(0.0, -40.0, 0.0)
 	result.append(Transform3D(Basis.IDENTITY, dark))
 	return result
+
+
+## The arrival seen all around, unseen: a small view that shares the world turns full circle at
+## the spot (and once looking down), a frame or two each way, so whatever the player may turn
+## the camera to just after the veil lifts has been drawn once already, with its real lights.
+## Call it under a veil. The view sees what the player's camera sees.
+static func look_around(host: Node, at: Vector3, frames: int = 1, turns: int = 6) -> void:
+	if not host.is_inside_tree():
+		return
+	var tree := host.get_tree()
+	var main_camera := host.get_viewport().get_camera_3d()
+	var port := SubViewport.new()
+	port.name = "LookAround"
+	port.size = Vector2i(320, 180)
+	port.world_3d = host.get_viewport().world_3d
+	port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	host.add_child(port)
+	var camera := Camera3D.new()
+	camera.fov = 80.0
+	if main_camera != null:
+		camera.cull_mask = main_camera.cull_mask & ~LAYER
+		camera.far = main_camera.far
+		camera.environment = main_camera.environment
+		camera.attributes = main_camera.attributes
+	port.add_child(camera)
+	camera.current = true
+	var eye := at + Vector3(0.0, 1.7, 0.0)
+	var views: Array[Basis] = []
+	for i in turns:
+		views.append(Basis.from_euler(Vector3(-0.12, TAU * float(i) / float(turns), 0.0)))
+	views.append(Basis.from_euler(Vector3(-1.1, 0.0, 0.0)))
+	for basis in views:
+		if not is_instance_valid(port) or not host.is_inside_tree():
+			break
+		camera.global_transform = Transform3D(basis, eye)
+		for _f in maxi(frames, 1):
+			await tree.process_frame
+	if is_instance_valid(port):
+		port.queue_free()
