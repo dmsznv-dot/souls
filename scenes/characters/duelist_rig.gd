@@ -178,6 +178,9 @@ var _pelvis_y_corr := 0.0
 var _pelvis_y_ready := false
 var _pelvis_x_corr := 0.0
 var _pelvis_roll_corr := 0.0
+## Slow mean of the chest's and head's side tilt (the held lean, as against the sway).
+var _chest_tilt_mean := NAN
+var _head_tilt_mean := NAN
 var _ik_drop_smooth := 0.0
 var _clip_pelvis_roll_deg := 0.0
 var _proc_pelvis_roll_deg := 0.0
@@ -1153,6 +1156,61 @@ func track_velocity(velocity: Vector3, delta: float, busy: bool) -> void:
 		absorb(0.18 * inertia_scale)
 	_was_still = pace < 0.4
 
+## Trunk steadiness in locomotion (tests/rig_steadiness.gd). Mocap walks roll the chest about
+## twice as far as a real walk (thorax about +-2-4 degrees, head steadier still): keep this
+## part of the sway, hold a lean within these limits (husks may hang further over).
+const CHEST_SWAY_KEEP := 0.5
+const HEAD_SWAY_KEEP := 0.4
+const CHEST_LEAN_MAX := 0.09
+const HUSK_LEAN_MAX := 0.14
+const PELVIS_SIDE_KEEP := 0.4
+## How far the chest turns against the hips walking behind a held guard (shoulders counter the
+## pelvis, as in a walk; braced, so less than the free arms of a walk).
+const GUARD_TWIST := 1.5
+
+
+## Takes the drunken roll out of the trunk on the move and at rest: the chest's side tilt is
+## split into its slow mean (a held lean, limited) and the sway about it (partly kept); the
+## head is then steadied the same way, harder. Skeleton space, after the posture layers and
+## before the head's look and the arms, so hands and weapons follow the steadier chest.
+func _steady_trunk(delta: float) -> void:
+	var lean_max := HUSK_LEAN_MAX if creature == ZOMBIE else CHEST_LEAN_MAX
+	# A run rolls the trunk more than a walk does, though not twice as much as the clips have it.
+	var keep := lerpf(CHEST_SWAY_KEEP, CHEST_SWAY_KEEP * 0.8, _loco_run_weight)
+	_chest_tilt_mean = _steady_bone(&"Chest", _chest_tilt_mean, keep, lean_max, delta)
+
+
+## The head after its look and twitches: steadier than the chest (a husk keeps its twitch).
+func _steady_head(delta: float) -> void:
+	var lean_max := HUSK_LEAN_MAX if creature == ZOMBIE else CHEST_LEAN_MAX
+	var keep := HEAD_SWAY_KEEP * (1.6 if creature == ZOMBIE else 1.0)
+	_head_tilt_mean = _steady_bone(&"Head", _head_tilt_mean, keep, lean_max + 0.05, delta)
+
+
+func _steady_bone(bone_name: StringName, mean: float, keep: float, lean_max: float, delta: float) -> float:
+	var bone := skeleton.find_bone(bone_name)
+	if bone < 0:
+		return mean
+	var pose := skeleton.get_bone_global_pose(bone)
+	var up := pose.basis.y.normalized()
+	var tilt := asin(clampf(up.x, -1.0, 1.0))
+	if is_nan(mean) or delta <= 0.0:
+		mean = tilt
+	else:
+		mean = lerpf(mean, tilt, 1.0 - exp(-delta / 0.8))
+	var wanted := clampf(mean, -lean_max, lean_max) + (tilt - mean) * keep
+	if absf(tilt - wanted) < 0.0005:
+		return mean
+	# Swing the bone's up axis to the wanted side tilt, its pitch (a hunch, a run's lean) kept.
+	var sagittal := Vector2(up.y, up.z).normalized() * cos(wanted)
+	var target := Vector3(sin(wanted), sagittal.x, sagittal.y)
+	var parent := skeleton.get_bone_parent(bone)
+	var parent_basis := skeleton.get_bone_global_pose(parent).basis if parent >= 0 else Basis()
+	var steadied := Basis(Quaternion(up, target.normalized())) * pose.basis
+	skeleton.set_bone_pose_rotation(bone, (parent_basis.inverse() * steadied).get_rotation_quaternion())
+	return mean
+
+
 ## Family-specific weight, stance, settle, and foot-plant tuning.
 func _family_tuning() -> Dictionary:
 	var heavy_hero := role_name == &"hero" and load_weight >= 0.70
@@ -1166,7 +1224,7 @@ func _family_tuning() -> Dictionary:
 		"release_ticks": 6.5 if is_heavy else (4.0 if is_ghoul else 5.0),
 		"settle_ticks": 10.0 if is_heavy else (4.5 if is_ghoul else 6.0),
 		"strafe_scale": 0.72 if is_shield else (0.84 if is_spear else 1.0),
-		"lateral_shift": 0.032 if is_heavy else (0.015 if is_ghoul else 0.022),
+		"lateral_shift": 0.024 if is_heavy else (0.015 if is_ghoul else 0.022),
 		"stance_spread": 0.06 if (creature == BRUTE or role_name == &"hooker") else 0.0,
 		"heavy_inertia": 1.25 if is_heavy else 1.0,
 		"torch_steady": offhand == &"torch",
@@ -1198,6 +1256,8 @@ func reset_motion() -> void:
 	_turn_accum = 0.0
 	_turn_release_side = ""
 	_stop_settle = 0.0
+	_chest_tilt_mean = NAN
+	_head_tilt_mean = NAN
 	_pelvis_y_corr = 0.0
 	_pelvis_y_ready = false
 	_pelvis_x_corr = 0.0
@@ -1269,6 +1329,10 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 			_loco_active = true
 			_locomote(local_motion + _turn_steps(local_motion, delta), delta)
 			_overlay_upper(&"block", phase)
+			# The held guard still lets the chest turn a little against the hips with the
+			# stride, as a body behind a shield walks (not carried like a board).
+			var hips_yaw := wrapf(skeleton.get_bone_pose_rotation(0).get_euler().y - skeleton.get_bone_rest(0).basis.get_euler().y, -PI, PI)
+			_rotate_bone("Chest", Vector3(0.0, -hips_yaw * GUARD_TWIST, 0.0) * _loco_moving)
 		_:
 			plant_reset()
 			_pelvis_y_ready = false
@@ -1329,8 +1393,11 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		skeleton.set_bone_pose_rotation(chest, (tilt * Basis(skeleton.get_bone_pose_rotation(chest))).get_rotation_quaternion())
 	if clip == &"locomotion":
 		_posture_upper()
+		_steady_trunk(delta)
 	if clip not in [&"dead", &"knockdown", &"roll"]:
 		_head_and_twitch(clip, secondary_delta)
+	if clip == &"locomotion":
+		_steady_head(delta)
 	_reactions_upper(clip, phase)
 	_accents_upper(clip)
 	if clip == &"winded":
@@ -1652,6 +1719,10 @@ func _apply_pelvis_load(delta: float) -> void:
 		_pelvis_roll_corr = lerpf(_pelvis_roll_corr, target_roll, alpha)
 	_proc_pelvis_roll_deg = rad_to_deg(_pelvis_roll_corr)
 	var p_pos := skeleton.get_bone_pose_position(0)
+	# The clips' own side-to-side hip travel is about twice a real walk's (4-6 cm): keep half
+	# of it on the move; the planted legs take up the difference.
+	var rest_x := skeleton.get_bone_rest(0).origin.x
+	p_pos.x = rest_x + (p_pos.x - rest_x) * lerpf(1.0, PELVIS_SIDE_KEEP, _loco_moving)
 	p_pos.x += _pelvis_x_corr
 	p_pos.y += _pelvis_y_corr
 	skeleton.set_bone_pose_position(0, p_pos)

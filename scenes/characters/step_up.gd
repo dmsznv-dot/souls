@@ -12,6 +12,8 @@ const MAX_STEP := 0.32
 const REACH := 0.08
 ## A contact lower than this above the feet is the ground itself (a slope, a bump), not a riser.
 const MIN_EDGE := 0.04
+## Room needed over the tread ahead (the shallowest flight's tread is 0.42 m).
+const MIN_CLEAR := 0.3
 ## How far past the riser the tread is measured (about a body's radius).
 const TREAD_REACH := 0.42
 ## How fast the look catches up with a lift (per second, exponential).
@@ -52,7 +54,8 @@ static func climb(body: CharacterBody3D, delta: float) -> float:
 	var reach := ahead
 	if body.test_move(raised, ahead, forward):
 		reach = forward.get_travel()
-		if reach.length() < probe.length():
+		# A step leads somewhere: a plinth with a post on it, a crate against a wall, is not one.
+		if reach.length() < maxf(probe.length(), MIN_CLEAR):
 			last = &"wall"
 			return 0.0
 	var tread := KinematicCollision3D.new()

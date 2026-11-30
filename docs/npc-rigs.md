@@ -123,3 +123,40 @@ with an iron hook (`SoulsWeapon.Form.HOOK`, 1.8 m; only the head cuts).
 nothing when interrupted in its windup; the flame rides on the torch upright, the torch strikes
 in a swing, lights its surroundings and goes out with its bearer; both stand at their posts.
 `tests/zone_foes.gd` runs both in the turned zones with the others.
+
+## Steady, not stiff (tests/rig_steadiness.gd)
+
+Every family (and the hero) stands, walks and runs a straight line through its own motor; the
+test measures, in the body's own frame: the chest's and head's side tilt (peak to peak, and the
+held lean), the pelvis's side travel, the tick-to-tick wobble of the chest, and, against
+stiffness, the chest's turn against the hips and the knee's bend through a stride. Reference
+(adult walking, approximate): pelvic obliquity +-4-5 degrees, centre-of-mass side shift 4-5 cm,
+the head steadier in roll than the trunk.
+
+Measured before: the mocap walks rolled the chest 16-17 degrees peak to peak (husk, spearman,
+brute), the hero's run 30, the brute's hips travelled 19 cm, a husk stood leaning 13 degrees;
+the shieldbearer and the bone sentry walked behind their guard with the chest locked to the
+hips (0.4 degrees). After: chest 3-10 degrees walking, 3-12 running; hips 3-12 cm; held lean
+within 5 degrees (a husk 8 and its twitch); the guarded walkers turn 6 degrees against the
+hips; knees bend 37-128 degrees through a stride.
+
+- `_steady_trunk()` / `_steady_head()` (`duelist_rig.gd`, locomotion only, after the posture
+  layers and the look): each bone's side tilt is split into a slow mean (a held lean, limited
+  to `CHEST_LEAN_MAX`, `HUSK_LEAN_MAX` for husks) and the sway about it, of which
+  `CHEST_SWAY_KEEP` (0.5 walking, 0.4 running) and `HEAD_SWAY_KEEP` (0.4) are kept. The bone's
+  up axis is swung to the wanted tilt with its pitch kept (a hunch, a run's lean stay).
+- `PELVIS_SIDE_KEEP` (0.4): of the clips' own side-to-side hip travel, on the move; the planted
+  legs take up the difference. A heavy body's procedural shift over the loaded foot is 2.4 cm.
+- `GUARD_TWIST`: walking behind a held guard, the chest counter-turns the hips' swing.
+
+## Steps (scenes/characters/step_up.gd)
+
+Stairs were climbable only by jumping: the bodies (capsules) stopped against every riser and
+the hidden ramp under each flight lay below the treads. Now the hero and every foe, moving on
+the floor into an edge met above the feet and no higher than 0.32 m, are lifted onto the
+tread before they move (head room checked; the tread is measured with the body's centre past
+the edge, so the rounded bottom does not stop on the nosing). The lift is instant for
+collision; the look (the `Heading` node) starts that much lower and catches up in about a
+tenth of a second. The hamlet's flights have more, lower steps (risers under 0.3 m).
+`tests/stairs.gd` walks every flight of every zone up and down without a jump, and six foe
+families up the crossing's steps.
