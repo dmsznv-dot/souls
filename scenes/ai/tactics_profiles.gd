@@ -32,15 +32,15 @@ static func _make(role: StringName) -> Profile:
 	p.role = role
 	match role:
 		&"husk":
-			# I: threatens on approach with its stepping reach, rakes up close.
+			# I: threatens on approach with its lurching reach, rakes up close.
 			p.tier = Profile.Tier.INSTINCT
-			p.band = Vector2(0.9, 1.65)
+			p.band = Vector2(0.9, 2.1)
 			p.can_reposition = false
 			p.can_retreat = false
 			p.variation = false
 			p.moves = [
 				{id = &"claw", attack = &"light", range = Vector2(0.7, 1.43), cooldown = 45, cost = 1, base = 40.0, tags = []},
-				{id = &"reach", attack = &"heavy", range = Vector2(1.35, 1.82), cooldown = 85, cost = 1, base = 42.0, tags = [&"opener"]},
+				{id = &"reach", attack = &"heavy", range = Vector2(1.35, 2.5), cooldown = 70, cost = 1, base = 46.0, tags = [&"opener"]},
 			]
 		&"spearman":
 			# II: holds its distance, lunges along an open line, thrusts from place when crowded.

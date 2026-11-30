@@ -118,6 +118,11 @@ var _leap_target: Vector3
 var _boss_moves: Dictionary = {}
 ## The last tick the hero was seen rolling (the double reads it).
 var _hero_rolled_tick := -100000
+## How far ahead a foe reads a moving hero: when closing in, and for the blow itself.
+const INTERCEPT_LOOKAHEAD := 0.9
+const FOE_DAMAGE := 1.5
+const BOSS_DAMAGE := 1.25
+const LEAD_MAX := 0.45
 var _post: Vector3
 var _last_seen: Vector3
 var _lost_time: float
@@ -224,6 +229,9 @@ func _ready() -> void:
 		_combat.steady = true
 		_combat.poise = 100.0
 	_combat.defeated.connect(func() -> void: _forget_fight())
+	# Blows hurt (docs/enemy-ai.md, "Pressure"): ordinary foes half as much again, bosses a
+	# quarter; the brutes already hit as hard as they should.
+	_combat.damage_scale = 1.0 if role == &"brute" else (BOSS_DAMAGE if boss_enabled else FOE_DAMAGE)
 	if boss_enabled and role == &"double":
 		# The hero's double: his size, his sword, quick; a heavy blow can still stagger it.
 		_combat.health = _combat.max_health
@@ -846,13 +854,15 @@ func _track_windup(delta: float) -> void:
 		_tracked_serial = _combat.action_serial
 		_track_start_yaw = _heading.rotation.y
 	var is_wide := attack.sweep_turn > 0.0 or token_cost >= 2 or boss_enabled
-	var track_share := 0.45 if is_wide else 0.38
+	var track_share := 0.6 if is_wide else 0.55
 	if _combat.action_age > attack.windup * track_share:
 		return
-	var limit := deg_to_rad(50.0 if boss_enabled else (40.0 if is_wide else 30.0))
-	var offset := player.global_position - global_position
+	var limit := deg_to_rad(65.0 if boss_enabled else (55.0 if is_wide else 45.0))
+	# Toward where the hero will be when the blade comes through, not where he stands now.
+	var until_cut := clampf(attack.windup + attack.delay - _combat.action_age + attack.active * 0.5, 0.0, LEAD_MAX)
+	var offset := player.global_position + _observed_vel * until_cut - global_position
 	var wanted := clampf(angle_difference(_track_start_yaw, atan2(-offset.x, -offset.z)), -limit, limit)
-	_heading.rotation.y = rotate_toward(_heading.rotation.y, _track_start_yaw + wanted, turn_rate * 0.6 * delta)
+	_heading.rotation.y = rotate_toward(_heading.rotation.y, _track_start_yaw + wanted, turn_rate * 0.9 * delta)
 
 
 func _on_own_feedback(cue: StringName, _at: Vector3, _strength: float) -> void:
@@ -1238,9 +1248,9 @@ func _predicted_offset(entry: Dictionary, attack: DuelAttack, raw_offset: Vector
 	if _observed_vel.length_squared() < 0.01 or attack == null:
 		return raw_offset
 	var t_hit := ReachData.first_contact_time(self, entry, attack)
-	var lead := clampf(t_hit * 0.45, 0.0, 0.28)
+	var lead := clampf(t_hit * 0.8, 0.0, LEAD_MAX)
 	if attack.windup > 0.6:
-		lead *= 0.65
+		lead *= 0.85
 	var predicted := _known + _observed_vel * lead
 	var off := predicted - global_position
 	off.y = 0.0
@@ -1468,7 +1478,10 @@ func _start_move(entry: Dictionary, offset: Vector3) -> void:
 		return
 	var tags: Array = entry.tags
 	if &"leap" in tags:
-		var target_pt := _known + _observed_vel * 0.2
+		# Land where the hero will be: the windup and the flight ahead, not where he stood.
+		var attack_for_leap := _attack_of(entry)
+		var lead_t := clampf((attack_for_leap.windup if attack_for_leap != null else 0.3) + 0.25, 0.2, 0.6)
+		var target_pt := _known + _observed_vel * lead_t
 		_leap_target = _landing_for(target_pt)
 		if _leap_target == Vector3.INF:
 			_leap_target = _landing_for(_known)
@@ -1519,8 +1532,20 @@ func _approach(distance: float, offset: Vector3, stop: float) -> Vector3:
 		_approach_check_at = _tick + 6
 		_approach_clear = distance < 6.0 and _probe(offset.normalized(), minf(distance - stop + 0.3, 1.2))
 	if _visible and distance < 6.0 and _approach_clear:
-		return offset.normalized() * pursuit_speed * ease_off
+		return _intercept(offset, distance) * pursuit_speed * ease_off
 	return _navigate_to(_known) * ease_off
+
+
+## Where to run to meet a moving hero: not where he is but where he will be by the time the
+## foe gets there (his seen velocity times the time to close, at most 0.9 s), so a hero who
+## runs round a foe is cut off instead of chased.
+func _intercept(offset: Vector3, distance: float) -> Vector3:
+	if _observed_vel.length_squared() < 0.04:
+		return offset.normalized()
+	var t := clampf(distance / maxf(pursuit_speed, 0.5), 0.0, INTERCEPT_LOOKAHEAD)
+	var ahead := offset + _observed_vel * t
+	ahead.y = 0.0
+	return ahead.normalized() if ahead.length_squared() > 0.01 else offset.normalized()
 
 
 ## Moves to the planned point; when it gets there (or the time is up, or the way closes) it

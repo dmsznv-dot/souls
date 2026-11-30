@@ -74,6 +74,8 @@ const REAR_BONUS := Vector2(1.2, 1.5)
 @export var weapon: SoulsWeapon
 @export_flags_3d_physics var opponent_mask: int = 4
 @export_range(1.0, 300.0, 1.0) var max_health: float = 100.0
+## How much harder this body's blows land than their attack data says (foes: guard.gd).
+var damage_scale := 1.0
 ## Armour class for damage-type resistances; empty takes every type at full damage.
 @export var armor: StringName = &""
 ## Multiplies flinch length. Brutes shrug hits off (below 1), small creatures reel longer.
@@ -520,7 +522,7 @@ func receive_attack(attacker: Node, incoming: AttackData, shot_source_direction:
 			_emit(&"block", incoming.impact)
 			struck.emit(&"block", away, incoming.impact)
 		else:
-			_damage(incoming.damage * 0.5)
+			_damage(incoming.damage * 0.5 * (attacker.damage_scale if attacker != null and "damage_scale" in attacker else 1.0))
 			if action != &"dead":
 				_set_action(&"stagger", 0.75)
 				_emit(&"guard_break", 1.0)
@@ -532,7 +534,8 @@ func receive_attack(attacker: Node, incoming: AttackData, shot_source_direction:
 	var multiplier := 1.5 if _parried else (DAZE_CRITICAL if action == &"dazed" else 1.0)
 	if action == &"knockdown":
 		multiplier = 1.2
-	var damage: float = incoming.damage * power_scale * resist[incoming.damage_type] * multiplier
+	var dealt: float = attacker.damage_scale if attacker != null and "damage_scale" in attacker else 1.0
+	var damage: float = incoming.damage * dealt * power_scale * resist[incoming.damage_type] * multiplier
 	_parried = false
 	var was := action
 	_damage(damage)
@@ -794,7 +797,14 @@ func _launch_bolt() -> void:
 	var forward := -heading.global_basis.z
 	var origin := body.global_position + Vector3.UP * 1.23 + forward * 0.54
 	if is_instance_valid(aim_target):
-		var to_target := aim_target.global_position - origin
+		# Thrown ahead of a moving target: where it will be when the bolt gets there.
+		var aim_at := aim_target.global_position
+		if aim_target is CharacterBody3D and attack.projectile_speed > 0.0:
+			var moving := (aim_target as CharacterBody3D).velocity
+			moving.y = 0.0
+			var flight := clampf(origin.distance_to(aim_at) / attack.projectile_speed, 0.0, 0.8)
+			aim_at += moving * flight
+		var to_target := aim_at - origin
 		if to_target.normalized().dot(forward) > 0.5:
 			forward = to_target.normalized()
 	var count := attack.projectile_count

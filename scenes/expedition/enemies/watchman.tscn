@@ -12,7 +12,7 @@ evade_chance = 0.15
 punish_chance = 0.5
 backoff_chance = 0.3
 title = "TORCH WATCHMAN"
-pursuit_speed = 1.8
+pursuit_speed = 2.6
 notice_distance = 7.0
 turn_rate = 5.0
 

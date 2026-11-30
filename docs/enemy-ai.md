@@ -125,3 +125,37 @@ lets them press) and the spec's G2 (a heavy's queue wait) instead of the time be
 The ghoul's pounce now has a follow-up: landing in reach, it rakes with its claws at once. It
 used to land a metre from the hero, stand there for three seconds and back off to pounce again
 (in the Barrow Downs it went whole bouts without a wound).
+
+## Pressure (tests/pressure.gd)
+
+The hero circles a foe at a walk, as on the lock-on, stepping in to 1.8 m and back to 3.5 m
+every 3 s, and never strikes back, for 20 s. Before this pass most foes landed nothing on him:
+they ran at where he stood, turned their swing toward where he stood and leapt at where he
+stood. Measured (landed blows / damage in 20 s):
+
+| Foe | Before | After |
+| --- | --- | --- |
+| Husk | 0 / 0 | 6 / 194 |
+| Spearman | 2 / 41 | 9 / 303 |
+| Ghoul | 2 / 30 | 2 / 45 |
+| Watchman | 6 / 126 | 4-5 / 126-150 |
+| Hooker | 0 / 0 | 6 / 233 |
+| Shieldbearer | 6 / 111 | 6 / 166 |
+| Thrower | 3 / 46 | 3-4 / 69-92 |
+| Brute | 6 / 226 | 6 / 230 |
+
+- **Cutting off** (`guard.gd` `_intercept()`): closing in, a foe runs to where the hero will be
+  by the time it gets there (his seen velocity times the time to close, up to 0.9 s).
+- **Leading the blow** (`_predicted_offset()`): the attack is chosen and aimed for where the
+  hero will be at first contact, up to 0.45 s ahead (was 0.28 s, and less on long windups).
+- **Turning the swing** (`_track_windup()`): through the first 55-60 % of the windup (was
+  38-45 %), up to 45-65 degrees (was 30-50), toward where the hero will be as the blade comes
+  through, at 0.9 of the turn rate (was 0.6).
+- **Leaps and throws** land and fly where the hero will be (the windup and flight ahead).
+- **Blows hurt**: `Combatant.damage_scale`, ordinary foes 1.5, bosses 1.25, brutes 1.0.
+- **Pace**: the husk 1.15 to 1.6 m/s with a longer lurch (it reaches 2.15 m), the watchman
+  1.8 to 2.6, the shieldbearer 2.05 to 2.5, the hooker 2.0 to 2.4; the ghoul's follow-up claw
+  lunges further.
+
+A hero who only walks round a foe now takes 125-300 damage in 20 s (he has 100): he has to
+roll, block, parry or strike first, as in the games this follows.
