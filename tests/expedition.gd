@@ -12,8 +12,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	if not _check(ProjectSettings.get_setting("application/run/main_scene") == BOSS_SCENE,
-			"F5 starts the expedition at the gate"):
+	var title := load(String(ProjectSettings.get_setting("application/run/main_scene")).replace(".tscn", ".gd"))
+	if not _check(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/menu/title.tscn"
+			and title != null and title.GAME == BOSS_SCENE, "F5 opens the title, and waking starts the expedition at the gate"):
 		quit(1)
 		return
 	if change_scene_to_file(BOSS_SCENE) != OK:
