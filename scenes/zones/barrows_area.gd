@@ -31,12 +31,17 @@ const MOUNDS := [Vector4(25.0, -45.0, 5.0, 2.2), Vector4(26.0, -67.0, 4.5, 2.0),
 		Vector4(32.0, -24.0, 3.5, 1.5), Vector4(-36.0, -62.0, 4.0, 1.6)]
 ## Grave groups: id -> [centre (x, z), radius it wakes within, graves, foe kinds].
 const GROUPS := {
-	&"hollow_a": [Vector2(13.0, -30.0), 11.0, 5, [&"husk", &"husk", &"ghoul", &"husk", &"husk"]],
-	&"hollow_b": [Vector2(11.0, -52.0), 11.0, 5, [&"husk", &"shieldbearer", &"husk", &"husk", &"husk"]],
-	&"hollow_c": [Vector2(17.0, -74.0), 11.0, 5, [&"husk", &"husk", &"husk", &"spearman", &"husk"]],
-	&"ridge": [Vector2(-28.0, -50.0), 10.0, 4, [&"husk", &"spearman", &"husk", &"husk"]],
-	&"circle": [Vector2(0.0, -98.0), 14.0, 3, [&"husk", &"husk", &"husk"]],
+	&"hollow_a": [Vector2(13.0, -30.0), 11.0, 8, [&"husk", &"husk", &"ghoul", &"husk", &"spearman", &"husk", &"husk", &"ghoul"]],
+	&"hollow_b": [Vector2(11.0, -52.0), 11.0, 8, [&"husk", &"shieldbearer", &"husk", &"husk", &"spearman", &"husk", &"ghoul", &"husk"]],
+	&"hollow_c": [Vector2(17.0, -74.0), 11.0, 8, [&"husk", &"husk", &"husk", &"spearman", &"husk", &"ghoul", &"husk", &"shieldbearer"]],
+	&"ridge": [Vector2(-28.0, -50.0), 10.0, 7, [&"husk", &"spearman", &"husk", &"husk", &"ghoul", &"husk", &"husk"]],
+	&"circle": [Vector2(0.0, -98.0), 14.0, 6, [&"husk", &"husk", &"husk", &"spearman", &"husk", &"ghoul"]],
 }
+## How many of a group's graves open when it wakes (the circle's burst is smaller), and the
+## most dead up at once on the downs.
+const WAKE := Vector2i(5, 7)
+const WAKE_CIRCLE := Vector2i(4, 6)
+const RISEN_CAP := 11
 
 ## Kenney's Graveyard Kit (CC0): headstones in rows over the downs, iron borders, small crypts,
 ## the great crypt at the far end, and the fire baskets that burn violet as the dead stir.
@@ -415,18 +420,18 @@ func _graves() -> void:
 	if not progress.has("graves_barrows"):
 		progress["graves_barrows"] = {}
 	emergence.setup(self, progress["graves_barrows"], 4101)
-	emergence.cap = 7
+	emergence.cap = RISEN_CAP
 	var d: Detail = Detail.new(614)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4102
 	for id: StringName in GROUPS:
 		var spec: Array = GROUPS[id]
 		var center: Vector2 = spec[0]
-		emergence.add_group(id, point(center.x, center.y) + Vector3(0, 0.5, 0), spec[1], Vector2i(2, 4) if id != &"circle" else Vector2i(2, 3))
+		emergence.add_group(id, point(center.x, center.y) + Vector3(0, 0.5, 0), spec[1], WAKE if id != &"circle" else WAKE_CIRCLE)
 		var count: int = spec[2]
 		for k in count:
 			var angle := TAU * k / count + rng.randf_range(-0.3, 0.3)
-			var reach := rng.randf_range(3.0, 5.5)
+			var reach := rng.randf_range(3.0, 6.5)
 			var x := center.x + cos(angle) * reach
 			var z := center.y + sin(angle) * reach
 			var at := point(x, z)
