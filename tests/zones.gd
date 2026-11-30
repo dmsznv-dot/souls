@@ -255,7 +255,7 @@ func _test_walk_on() -> void:
 	_check(area.crossing.prepared and area.belfry.prepared, "and coming back builds them again")
 	hero.global_position = area.belfry.to_global(area.belfry.entry_local) + Vector3(0, 0.2, 0)
 	await _ticks(5)
-	_check(area.zone == &"belfry" and area.checkpoint == &"belfry", "the belfry's mouth becomes the place to rise")
+	_check(area.zone == &"belfry" and area.checkpoint == &"belfry", "the belfry's mouth becomes the place to rise (%s, %s, %s)" % [area.zone, area.checkpoint, area.belfry.to_local(hero.global_position)])
 	_check(area.respawn_transform().origin.distance_to(area.belfry.respawn_transform().origin) < 0.01, "and the hero would rise there")
 
 

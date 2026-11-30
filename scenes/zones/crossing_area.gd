@@ -55,7 +55,7 @@ func _init() -> void:
 	zone_id = "crossing"
 	weather_preset = &"crossing"
 	title = "THE FLOODED CROSSING"
-	bounds = AABB(Vector3(-20, -10, -100), Vector3(40, 20, 101))
+	bounds = AABB(Vector3(-20, -10, -98.5), Vector3(40, 20, 99.5))
 	entry_local = Vector3(0, 0, -1.5)
 	respawn_local = Vector3(0, 0, -1.5)
 	foes_spec = [
@@ -121,7 +121,9 @@ func _layout() -> void:
 	# Bounds: thicket along both sides and behind the banks.
 	box(Vector3(-16.0, -1.0, -50), Vector3(1.0, 12.0, 100), null)
 	box(Vector3(16.0, -1.0, -50), Vector3(1.0, 12.0, 100), null)
-	box(Vector3(0, -1.0, -99.5), Vector3(32, 12.0, 1.0), null)
+	# Behind the far bank, either side of the landing: the gorge to the belfry opens between.
+	for side: float in [-1.0, 1.0]:
+		box(Vector3(side * 9.5, -1.0, -99.5), Vector3(13.0, 12.0, 1.0), null)
 	await pace()
 	# Two crates by the hut, kept off the fighting ground.
 	breakable(&"crate", "hut/crate_0", Vector3(7.2, DECK_Y, -48.5), 0.3)
