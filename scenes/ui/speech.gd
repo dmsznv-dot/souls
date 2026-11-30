@@ -61,6 +61,7 @@ func _ready() -> void:
 	_label.add_theme_color_override(&"font_outline_color", Color(0.02, 0.02, 0.03))
 	_label.add_theme_constant_override(&"outline_size", 6)
 	_label.visible_ratio = 0.0
+	_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	frame.add_child(_label)
 	_name = Label.new()
 	_name.name = "Speaker"
@@ -72,6 +73,7 @@ func _ready() -> void:
 	_name.add_theme_font_size_override(&"font_size", 16)
 	_name.add_theme_color_override(&"font_outline_color", Color(0.02, 0.02, 0.03))
 	_name.add_theme_constant_override(&"outline_size", 5)
+	_name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	frame.add_child(_name)
 	_voice = AudioStreamPlayer.new()
 	_voice.bus = &"SFX"
@@ -84,6 +86,9 @@ func _ready() -> void:
 func say(speaker: StringName, emotion: StringName, text: String, hold: float = 2.2,
 		name_text: String = "", name_color := Color(0.8, 0.8, 0.8)) -> void:
 	speaking = true
+	# Revealed letter by letter, so the line is put into the player's language here, whole.
+	text = tr(text)
+	name_text = tr(name_text)
 	var pace: Array = SPEAKER_PACE.get(speaker, {}).get(emotion, PACE.get(emotion, PACE[&"calm"]))
 	_label.text = text
 	_label.visible_characters = 0

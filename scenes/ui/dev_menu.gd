@@ -16,6 +16,9 @@ var _panel: PanelContainer
 var _hud_button: Button
 var _god_button: Button
 var _resume_button: Button
+var _title_button: Button
+
+const TITLE := "res://scenes/menu/title.tscn"
 var _mouse_before := Input.MOUSE_MODE_VISIBLE
 
 
@@ -67,6 +70,7 @@ func _build() -> void:
 	_hud_button = _button(column, func() -> void: set_hud_hidden(not hud_hidden))
 	_god_button = _button(column, func() -> void: set_god_mode(not god_mode))
 	_resume_button = _button(column, func() -> void: close())
+	_title_button = _button(column, func() -> void: to_title())
 	var hint := Label.new()
 	hint.text = "H interface  ·  G god mode  ·  Enter / Esc resume"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -94,9 +98,14 @@ func _refresh() -> void:
 	_hud_button.text = "Interface:  %s" % ("hidden" if hud_hidden else "shown")
 	_god_button.text = "God mode:  %s" % ("on" if god_mode else "off")
 	_resume_button.text = "Resume"
+	_title_button.text = "Main menu"
 
 
 func _input(event: InputEvent) -> void:
+	# The title screen is a menu of its own: no pause there.
+	var scene := get_tree().current_scene
+	if not open and scene != null and scene.is_in_group(&"no_pause"):
+		return
 	var toggle := false
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: Key = (event as InputEventKey).physical_keycode
@@ -130,6 +139,14 @@ func show_menu() -> void:
 	_refresh()
 	get_tree().paused = true
 	_hud_button.grab_focus()
+
+
+## Back to the title: the run ends.
+func to_title() -> void:
+	close()
+	Engine.remove_meta(&"prologue_seen")
+	Engine.remove_meta(&"anxiety_spoken")
+	get_tree().change_scene_to_file(TITLE)
 
 
 func close() -> void:

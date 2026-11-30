@@ -1,0 +1,172 @@
+extends RefCounted
+## The game's two languages (Settings, "language"). Text is keyed by the words it was written in:
+## the interface and the zones in English, the opening, Anxiety, the film camera and the menus in
+## Russian. Each locale carries the other side: "ru" turns the English keys into Russian, "en"
+## turns the Russian keys into English. A Label translates its text by itself; code that builds
+## a line from pieces (or reveals it letter by letter) calls tr() on each piece.
+
+## English -> Russian.
+const RU := {
+	# Hero and boss bars, results.
+	"VITALITY  /  STAMINA": "ЗДОРОВЬЕ  /  ВЫНОСЛИВОСТЬ",
+	"THE ASH GATEKEEPER": "ПЕПЕЛЬНЫЙ ПРИВРАТНИК",
+	"THE GATE WATCHER": "СТРАЖ ВОРОТ",
+	"WATCHER DEFEATED": "СТРАЖ ПОВЕРЖЕН",
+	"YOU FELL": "ТЫ ПАЛ",
+	"THE RUINS FALL SILENT": "РУИНЫ ЗАТИХЛИ",
+	"T / Menu   Begin again": "T / Menu   Начать заново",
+	"T / Menu   Retry from the ruins entrance": "T / Menu   Заново у входа в руины",
+	"T / Menu   Rise again": "T / Menu   Подняться снова",
+	"T / Menu   Rise at the bonfire": "T / Menu   Подняться у костра",
+	"T / Menu   Rise at the forest's edge": "T / Menu   Подняться на опушке",
+	"%d LEFT": "ОСТАЛОСЬ: %d",
+	"OUTER RUINS   /   %d LEFT": "ВНЕШНИЕ РУИНЫ   /   ОСТАЛОСЬ: %d",
+	"THE ASH GATEKEEPER  ·  %s": "ПЕПЕЛЬНЫЙ ПРИВРАТНИК  ·  %s",
+	# Key bindings.
+	"WASD Move · LMB Slash · R Heavy · RMB Block · Q Parry · Space Dodge · MMB Lock":
+		"WASD Ход · ЛКМ Удар · R Тяжёлый · ПКМ Блок · Q Парир. · Space Уворот · СКМ Цель",
+	"Shift / L3  Sprint   ·   Tab / D-pad  Weapon   ·   F / X  Jump   ·   E / A  Gate   ·   T  Retry   ·   F2  Debug":
+		"Shift / L3  Бег   ·   Tab / D-pad  Оружие   ·   F / X  Прыжок   ·   E / A  Ворота   ·   T  Заново   ·   F2  Отладка",
+	"Xbox    LS / RS  Move / Look   ·   RB / RT  Attacks   ·   LB  Block   ·   LT  Parry   ·   B  Dodge   ·   R3  Lock    |    T / Menu  Retry   ·   F2  Debug":
+		"Xbox    LS / RS  Ход / Взгляд   ·   RB / RT  Удары   ·   LB  Блок   ·   LT  Парир.   ·   B  Уворот   ·   R3  Цель    |    T / Menu  Заново   ·   F2  Отладка",
+	"WASD  Move  ·  LMB / R  Attack  ·  RMB / Q  Guard / Parry  ·  Space / F  Dodge / Jump  ·  Shift  Sprint  ·  Tab  Weapon  ·  E  Rest  ·  T  Retry":
+		"WASD  Ход  ·  ЛКМ / R  Удар  ·  ПКМ / Q  Блок / Парир.  ·  Space / F  Уворот / Прыжок  ·  Shift  Бег  ·  Tab  Оружие  ·  E  Отдых  ·  T  Заново",
+	"WASD  Move  ·  LMB / R  Attack  ·  RMB / Q  Guard / Parry  ·  Space / F  Dodge / Jump  ·  Shift  Sprint  ·  Tab  Weapon  ·  T  Retry":
+		"WASD  Ход  ·  ЛКМ / R  Удар  ·  ПКМ / Q  Блок / Парир.  ·  Space / F  Уворот / Прыжок  ·  Shift  Бег  ·  Tab  Оружие  ·  T  Заново",
+	# Prompts.
+	"OUTER RUINS\nE / A   Open the seal": "ВНЕШНИЕ РУИНЫ\nE / A   Снять печать",
+	"E / A   Rest at the bonfire": "E / A   Отдохнуть у костра",
+	"E / A   Sit": "E / A   Сесть",
+	"E / A   Step into the eclipse": "E / A   Шагнуть в затмение",
+	"E / A   Touch": "E / A   Коснуться",
+	"E / A   Turn the marked stone": "E / A   Повернуть меченый камень",
+	# Notices.
+	"OUTER RUINS": "ВНЕШНИЕ РУИНЫ",
+	"BONFIRE LIT": "КОСТЁР РАЗОЖЖЁН",
+	"Critical": "Критический удар",
+	"Exhausted": "Выдохся",
+	"Gate unsealed · Approach the gate and press E / A": "Печать снята · Подойди к воротам и нажми E / A",
+	"Guard broken": "Защита пробита",
+	"Not enough focus": "Не хватает сосредоточения",
+	"Out of stamina": "Нет выносливости",
+	"Parried  ·  Counter now": "Парировано  ·  Контратакуй",
+	"Posture broken  ·  Strike now": "Стойка сломлена  ·  Бей",
+	"The Gatekeeper readies his blade": "Привратник поднимает клинок",
+	"The eclipse ring stirs": "Кольцо затмения пробуждается",
+	"The seal burns away": "Печать сгорает",
+	"Rested  ·  The forest stirs again": "Отдых  ·  Лес снова шевелится",
+	# Zones.
+	"THE THORNWOOD": "ТЕРНОВНИК",
+	"THE ASCENT": "ПОДЪЁМ",
+	"THE ASHEN HAMLET": "ПЕПЕЛЬНЫЙ ПОСАД",
+	"THE BARROW DOWNS": "КУРГАНЫ",
+	"THE FLOODED CROSSING": "ЗАТОПЛЕННАЯ ПЕРЕПРАВА",
+	"THE GROWN-TOGETHER": "СРОСШИЙСЯ",
+	"THE WASTES": "ПУСТОШЬ",
+	# Foes.
+	"ASH SHIELDBEARER": "ПЕПЕЛЬНЫЙ ЩИТОНОСЕЦ",
+	"BRAMBLE BRUTE": "ТЕРНОВЫЙ ГРОМИЛА",
+	"CINDER THROWER": "МЕТАТЕЛЬ УГЛЕЙ",
+	"HOLLOW WOODSMAN": "ПОЛЫЙ ЛЕСОРУБ",
+	"PALE SPEARMAN": "БЛЕДНЫЙ КОПЕЙЩИК",
+	"THORN CRAWLER": "ТЕРНОВЫЙ ПОЛЗУН",
+	"TORCH WATCHMAN": "ДОЗОРНЫЙ С ФАКЕЛОМ",
+	# The road.
+	"THEY COME": "ОНИ ИДУТ",
+	"MORE COME": "ИХ БОЛЬШЕ",
+	"THE LAST OF THEM": "ПОСЛЕДНИЕ",
+	"HE TAKES UP WHAT HE CARRIED": "ОН БЕРЁТ ТО, ЧТО НЁС",
+	"WHAT IS LEFT OF HIM": "ТО, ЧТО ОТ НЕГО ОСТАЛОСЬ",
+	"THE ONE WHO WENT FALLS": "ТОТ, КТО УШЁЛ, ПАДАЕТ",
+	"THE GROWN-TOGETHER FALLS": "СРОСШИЙСЯ ПАДАЕТ",
+	"Cold. Like touching your own hand.": "Холодно. Будто касаешься своей же руки.",
+	"Far to the east, a gate answers": "Далеко на востоке отзываются ворота",
+	"The plate at the centre wakes": "Плита в центре пробуждается",
+	"The plate rises into the storm": "Плита поднимается в бурю",
+	"The platform is still. Nothing here answers yet.": "Плита неподвижна. Здесь пока ничто не отзывается.",
+	"Fog. Somewhere ahead, a light.": "Туман. Где-то впереди свет.",
+	"WARDEN: There's a bell up past the roots. It won't ring for you. Not while the thing in the hamlet's square still breathes.":
+		"СМОТРИТЕЛЬ: Наверху, за корнями, есть колокол. Для тебя он не зазвонит. Пока то, что на площади посада, ещё дышит.",
+	"WARDEN: East, past the gate the stone opened. Kill what grew together. Then come back.":
+		"СМОТРИТЕЛЬ: На восток, за ворота, что открыл камень. Убей то, что срослось. Потом возвращайся.",
+	"WARDEN: So it's done. The bell will answer now. Up past the roots. I'll wait here.":
+		"СМОТРИТЕЛЬ: Значит, кончено. Теперь колокол ответит. Наверх, за корни. Я подожду здесь.",
+	"WARDEN: You don't have to. Nobody has to.": "СМОТРИТЕЛЬ: Ты не обязан. Никто не обязан.",
+	"I know. I chose.": "Я знаю. Я выбрал.",
+	"Animation": "Анимация",
+	"Models": "Модели",
+	# Pause.
+	"PAUSED": "ПАУЗА",
+	"Resume": "Продолжить",
+	"Main menu": "Главное меню",
+	"H interface  ·  G god mode  ·  Enter / Esc resume": "H интерфейс  ·  G бессмертие  ·  Enter / Esc продолжить",
+}
+
+## Russian -> English.
+const EN := {
+	# The opening.
+	"Мы все свойственны думать о своих ошибках.": "We all tend to dwell on our mistakes.",
+	"Кто-то даже не может спокойно спать, прокручивая их снова и снова.": "Some can't even sleep, going over them again and again.",
+	"И даже если он пытается идти дальше...": "And even if he tries to move on...",
+	"...его всё равно затягивает обратно.": "...it still pulls him back.",
+	# Anxiety.
+	"ТРЕВОГА": "ANXIETY",
+	"Проснулся... а какой толк?": "Awake... and what's the point?",
+	"Только не говори, что ты хочешь пойти туда... Ты же понимаешь, что это мёртвый номер?":
+		"Don't tell me you want to go out there... You do know it's a dead end?",
+	"Ничего не выйдет! Опомнись!": "It won't work! Come to your senses!",
+	"А знаешь что, дело твоё...": "You know what, suit yourself...",
+	"E / A   Говорить": "E / A   Talk",
+	"E / A   Сесть": "E / A   Sit",
+	# The film camera.
+	"< >  Ракурс     H / Select  Скрыть надписи     E / A  Встать": "< >  Angle     H / Select  Hide text     E / A  Stand up",
+	"мм": "mm",
+	"рыбий глаз": "fisheye",
+	"сквозь огонь": "through the fire",
+	"через плечо": "over the shoulder",
+	"из-за колонны": "behind a pillar",
+	"сверху": "from above",
+	"профиль": "profile",
+	"панорама": "panorama",
+	"подглядывание": "peeking",
+	# Title and settings.
+	"Проснуться": "Wake up",
+	"Настройки": "Settings",
+	"Выход": "Quit",
+	"Назад": "Back",
+	"Разрешение": "Resolution",
+	"Режим окна": "Window mode",
+	"Оконный": "Windowed",
+	"Полный экран": "Fullscreen",
+	"Эксклюзивный": "Exclusive",
+	"Вертикальная синхронизация": "V-Sync",
+	"Вкл": "On",
+	"Выкл": "Off",
+	"Масштаб 3D": "3D scale",
+	"Пикселизация": "Pixelation",
+	"Крупная": "Coarse",
+	"Средняя": "Medium",
+	"Мелкая": "Fine",
+	"Тени": "Shadows",
+	"Ограничение FPS": "FPS limit",
+	"Без ограничения": "Unlimited",
+	"Громкость": "Volume",
+	"Язык": "Language",
+	"Только в оконном режиме": "Windowed mode only",
+}
+
+
+## Registers both translations with the TranslationServer. A key missing from the current
+## locale is looked up in the fallback locale (English), so each side also lists its own keys as
+## themselves: Russian text stays Russian under "ru".
+static func install() -> void:
+	for pair: Array in [["ru", RU, EN], ["en", EN, RU]]:
+		var translation := Translation.new()
+		translation.locale = pair[0]
+		var table: Dictionary = pair[1]
+		for key: String in table:
+			translation.add_message(key, table[key])
+		var own: Dictionary = pair[2]
+		for key: String in own:
+			translation.add_message(key, key)
+		TranslationServer.add_translation(translation)

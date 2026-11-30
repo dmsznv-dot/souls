@@ -9,6 +9,8 @@ extends Node
 
 const PRESETS := {
 	&"clear": {"wind": 0.25, "gusts": 0.4, "rain": 0.0, "storm": 0.0, "debris": 0.4},
+	# The title screen: no wind, nothing in the air but the fire's own sparks.
+	&"still": {"wind": 0.0, "gusts": 0.0, "rain": 0.0, "storm": 0.0, "debris": 0.0},
 	&"court": {"wind": 0.45, "gusts": 0.8, "rain": 0.25, "storm": 0.0, "debris": 1.0},
 	&"ruins": {"wind": 0.65, "gusts": 1.0, "rain": 0.85, "storm": 1.0, "debris": 0.8},
 	# Under the canopy: the storm left behind, leaves drifting down, gusts in the crowns. Rain

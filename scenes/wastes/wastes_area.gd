@@ -30,7 +30,7 @@ const COLD := Color(0.66, 0.82, 1.0)
 const ARRIVAL_LINE := "Fog. Somewhere ahead, a light."
 const START_SCENE := "res://scenes/expedition/boss_court.tscn"
 const TITLES := [
-	["SOULS", 44],
+	["NIGHT GRAVE", 48],
 	["", 18],
 	["I know. I chose.", 26],
 	["", 30],

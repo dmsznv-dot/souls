@@ -284,19 +284,34 @@ func _unhandled_input(event: InputEvent) -> void:
 # ---------------------------------------------------------------- the bonfire and Anxiety
 
 func _build_bonfire() -> void:
-	_bonfire = Props.bonfire(false)
+	_bonfire = lit_bonfire()
 	court.add_child(_bonfire)
 	_bonfire.position = BONFIRE
-	# Lit, and the hero's own sword driven into the ashes at a slant.
-	var fire := _bonfire.get_node("Fire")
+
+
+## A lit bonfire with the hero's own sword driven into the ashes at a slant (also the title's).
+static func lit_bonfire(with_sword: bool = true) -> Node3D:
+	var bonfire: Node3D = Props.bonfire(false)
+	var fire := bonfire.get_node("Fire")
 	for flames in fire.find_children("*", "CPUParticles3D", true, false):
-		(flames as CPUParticles3D).emitting = true
+		# Started once the bonfire is in the world (emitting reads its place).
+		flames.set_deferred(&"emitting", true)
 	var light := fire.get_node("BonfireLight") as OmniLight3D
 	light.light_energy = 3.4
 	light.omni_range = 7.0
+	if not with_sword:
+		return bonfire
+	var sword := blade()
+	bonfire.add_child(sword)
+	sword.position = Vector3(0.05, -0.15, 0.0)
+	sword.rotation = Vector3(0.18, 0.4, -0.22)
+	return bonfire
+
+
+## The hero's sword on its own, point down, the blade's tip at the origin.
+static func blade() -> Node3D:
 	var sword := Node3D.new()
 	sword.name = "Sword"
-	_bonfire.add_child(sword)
 	var steel := StandardMaterial3D.new()
 	steel.albedo_color = Color(0.72, 0.74, 0.76)
 	steel.metallic = 0.6
@@ -312,8 +327,7 @@ func _build_bonfire() -> void:
 		view.material_override = part[2]
 		sword.add_child(view)
 		view.position = part[0]
-	sword.position = Vector3(0.05, -0.15, 0.0)
-	sword.rotation = Vector3(0.18, 0.4, -0.22)
+	return sword
 
 
 func _seat_anxiety() -> void:

@@ -162,7 +162,8 @@ func _show(index: int) -> void:
 	var wide: bool = set_up.get("wide", false)
 	_fisheye.visible = wide
 	_frame(WIDE_FRAME if wide else FRAME)
-	_lens_label.text = ("%d мм  ·  рыбий глаз  ·  %s" if wide else "%d мм  ·  %s") % [roundi(focal_length(set_up.fov)), set_up.name]
+	var lens := "%d %s" % [roundi(focal_length(set_up.fov)), tr("мм")]
+	_lens_label.text = "  ·  ".join([lens, tr("рыбий глаз"), tr(set_up.name)] if wide else [lens, tr(set_up.name)])
 	_lens_label.modulate.a = 1.0
 	var fade := _lens_label.create_tween()
 	fade.tween_interval(1.6)
@@ -276,6 +277,7 @@ func _build_lens() -> void:
 	_lens_label.anchor_top = 0.03
 	_lens_label.anchor_bottom = 0.1
 	_lens_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lens_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_lens_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_lens_label.add_theme_font_size_override(&"font_size", 16)
 	_lens_label.add_theme_color_override(&"font_color", Color(0.85, 0.82, 0.74))

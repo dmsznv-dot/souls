@@ -88,7 +88,7 @@ static func nearest_opponent(player: Node3D, area: Node3D) -> Node3D:
 
 
 func _update_status() -> void:
-	_group_status.text = "OUTER RUINS   /   %d LEFT" % remaining_enemies
+	_group_status.text = tr("OUTER RUINS   /   %d LEFT") % remaining_enemies
 
 
 func _finish(result: StringName) -> void:

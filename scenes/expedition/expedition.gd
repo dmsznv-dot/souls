@@ -235,7 +235,7 @@ func _spawn_ruins() -> void:
 		enemy.get_node("Combat").feedback.connect(_on_feedback)
 	area.cleared.connect(_ruins_finish.bind(&"victory"))
 	area.portal_entered.connect(_enter_forest)
-	area.enemy_defeated.connect(func(_enemy: Node) -> void: _show_notice("%d LEFT" % area.remaining, 1.2))
+	area.enemy_defeated.connect(func(_enemy: Node) -> void: _show_notice(tr("%d LEFT") % area.remaining, 1.2))
 	Weather.bind_area(self)
 	if not area.is_set_up:
 		await area.set_up
@@ -274,7 +274,7 @@ func _track_zone() -> void:
 
 
 func _show_ruins_hud() -> void:
-	_hero_caption.text = "OUTER RUINS   /   %d LEFT" % ruins.remaining
+	_hero_caption.text = tr("OUTER RUINS   /   %d LEFT") % ruins.remaining
 	# Ruins foes carry thin bars over their heads; the top bar is the Gatekeeper's alone.
 	$Interface/GuardMeters.visible = false
 
