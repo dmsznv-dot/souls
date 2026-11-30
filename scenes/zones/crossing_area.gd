@@ -8,35 +8,36 @@ extends "res://scenes/zones/zone_area.gd"
 ##
 ## Local space: entry at the top of the slope, the route runs toward -Z, the walk deck at -3 m.
 ##
-## On the far bank a second flight climbs east onto a rock in the water where an eclipse ring
-## hangs. The crossing's warden stands at its foot with his boat hook and lets nobody up while
-## the Grown-Together lives (progress "boss_done", from the hamlet). Once it has fallen he
-## stands aside, the ring opens, and stepping through leads to the fog (scenes/wastes).
+## By the hut on the islet the crossing's warden sits on a bench and waits (no foe). Beside
+## the hut a flight of stone steps climbs east out of the water onto a rock where a great ring
+## stands (WardenGate). While the Grown-Together lives (progress "boss_done", from the hamlet)
+## he lets nobody up; once it has fallen he lets the hero by, the ring burns open, and stepping
+## through leads to the fog (scenes/wastes).
 
 signal story(text: String)
 
-const EclipsePortal = preload("res://scenes/expedition/eclipse_portal.gd")
+const WardenGate = preload("res://scenes/zones/warden_gate.gd")
+const SitPose = preload("res://scenes/characters/sit_pose.gd")
 const RIG := preload("res://scenes/characters/duelist_rig.tscn")
 const WASTES := "res://scenes/wastes/wastes.tscn"
-## The way up: from the far bank east onto the rock, its top level with the gorge's landing.
-const UP_FROM := Vector3(6.5, DECK_Y, -76.8)
+## The way up: from the islet beside the hut east over the water onto the rock.
+const UP_FROM := Vector3(7.4, DECK_Y, -55.8)
 const UP_RUN := 5.0
 const UP_RISE := 3.0
-const ROCK := Vector3(13.5, DECK_Y + UP_RISE, -76.8)
-## Where the hero stands to step through, on the rock (the ring hangs east of it, facing west).
-const THRESHOLD := Vector3(12.6, DECK_Y + UP_RISE, -76.8)
-const WARDEN_POST := Vector3(5.7, DECK_Y, -76.8)
-const WARDEN_ASIDE := Vector3(5.2, DECK_Y, -79.4)
-## How close the hero comes before the warden speaks, and how long before he repeats himself.
+const ROCK := Vector3(14.0, DECK_Y + UP_RISE, -55.8)
+## The ring stands at the rock's east edge facing west; the hero steps in from its west side.
+const GATE_AT := Vector3(14.8, DECK_Y + UP_RISE, -55.8)
+## The warden's bench against the hut's north wall, facing the walk the hero comes by.
+const WARDEN_SEAT := Vector3(5.0, DECK_Y, -50.45)
 const WARDEN_HEARS := 3.6
 const WARDEN_PAUSE := 14.0
 const WARDEN_BEFORE := [
-	"WARDEN: Not up there. Not while the thing in the hamlet's square still breathes.",
+	"WARDEN: Not up those steps. Not while the thing in the hamlet's square still breathes.",
 	"WARDEN: East, past the gate the stone opened. Kill what grew together. Then come back.",
 ]
 const WARDEN_AFTER := [
-	"WARDEN: So it's done. You don't have to go up. Nobody has to.",
-	"WARDEN: Stay a while. The water is quiet now.",
+	"WARDEN: So it's done. Go on up, then. I'll wait here.",
+	"WARDEN: You don't have to. Nobody has to.",
 ]
 
 const WATER_Y := -3.35
@@ -136,7 +137,7 @@ func _layout() -> void:
 	await pace()
 	# Two crates by the hut, kept off the fighting ground.
 	breakable(&"crate", "hut/crate_0", Vector3(7.2, DECK_Y, -48.5), 0.3)
-	breakable(&"crate", "hut/crate_1", Vector3(6.9, DECK_Y, -56.0), -0.4)
+	breakable(&"crate", "hut/crate_1", Vector3(2.4, DECK_Y, -56.6), -0.4)
 	dress(Vector3(-5.5, DECK_Y, -55.0), [{"kind": "rubble", "at": Vector3.ZERO, "radius": 0.9, "count": 6, "collide": false},
 			{"kind": "bones", "at": Vector3(1.5, 0, 1.0), "radius": 0.6, "count": 5, "skulls": 0}], 41)
 	loop_sound("res://assets/audio/ambience/water.ogg", Vector3(0, WATER_Y + 0.5, -40), -6.0, 12.0)
@@ -146,30 +147,31 @@ func _layout() -> void:
 ## The second flight, the rock with its standing stones, the ring over it and the warden.
 func _way_up() -> void:
 	stairs(UP_FROM, Vector3(1, 0, 0), UP_RUN, UP_RISE, 2.4, 10, stone())
-	# The rock rises out of the water past the bank's edge.
-	box(ROCK + Vector3(0, -2.5, 0), Vector3(4.0, 5.0, 6.0), stone())
+	# Piers under the steps where they leave the islet, and the rock out of the water.
 	for k in 3:
-		var side := -1.0 if k % 2 == 0 else 1.0
-		box(ROCK + Vector3(0.6 + k * 0.5, 0.9 + k * 0.15, side * (2.4 - k * 0.2)), Vector3(0.5, 1.8 + k * 0.3, 0.7), stone(), 0.25 * k)
-	_barrier = movable(UP_FROM + Vector3(-0.4, 1.4, 0), Vector3(0.3, 2.8, 2.6))
-	portal = EclipsePortal.new()
-	portal.name = "WardenRing"
+		box(UP_FROM + Vector3(1.8 + k * 1.4, -1.2, 0), Vector3(0.5, 2.4, 2.2), stone())
+	box(ROCK + Vector3(0, -2.5, 0), Vector3(3.6, 5.0, 7.0), stone())
+	_barrier = movable(UP_FROM + Vector3(-0.3, 1.4, 0), Vector3(0.3, 2.8, 2.6))
+	portal = WardenGate.new()
+	portal.name = "WardenGate"
 	_content.add_child(portal)
-	# The ring's own space has its threshold at +Z of its centre; turned to face west here.
+	portal.position = GATE_AT
 	portal.rotation.y = -PI * 0.5
-	portal.position = THRESHOLD - portal.basis * EclipsePortal.THRESHOLD
 	portal.entered.connect(_depart)
+	# The bench by the hut and the warden on it, his hook against the wall, a lamp on a hook.
+	box(WARDEN_SEAT + Vector3(0, 0.29, 0.05), Vector3(1.4, 0.07, 0.4), wood())
+	for side: float in [-0.55, 0.55]:
+		box(WARDEN_SEAT + Vector3(side, 0.13, 0.05), Vector3(0.08, 0.26, 0.34), wood())
 	warden = Node3D.new()
 	warden.name = "Warden"
 	_content.add_child(warden)
-	warden.position = WARDEN_POST
+	warden.position = WARDEN_SEAT + Vector3(0, 0.0, 0.18)
 	_warden_rig = RIG.instantiate()
 	_warden_rig.set("guard_variant", true)
 	_warden_rig.set("weapon", load("res://scenes/combat/weapons/ash_hook.tres"))
 	warden.add_child(_warden_rig)
 	warden.rotation.y = PI
-	lamp(WARDEN_POST + Vector3(-1.0, 2.3, -1.7), 2.6, 6.0, Color(1.0, 0.7, 0.4), &"lantern", "WardenLamp")
-	box(WARDEN_POST + Vector3(-1.0, 1.2, -1.7), Vector3(0.12, 2.4, 0.12), wood())
+	lamp(WARDEN_SEAT + Vector3(-1.0, 1.9, 0.25), 2.6, 6.0, Color(1.0, 0.7, 0.4), &"lantern", "WardenLamp")
 
 
 func _depart() -> void:
@@ -187,19 +189,16 @@ func _tend_way_up(delta: float) -> void:
 		_warden_line = 0
 		_barrier.disabled = true
 		portal.open()
-		var tween := create_tween()
-		tween.tween_property(warden, ^"position", WARDEN_ASIDE, 2.2).set_trans(Tween.TRANS_SINE)
 	portal.player = player
 	var here := to_local(player.global_position)
-	var near := here.distance_to(warden.position) < 40.0
-	if near and _warden_rig.has_method(&"apply_motion"):
-		var moving := 1.0 if warden.position.distance_to(WARDEN_ASIDE) > 0.05 and _way_open else 0.0
-		_warden_rig.apply_motion(&"idle", 0.0, Vector2(0, -0.45 * moving), delta)
 	var to_hero := here - warden.position
-	if to_hero.length() < 10.0:
-		var yaw := atan2(-to_hero.x, -to_hero.z)
-		warden.rotation.y = lerp_angle(warden.rotation.y, yaw, 1.0 - exp(-3.0 * delta))
-	if to_hero.length() < WARDEN_HEARS and _clock - _warden_said > WARDEN_PAUSE:
+	# He sits and waits; his head follows the hero when near.
+	if to_hero.length() < 40.0 and _warden_rig.has_method(&"apply_motion"):
+		_warden_rig.set("look_target", player.global_position + Vector3(0, 1.5, 0) if to_hero.length() < 9.0 else Vector3.INF)
+		_warden_rig.apply_motion(&"locomotion", 0.0, Vector2.ZERO, delta)
+		SitPose.apply(_warden_rig.get("skeleton"), 0.4, 0.22)
+	var near_steps := here.distance_to(UP_FROM) < WARDEN_HEARS
+	if (to_hero.length() < WARDEN_HEARS or near_steps) and _clock - _warden_said > WARDEN_PAUSE:
 		var lines: Array = WARDEN_AFTER if _way_open else WARDEN_BEFORE
 		story.emit(lines[_warden_line % lines.size()])
 		_warden_line += 1

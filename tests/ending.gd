@@ -61,14 +61,16 @@ func _test_crossing() -> void:
 	player.global_position = area.to_global(foot + Vector3(0, 0.05, -1.4))
 	await _ticks(10)
 	var portal: Node3D = area.portal
-	_check(is_instance_valid(area.warden) and not portal.is_open, "the warden keeps the way up and the ring is shut while the Grown-Together lives")
-	var top: Vector3 = area.to_global(area.THRESHOLD)
+	_check(is_instance_valid(area.warden) and area.warden.position.distance_to(area.WARDEN_SEAT) < 0.4 and not portal.is_open,
+			"the warden sits by the hut, keeps the steps, and the ring is shut while the Grown-Together lives")
+	_check(not area.warden.is_in_group(&"enemies") and area.enemies().all(func(f: Node) -> bool: return f.name != "Warden"), "he is no foe")
+	var top: Vector3 = portal.to_global(portal.THRESHOLD)
 	var up := await _hold_toward(player, top, 4.0, 0.8)
 	_check(not up and player.global_position.y < area.to_global(area.UP_FROM).y + 0.5, "the hero cannot get past him onto the stairs (%.2f m up)" % (player.global_position.y - area.to_global(area.UP_FROM).y))
 	_check(_lines.any(func(t: String) -> bool: return t.begins_with("WARDEN:") and t.contains("square")), "he says the thing in the square must die first")
 	area.progress["boss_done"] = true
 	await _ticks(60 * 4)
-	_check(portal.is_open and area.warden.position.distance_to(area.WARDEN_ASIDE) < 0.1, "with it fallen he stands aside and the ring opens")
+	_check(portal.is_open and area._barrier.disabled, "with it fallen he lets the hero by and the ring opens")
 	player.global_position = area.to_global(foot + Vector3(0, 0.05, 0))
 	await _ticks(5)
 	up = await _hold_toward(player, top, 8.0, 0.8)
@@ -100,32 +102,52 @@ func _test_wastes() -> void:
 	for node in root.find_children("*", "WorldEnvironment", true, false):
 		env = (node as WorldEnvironment).environment
 	_check(env != null and env.fog_enabled and env.fog_density >= 0.08, "the Wastes are deep in fog (density %.3f)" % (env.fog_density if env else 0.0))
-	var beacon: MeshInstance3D = area.find_child("Beacon", true, false)
+	var beacon: MeshInstance3D = area.find_child("BeamCore", true, false)
 	_check(beacon != null and (beacon.material_override as BaseMaterial3D).disable_fog, "the light over the grave shows through the fog")
 	# Away from the light the fog only gives the hero back.
 	var grave: Vector3 = area.to_global(area.GRAVE)
 	player.global_position = grave + Vector3(0, 0.05, area.REACH + 12.0)
 	await _ticks(3)
 	_check(area.distance_to_grave() <= area.REACH + 0.5, "walking away from the light leads nowhere (held at %.1f m)" % area.distance_to_grave())
-	# Toward it: the lines come in order and the grave is reached on foot.
-	player.global_position = grave + Vector3(0, 0.05, 50.0)
+	# The column: hardly there from the arrival, clear at the grave.
+	player.global_position = area.to_global(Vector3(0, 0.05, 0))
 	await _ticks(3)
-	var reached := await _hold_toward(player, area.to_global(area.MOUND), 20.0, 2.0)
-	_check(reached, "walking toward the light reaches the grave")
-	_check(_lines.has("A crossroads. A stake. No stone.") and _lines.has("HERE LIES THE ONE WHO DID NOT GO"), "the crossroads and the sign are read on the way (%s)" % [_lines])
-	_check(area.can_lie_down(), "at the grave the hero can lie down")
-	area.lie_down()
+	var far: float = area.beam_clarity()
+	player.global_position = grave + Vector3(0, 0.05, 30.0)
+	await _ticks(3)
+	var mid: float = area.beam_clarity()
+	var reached := await _hold_toward(player, area.to_global(area.BENCH + Vector3(0, 0, 0.6)), 20.0, 1.2)
+	var near: float = area.beam_clarity()
+	_check(far < 0.1 and mid > far and near > 0.85, "the cold light is dim through the fog and clearer on the way (%.2f, %.2f, %.2f)" % [far, mid, near])
+	_check(reached, "the road leads to the grave and the bench beside it")
+	_check(_lines.has("Fog. Somewhere ahead, a light."), "the arrival is spoken (%s)" % [_lines])
+	_check(area.can_sit(), "at the bench the hero can sit")
+	area.sit_down()
+	await _ticks(60 * 3)
+	var skeleton: Skeleton3D = player.get_node("Heading/Rig").get("skeleton")
+	var hips := skeleton.global_transform * skeleton.get_bone_global_pose(0).origin
+	var seat_y: float = area.to_global(area.BENCH).y + area.SEAT_TOP
+	_check(hips.y > seat_y - 0.05 and hips.y < seat_y + 0.3, "he sits on the bench (hips %.2f m over the seat)" % (hips.y - seat_y))
+	var sword: Node3D = area.find_child("*", true, false)
+	for node in area.find_children("*", "Node3D", true, false):
+		if node.has_meta(&"leaning"):
+			sword = node
+	var stone: Vector3 = area.to_global(area.HEADSTONE)
+	_check(sword != null and sword.has_meta(&"leaning") and sword.global_position.distance_to(stone) < 1.4,
+			"his sword leans against the headstone (%.2f m)" % (sword.global_position.distance_to(stone) if sword else -1.0))
 	var start_scene: String = area.START_SCENE
-	var lain: bool = area.lain
+	var titles := false
 	var ended := false
-	var deadline := Time.get_ticks_msec() + 20000
+	var deadline := Time.get_ticks_msec() + 50000
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
+		if is_instance_valid(area) and area.find_child("Titles", true, false) != null:
+			titles = true
 		if current_scene != null and current_scene.scene_file_path == start_scene:
 			ended = true
 			break
-	_check(lain, "lying down ends the road")
-	_check(ended, "and it begins again at the court")
+	_check(titles, "the light swells into the titles")
+	_check(ended, "and after them the road begins again at the court")
 
 
 func _check(passed: bool, description: String) -> bool:
