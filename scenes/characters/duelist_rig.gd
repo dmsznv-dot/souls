@@ -296,6 +296,12 @@ func _ready() -> void:
 	bone = _material("d8cfb4")
 	bone.roughness = 0.88
 	void_black = _material("0b0a0d")
+	if shade == &"anxiety":
+		# Anxiety: the hero's shape washed pale and cold, a sickly yellow at the edges.
+		cloth = _material("b9bcc4")
+		trim = _material("d6c169", 0.4)
+		iron = _material("8d939c", 0.5)
+		linen = _material("e2e0d8")
 	if shade == &"double":
 		cloth = _material("23212a")
 		trim = _material("7d7468", 0.4)

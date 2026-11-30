@@ -1,0 +1,356 @@
+extends Node
+## The opening of the road, in the Ash Court (docs/story.md, "Prologue").
+##
+## A point of light in the black. The camera draws slowly toward it, and it is the hero, lying
+## senseless in nothing, cut out of the dark (only his body is drawn). His thoughts come as
+## subtitles in his calm voice (scenes/ui/speech.gd), line by line on their cues. Then the dark
+## thins away and the court is there around him: a bonfire in its middle with a sword driven
+## into the ashes, and beside it, sitting, his double Anxiety. He gets up.
+##
+## The Gatekeeper is not there yet. When the hero has spoken with Anxiety (ANXIETY_LINES, to be
+## written), Anxiety falls away into ash and the Gatekeeper rises at his post: the fight begins.
+##
+## Played once: a retry after a death starts at the bonfire, the talk already over.
+
+const SitPose = preload("res://scenes/characters/sit_pose.gd")
+const Props = preload("res://scenes/forest/forest_props.gd")
+const Speech = preload("res://scenes/ui/speech.gd")
+const RIG := preload("res://scenes/characters/duelist_rig.tscn")
+
+## The only layer the opening camera draws: the hero's body in the black.
+const HERO_LAYER := 1 << 18
+const BONFIRE := Vector3(0.0, 0.0, -0.6)
+const HERO_LIES := Vector3(0.0, 0.0, 2.1)
+const ANXIETY_SEAT := Vector3(1.75, 0.0, -1.3)
+## The approach: from this far off to this near, over this long.
+const FAR := 70.0
+const NEAR := 3.0
+const APPROACH := 26.0
+## The opening's lines: [seconds from the start, text]. Calm, in the hero's own voice.
+const INTRO_LINES := [
+	[2.5, "Мы все свойственны думать о своих ошибках."],
+	[8.5, "Кто-то даже не может спокойно спать, прокручивая их снова и снова."],
+	[15.0, "И даже если он пытается идти дальше..."],
+	[20.5, "...его всё равно затягивает обратно."],
+]
+## The talk with Anxiety at the bonfire: [speaker, emotion, text]. Not written yet: one
+## placeholder line, so the scene runs; replace with the dialogue.
+const ANXIETY_LINES := [
+	[&"anxiety", &"nervous", "…"],
+]
+const ANXIETY_NAME := "ТРЕВОГА"
+const ANXIETY_COLOR := Color(0.95, 0.82, 0.35)
+const TALK_REACH := 2.6
+
+signal finished_intro
+signal talk_done
+
+var court: Node3D
+var hero: CharacterBody3D
+var guard: CharacterBody3D
+var speech: Speech
+var anxiety: Node3D
+var phase := &"setup"
+var _anxiety_rig: Node3D
+var _hero_rig: Node3D
+var _camera: Camera3D
+var _game_camera: Camera3D
+var _clock := 0.0
+var _rise := 0.0
+var _prompt: Label3D
+var _bonfire: Node3D
+var _skip := false
+
+
+## Whether the prologue runs here: not in headless test runs unless a test asks for it.
+static func wanted() -> bool:
+	if Engine.has_meta(&"prologue_in_tests"):
+		return true
+	return DisplayServer.get_name() != "headless"
+
+
+func setup(court_node: Node3D) -> void:
+	court = court_node
+	hero = court.get_node("Player")
+	guard = court.get_node("Guard")
+	_hero_rig = hero.get_node("Heading/Rig")
+	speech = Speech.new()
+	speech.name = "Speech"
+	court.add_child(speech)
+	_build_bonfire()
+	var spoken: bool = Engine.get_meta(&"anxiety_spoken", false)
+	if not spoken:
+		_hide_guard(true)
+		_seat_anxiety()
+	if Engine.get_meta(&"prologue_seen", false):
+		phase = &"bonfire" if not spoken else &"done"
+		return
+	_start_intro()
+
+
+# ---------------------------------------------------------------- the opening
+
+func _start_intro() -> void:
+	phase = &"intro"
+	Engine.set_meta(&"prologue_seen", true)
+	_set_hud(false)
+	hero.global_position = court.to_global(HERO_LIES) + Vector3(0, 0.03, 0)
+	hero.set("can_fight", false)
+	hero.set_physics_process(false)
+	(hero.get_node("Heading") as Node3D).global_rotation.y = 0.0
+	_mark_hero(hero)
+	_game_camera = court.get_viewport().get_camera_3d()
+	_camera = Camera3D.new()
+	_camera.name = "PrologueCamera"
+	_camera.cull_mask = HERO_LAYER
+	_camera.fov = 38.0
+	var black := Environment.new()
+	black.background_mode = Environment.BG_COLOR
+	black.background_color = Color(0, 0, 0)
+	black.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	black.ambient_light_color = Color(0.55, 0.58, 0.66)
+	black.ambient_light_energy = 1.5
+	_camera.environment = black
+	court.add_child(_camera)
+	_place_camera(0.0)
+	_camera.current = true
+	_speak_intro()
+
+
+## Every visible part of the hero is drawn on the opening's own layer too.
+func _mark_hero(node: Node) -> void:
+	if node is VisualInstance3D:
+		(node as VisualInstance3D).layers |= HERO_LAYER
+	for child in node.get_children():
+		_mark_hero(child)
+
+
+## The camera on its way in: high and far over the body, settling low and near.
+func _place_camera(t: float) -> void:
+	var eased := 1.0 - pow(1.0 - clampf(t, 0.0, 1.0), 2.4)
+	var distance := lerpf(FAR, NEAR, eased)
+	var target := court.to_global(HERO_LIES) + Vector3(0, 0.35, 0)
+	var direction := Vector3(0.35, lerpf(0.9, 0.45, eased), 1.0).normalized()
+	_camera.global_position = target + direction * distance
+	_camera.look_at(target, Vector3.UP)
+
+
+func _speak_intro() -> void:
+	var start := Time.get_ticks_msec()
+	for line: Array in INTRO_LINES:
+		var due := start + int(float(line[0]) * 1000.0)
+		while Time.get_ticks_msec() < due and not _skip:
+			await court.get_tree().process_frame
+		if _skip:
+			return
+		await speech.say(&"hero", &"calm", String(line[1]), 1.6)
+
+
+## The dark thins away: the court is drawn into the frame over a few seconds (a second view of
+## the whole world, the same camera, laid over the black and brought up).
+func _dissolve() -> void:
+	phase = &"dissolve"
+	var port := SubViewport.new()
+	port.size = court.get_viewport().get_visible_rect().size
+	port.world_3d = court.get_viewport().world_3d
+	port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	court.add_child(port)
+	var world_camera := Camera3D.new()
+	world_camera.fov = _camera.fov
+	port.add_child(world_camera)
+	world_camera.global_transform = _camera.global_transform
+	world_camera.current = true
+	var layer := CanvasLayer.new()
+	layer.layer = 30
+	court.add_child(layer)
+	var view := TextureRect.new()
+	view.texture = port.get_texture()
+	view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	view.stretch_mode = TextureRect.STRETCH_SCALE
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.modulate.a = 0.0
+	layer.add_child(view)
+	var tween := court.create_tween()
+	tween.tween_property(view, ^"modulate:a", 1.0, 3.5).set_trans(Tween.TRANS_SINE)
+	await tween.finished
+	_camera.cull_mask = 0xFFFFF
+	_camera.environment = null
+	layer.queue_free()
+	port.queue_free()
+	# Over to the game's own camera, then the hero gets up.
+	var to_game := court.create_tween()
+	to_game.tween_property(_camera, ^"global_transform", _game_camera.global_transform, 1.4).set_trans(Tween.TRANS_SINE)
+	await to_game.finished
+	_game_camera.current = true
+	_camera.queue_free()
+	phase = &"rise"
+	_rise = 0.0
+
+
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	match phase:
+		&"intro":
+			_hero_rig.apply_motion(&"dead", 1.0, Vector2.ZERO, delta)
+			_place_camera(_clock / APPROACH)
+			if _clock >= APPROACH or _skip:
+				_dissolve()
+		&"dissolve":
+			_hero_rig.apply_motion(&"dead", 1.0, Vector2.ZERO, delta)
+		&"rise":
+			# Getting up: the fall played back, slowly.
+			_rise += delta / 1.6
+			_hero_rig.apply_motion(&"dead", clampf(1.0 - _rise, 0.0, 1.0), Vector2.ZERO, delta)
+			if _rise >= 1.0:
+				hero.set_physics_process(true)
+				hero.set("can_fight", true)
+				_set_hud(true)
+				finished_intro.emit()
+				phase = &"bonfire" if is_instance_valid(anxiety) else &"done"
+		&"bonfire":
+			_tend_anxiety(delta)
+	if is_instance_valid(_anxiety_rig) and phase in [&"intro", &"dissolve", &"rise", &"bonfire", &"talk"]:
+		_anxiety_rig.apply_motion(&"locomotion", 0.0, Vector2.ZERO, delta)
+		SitPose.apply(_anxiety_rig.get("skeleton"), 0.37, 0.35)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if phase == &"intro" and _clock > 1.0 and (event.is_action_pressed(&"interact") or event.is_action_pressed(&"ui_cancel")):
+		_skip = true
+		get_viewport().set_input_as_handled()
+	elif phase == &"bonfire" and event.is_action_pressed(&"interact") and can_talk():
+		get_viewport().set_input_as_handled()
+		talk()
+
+
+# ---------------------------------------------------------------- the bonfire and Anxiety
+
+func _build_bonfire() -> void:
+	_bonfire = Props.bonfire(false)
+	court.add_child(_bonfire)
+	_bonfire.position = BONFIRE
+	# Lit, and the hero's own sword driven into the ashes at a slant.
+	var fire := _bonfire.get_node("Fire")
+	for flames in fire.find_children("*", "CPUParticles3D", true, false):
+		(flames as CPUParticles3D).emitting = true
+	var light := fire.get_node("BonfireLight") as OmniLight3D
+	light.light_energy = 3.4
+	light.omni_range = 7.0
+	var sword := Node3D.new()
+	sword.name = "Sword"
+	_bonfire.add_child(sword)
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.72, 0.74, 0.76)
+	steel.metallic = 0.6
+	steel.roughness = 0.35
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.16, 0.12, 0.1)
+	for part: Array in [[Vector3(0, 0.55, 0), Vector3(0.07, 1.1, 0.016), steel], [Vector3(0, 1.12, 0), Vector3(0.34, 0.05, 0.06), dark],
+			[Vector3(0, 1.32, 0), Vector3(0.045, 0.36, 0.045), dark], [Vector3(0, 1.52, 0), Vector3(0.08, 0.06, 0.08), steel]]:
+		var view := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = part[1]
+		view.mesh = mesh
+		view.material_override = part[2]
+		sword.add_child(view)
+		view.position = part[0]
+	sword.position = Vector3(0.05, -0.15, 0.0)
+	sword.rotation = Vector3(0.18, 0.4, -0.22)
+
+
+func _seat_anxiety() -> void:
+	anxiety = Node3D.new()
+	anxiety.name = "Anxiety"
+	court.add_child(anxiety)
+	anxiety.position = ANXIETY_SEAT
+	# A stone to sit on, and the double on it, turned to the fire.
+	var seat := MeshInstance3D.new()
+	var block := BoxMesh.new()
+	block.size = Vector3(0.7, 0.44, 0.55)
+	seat.mesh = block
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.3, 0.29, 0.3)
+	seat.material_override = stone
+	anxiety.add_child(seat)
+	seat.position = Vector3(0, 0.22, 0)
+	_anxiety_rig = RIG.instantiate()
+	_anxiety_rig.set("shade", &"anxiety")
+	_anxiety_rig.set("weapon", null)
+	anxiety.add_child(_anxiety_rig)
+	_anxiety_rig.position = Vector3(0, 0, 0.1)
+	var to_fire := BONFIRE - ANXIETY_SEAT
+	anxiety.rotation.y = atan2(-to_fire.x, -to_fire.z) + PI
+	_prompt = Label3D.new()
+	_prompt.text = "E / A   Говорить"
+	_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_prompt.no_depth_test = true
+	_prompt.font_size = 40
+	_prompt.pixel_size = 0.004
+	_prompt.outline_size = 8
+	_prompt.visible = false
+	court.add_child(_prompt)
+	_prompt.position = ANXIETY_SEAT + Vector3(0, 1.7, 0)
+
+
+func can_talk() -> bool:
+	return phase == &"bonfire" and is_instance_valid(anxiety) and not speech.speaking \
+			and hero.global_position.distance_to(anxiety.global_position) < TALK_REACH
+
+
+func _tend_anxiety(_delta: float) -> void:
+	if is_instance_valid(_prompt):
+		_prompt.visible = can_talk()
+	# Its head follows the hero.
+	if is_instance_valid(_anxiety_rig):
+		_anxiety_rig.set("look_target", hero.global_position + Vector3(0, 1.5, 0))
+
+
+## The talk; then Anxiety falls away into ash and the Gatekeeper rises.
+func talk() -> void:
+	if phase != &"bonfire":
+		return
+	phase = &"talk"
+	_prompt.visible = false
+	hero.set("can_fight", false)
+	for line: Array in ANXIETY_LINES:
+		var who: StringName = line[0]
+		await speech.say(who, line[1], String(line[2]), 1.4, ANXIETY_NAME if who == &"anxiety" else "",
+				ANXIETY_COLOR if who == &"anxiety" else Color(0.85, 0.85, 0.85))
+	Engine.set_meta(&"anxiety_spoken", true)
+	var fx := court.get_node_or_null(^"/root/RetroFX")
+	if fx != null:
+		fx.dust(anxiety.global_position + Vector3(0, 0.6, 0), 30)
+	var fade := court.create_tween()
+	fade.tween_property(anxiety, ^"scale", Vector3(1.0, 0.02, 1.0), 0.9).set_trans(Tween.TRANS_SINE)
+	await fade.finished
+	anxiety.queue_free()
+	_anxiety_rig = null
+	await court.get_tree().create_timer(0.8, false).timeout
+	if fx != null:
+		fx.dust(guard.global_position, 30)
+		fx.shockwave(guard.global_position + Vector3.UP * 0.1, 1.2)
+	_hide_guard(false)
+	hero.set("can_fight", true)
+	phase = &"done"
+	talk_done.emit()
+
+
+func _hide_guard(hidden: bool) -> void:
+	guard.visible = not hidden
+	guard.process_mode = Node.PROCESS_MODE_DISABLED if hidden else Node.PROCESS_MODE_INHERIT
+	guard.set("ai_enabled", not hidden)
+	var meters := court.get_node_or_null(^"Interface/GuardMeters")
+	if meters != null:
+		(meters as CanvasItem).visible = not hidden
+	(guard as CollisionObject3D).collision_layer = 0 if hidden else 4
+
+
+func _set_hud(on: bool) -> void:
+	var hud := court.get_node_or_null(^"Interface")
+	if hud is CanvasLayer:
+		(hud as CanvasLayer).visible = on
+	if on and not is_instance_valid(anxiety):
+		return
+	var meters := court.get_node_or_null(^"Interface/GuardMeters")
+	if meters != null and is_instance_valid(anxiety):
+		(meters as CanvasItem).visible = false

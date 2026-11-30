@@ -343,7 +343,7 @@ static func flames(lifetime: float, amount: int, size: float, spread_radius: flo
 ## The bonfire: ash and charred logs in a ring of stones, a spear driven through it at a slant.
 ## Unlit it smoulders; lit, it burns high with sparks. Returns the root; "Fire" holds the
 ## flames and light that kindle() turns on.
-static func bonfire() -> Node3D:
+static func bonfire(spear: bool = true) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Bonfire"
 	var tool := _begin()
@@ -360,12 +360,13 @@ static func bonfire() -> Node3D:
 		var out := Vector3(cos(angle), 0, sin(angle))
 		frustum(tool, out * 0.55, 0.09, 0.06, 0.75, 5, char, Color(0.3, 0.1, 0.05), 0.0, -out * 0.55 + Vector3.UP * -0.25)
 	# The spear: an ash shaft driven in at a slant, a leaf blade buried, a rag tied below the head.
-	var lean := Vector3(0.35, 0, 0.18)
-	var shaft_dark := Color(0.22, 0.17, 0.12)
-	frustum(tool, Vector3(0, -0.3, 0), 0.035, 0.03, 2.4, 5, shaft_dark, shaft_dark.lightened(0.15), 0.0, lean)
-	var butt := Vector3(0, 2.1, 0) + lean * (2.4 / 2.4)
-	frustum(tool, butt, 0.045, 0.045, 0.12, 5, Color(0.35, 0.3, 0.22), Color(0.35, 0.3, 0.22), 0.0, lean * 0.05)
-	frustum(tool, Vector3(0, 1.45, 0) + lean * 0.7, 0.06, 0.05, 0.22, 5, Color(0.45, 0.12, 0.1), Color(0.35, 0.1, 0.08), 0.0, lean * 0.1)
+	if spear:
+		var lean := Vector3(0.35, 0, 0.18)
+		var shaft_dark := Color(0.22, 0.17, 0.12)
+		frustum(tool, Vector3(0, -0.3, 0), 0.035, 0.03, 2.4, 5, shaft_dark, shaft_dark.lightened(0.15), 0.0, lean)
+		var butt := Vector3(0, 2.1, 0) + lean * (2.4 / 2.4)
+		frustum(tool, butt, 0.045, 0.045, 0.12, 5, Color(0.35, 0.3, 0.22), Color(0.35, 0.3, 0.22), 0.0, lean * 0.05)
+		frustum(tool, Vector3(0, 1.45, 0) + lean * 0.7, 0.06, 0.05, 0.22, 5, Color(0.45, 0.12, 0.1), Color(0.35, 0.1, 0.08), 0.0, lean * 0.1)
 	var body := MeshInstance3D.new()
 	body.mesh = _commit(tool)
 	body.material_override = vertex_material()

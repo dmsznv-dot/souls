@@ -10,6 +10,7 @@ const ForestArea = preload("res://scenes/forest/forest_area.gd")
 const ShaderWarmup = preload("res://scenes/fx/shader_warmup.gd")
 const EclipsePortal = preload("res://scenes/expedition/eclipse_portal.gd")
 const GrownRig = preload("res://scenes/characters/grown_rig.gd")
+const CourtPrologue = preload("res://scenes/intro/court_prologue.gd")
 ## The Thornwood lies far from the court; only the eclipse ring leads there.
 const FOREST_OFFSET := Vector3(600.0, 0.0, 0.0)
 const OuterRuins = preload("res://scenes/expedition/outer_ruins.gd")
@@ -20,6 +21,7 @@ const BORDER_Z := -14.6
 const BORDER_MARGIN := 0.4
 
 var zone: StringName = &"court"
+var prologue: Node
 var ruins: Node3D
 var forest: ForestArea
 var _forest_fallen: bool
@@ -38,6 +40,12 @@ var _warm_keep: Array[Node3D] = []
 
 func _ready() -> void:
 	super()
+	# The opening and the bonfire with Anxiety (scenes/intro/court_prologue.gd).
+	if CourtPrologue.wanted():
+		prologue = CourtPrologue.new()
+		prologue.name = "Prologue"
+		add_child(prologue)
+		prologue.setup(self)
 	ResourceLoader.load_threaded_request(RUINS_AREA, "PackedScene")
 	_warm_ruins.call_deferred()
 
