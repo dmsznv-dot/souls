@@ -54,6 +54,7 @@ var phase := &"setup"
 var _anxiety_rig: Node3D
 var _hero_rig: Node3D
 var _camera: Camera3D
+var _key: DirectionalLight3D
 var _game_camera: Camera3D
 var _clock := 0.0
 var _rise := 0.0
@@ -109,9 +110,20 @@ func _start_intro() -> void:
 	black.background_color = Color(0, 0, 0)
 	black.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	black.ambient_light_color = Color(0.55, 0.58, 0.66)
-	black.ambient_light_energy = 1.5
+	black.ambient_light_energy = 0.6
 	_camera.environment = black
 	court.add_child(_camera)
+	# A soft key light that falls only on him, so the cut-out reads in the black; it fades as the court appears.
+	_key = DirectionalLight3D.new()
+	_key.name = "PrologueKey"
+	# A light is culled by the camera's mask like any visual, so it sits on his layer too.
+	_key.layers = HERO_LAYER
+	_key.light_cull_mask = HERO_LAYER
+	_key.light_color = Color(0.86, 0.84, 0.8)
+	_key.light_energy = 1.3
+	_key.shadow_enabled = false
+	court.add_child(_key)
+	_key.global_rotation = Vector3(deg_to_rad(-58.0), deg_to_rad(28.0), 0.0)
 	_place_camera(0.0)
 	_camera.current = true
 	_speak_intro()
@@ -172,7 +184,9 @@ func _dissolve() -> void:
 	layer.add_child(view)
 	var tween := court.create_tween()
 	tween.tween_property(view, ^"modulate:a", 1.0, 3.5).set_trans(Tween.TRANS_SINE)
+	tween.parallel().tween_property(_key, ^"light_energy", 0.0, 3.5)
 	await tween.finished
+	_key.queue_free()
 	_camera.cull_mask = 0xFFFFF
 	_camera.environment = null
 	layer.queue_free()
