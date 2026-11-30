@@ -1,8 +1,8 @@
 extends SceneTree
 ## The road's end (docs/story.md): at the Flooded Crossing the warden sits by the hut and
-## speaks (he bars nothing); up past the roots of the belfry the bell square is empty and its
-## bell dumb until the Grown-Together falls; then the double waits there, and once it falls
-## the bell's toll carries the hero into the Wastes: a road through the fog to a cold column
+## speaks (he bars nothing); past the crossing one climb leads onto the Proving, still until
+## the Grown-Together falls; then three waves, the plate's rise to the Summit, the double, and
+## touching its body carries the hero into the Wastes: a road through the fog to a cold column
 ## of light, a nameless grave and a bench; sitting there ends the road in the titles.
 
 const CROSSING := "res://scenes/zones/crossing.tscn"
@@ -87,41 +87,58 @@ func _test_belfry() -> void:
 		await physics_frame
 	_lines.clear()
 	area.story.connect(func(text: String) -> void: _lines.append(text))
-	for foe: Node in area.enemies():
-		foe.process_mode = Node.PROCESS_MODE_DISABLED
 	var player: CharacterBody3D = current_scene.get_node("Player")
 	var hero_combat: Node = player.get_node("Combat")
 	hero_combat.max_health = 100000.0
 	hero_combat.health = 100000.0
-	# The climb out of the roots onto the square.
-	player.global_position = area.to_global(area.EXIT + Vector3(0, 0.05, -1.0))
+	# One climb from the gorge to the Proving.
+	player.global_position = area.to_global(Vector3(0, 0.05, -3.0))
 	await _ticks(5)
-	var up := await _hold_toward(player, area.to_global(area.SQUARE + Vector3(0, 0, 8.0)), 10.0, 1.2)
-	_check(up and area.on_square(), "a long flight climbs from the roots onto the bell square")
-	_check(not is_instance_valid(area.double), "before the Grown-Together falls the square is empty")
-	player.global_position = area.to_global(area.GREAT_BELL + Vector3(0, 0.05, 1.6))
-	await _ticks(5)
-	_check(area.can_strike(), "the hero can reach the bell")
-	area.strike()
-	await _ticks(60)
-	_check(_lines.any(func(t: String) -> bool: return t.contains("dull knock")) and current_scene.name != "Wastes",
-			"and it gives back only a dull knock")
-	# Once the Grown-Together has fallen the double waits there; stepping on starts the fight.
-	area.progress["boss_done"] = true
-	player.global_position = area.to_global(area.SQUARE + Vector3(0, 0.05, 10.5))
-	await _ticks(10)
-	var double: Node = area.double
-	_check(is_instance_valid(double) and double.visible, "with it fallen, the double stands on the square")
+	var up := await _hold_toward(player, area.to_global(area.ARENA + Vector3(0, 0, 8.0)), 12.0, 1.2)
+	_check(up and area.on_proving(), "one straight climb from the gorge onto the Proving")
 	await _ticks(30)
-	var start: float = double.global_position.distance_to(player.global_position)
-	await _ticks(90)
-	_check(area.fight and double.get("ai_enabled") and double.global_position.distance_to(player.global_position) < start - 3.0,
-			"stepping onto the square starts the fight: the double comes at the hero")
-	player.global_position = area.to_global(area.GREAT_BELL + Vector3(0, 0.05, 1.6))
-	await _ticks(3)
-	_check(not area.can_strike(), "the bell cannot be struck while the double stands")
+	_check(area.wave < 0 and area.enemies().is_empty() and area.lift_state == &"idle",
+			"before the Grown-Together falls the Proving is still and its plate dead")
+	# With it fallen, stepping onto the Proving wakes three waves, one after another.
+	area.progress["boss_done"] = true
+	player.global_position = area.to_global(area.ARENA + Vector3(0, 0.05, 6.0))
+	await _ticks(10)
+	_check(area.wave == 0 and area.wave_left() >= 4, "with it fallen, the first wave comes (%d foes)" % area.wave_left())
+	var waves_seen := 0
+	for round in 3:
+		if area.wave_left() > 0:
+			waves_seen += 1
+		for foe: Node in area.enemies():
+			var c: Node = foe.get_node("Combat")
+			if c.health > 0.0:
+				c.fall_to_death()
+		await _ticks(10)
+	_check(waves_seen == 3 and area.progress.get("proving_done", false) and area.lift_state == &"ready",
+			"three waves, and when the last falls the plate wakes (%d waves)" % waves_seen)
+	for foe: Node in area.enemies():
+		foe.process_mode = Node.PROCESS_MODE_DISABLED
+		(foe as Node3D).visible = false
+	# Standing on the plate carries the hero up through the storm and docks at the Summit.
+	player.global_position = area.to_global(area.ARENA + Vector3(0, 0.3, 0))
+	var deadline := Time.get_ticks_msec() + 30000
+	var rose := false
+	while Time.get_ticks_msec() < deadline:
+		await physics_frame
+		if area.lift_state == &"rising":
+			rose = true
+		if area.lift_state == &"docked":
+			break
+	await _ticks(20)
+	var height: float = area.to_local(player.global_position).y
+	_check(rose and area.lift_state == &"docked" and area.on_summit() and height > area.SKY_Y - 0.5,
+			"the plate rises with the hero on it and docks into the Summit (%.1f m up)" % height)
+	var double: Node = area.double
+	_check(is_instance_valid(double) and area.fight and double.get("ai_enabled"), "the double waits there and the fight begins")
 	var combat: Node = double.get_node("Combat")
-	# It rolls away from some blows: strike until one lands.
+	_check(combat.max_health >= 400.0, "the double has much more health (%.0f)" % combat.max_health)
+	player.global_position = double.global_position + Vector3(0, 0.05, 1.5)
+	await _ticks(3)
+	_check(not area.can_touch(), "the double cannot be touched while it stands")
 	for attempt in 12:
 		if combat.health <= 0.0:
 			break
@@ -130,18 +147,18 @@ func _test_belfry() -> void:
 		await _ticks(30)
 	await _ticks(60)
 	_check(area.progress.get("double_done", false) and not area.fight, "the double falls and the fight ends")
-	player.global_position = area.to_global(area.GREAT_BELL + Vector3(0, 0.05, 1.6))
+	player.global_position = double.global_position + Vector3(0, 0.05, 1.2)
 	await _ticks(5)
-	_check(area.can_strike(), "now the bell can be struck")
-	area.strike()
+	_check(area.can_touch(), "the hero can touch its body")
+	area.touch()
 	var arrived := false
-	var deadline := Time.get_ticks_msec() + 12000
+	deadline = Time.get_ticks_msec() + 12000
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		if current_scene != null and current_scene.name == "Wastes":
 			arrived = true
 			break
-	_check(arrived, "its toll carries the hero into the Wastes")
+	_check(arrived, "touching it carries the hero into the Wastes")
 
 
 func _test_wastes() -> void:

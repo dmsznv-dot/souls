@@ -24,6 +24,7 @@ func _run() -> void:
 		await _test_move(move[0], move[1])
 	await _test_reads_rolls()
 	await _test_fight()
+	await _test_phases()
 	print("Double: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 
@@ -135,6 +136,30 @@ func _test_fight() -> void:
 		kinds[o] = true
 	_check(openers.size() >= 8 and repeats == 0 and kinds.size() >= 6, "it opens %d times, never the same way twice running (%s)" % [openers.size(), openers])
 	_check(hero_combat.health < hero_combat.max_health, "its blows land on a hero who stands (%.0f taken)" % (hero_combat.max_health - hero_combat.health))
+
+
+## Three phases: below 66 % and below 33 % of its health, the last faster, harder and with
+## longer strings.
+func _test_phases() -> void:
+	var foe := await _arena(3.0, true)
+	var combat: Node = foe.get_node("Combat")
+	var phases := []
+	var rest: float = foe.get("attack_rest")
+	var speed: float = foe.get("pursuit_speed")
+	for share: float in [0.6, 0.3]:
+		combat.health = combat.max_health * share
+		for i in 120:
+			await physics_frame
+			if foe.get("boss_phase") == (2 if share > 0.5 else 3):
+				break
+		phases.append(foe.get("boss_phase"))
+	var longest := 0
+	for i in 20:
+		foe.set("_last_move", &"")
+		longest = maxi(longest, (foe._double_plan(1.5) as Array).size())
+	_check(phases == [2, 3] and combat.max_health >= 400.0, "three phases over %.0f health (%s)" % [combat.max_health, phases])
+	_check(foe.get("pursuit_speed") > speed and foe.get("attack_rest") < rest and combat.damage_scale > 1.25 and longest >= 5,
+			"the last is faster, rests less, hits harder, strings longer (up to %d blows)" % longest)
 
 
 func _check(passed: bool, description: String) -> bool:

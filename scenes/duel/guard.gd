@@ -122,6 +122,9 @@ var _hero_rolled_tick := -100000
 const INTERCEPT_LOOKAHEAD := 0.9
 const FOE_DAMAGE := 1.5
 const BOSS_DAMAGE := 1.25
+## The double's phases begin below these shares of its health; its blows in the last.
+const DOUBLE_PHASES := Vector2(0.66, 0.33)
+const DOUBLE_LAST_DAMAGE := 1.6
 const LEAD_MAX := 0.45
 var _post: Vector3
 var _last_seen: Vector3
@@ -380,11 +383,25 @@ func _physics_process(delta: float) -> void:
 	_combat.advance(delta)
 	if previous != &"" and _combat.action == &"":
 		_after_action(previous)
+	var second_at := DOUBLE_PHASES.x if role == &"double" else 0.5
 	if (boss_enabled and boss_phase == 1 and _combat.action == &"" and not _combat.contact_frozen
-			and _combat.health > 0.0 and _combat.health < _combat.max_health * 0.5):
+			and _combat.health > 0.0 and _combat.health < _combat.max_health * second_at):
 		boss_phase = 2
 		evade_chance = 0.5 if role == &"double" else 0.3
 		_next_thrust = false
+		_plan.clear()
+		_combat.start_boss_phase()
+		phase_changed.emit(boss_phase)
+	elif (role == &"double" and boss_phase == 2 and _combat.action == &"" and not _combat.contact_frozen
+			and _combat.health > 0.0 and _combat.health < _combat.max_health * DOUBLE_PHASES.y):
+		# The third: it stops holding back. Faster on its feet, no rest between strings, every
+		# blow harder, and it slips most blows it sees coming.
+		boss_phase = 3
+		evade_chance = 0.65
+		pursuit_speed *= 1.2
+		attack_rest *= 0.5
+		turn_rate *= 1.25
+		_combat.damage_scale = DOUBLE_LAST_DAMAGE
 		_plan.clear()
 		_combat.start_boss_phase()
 		phase_changed.emit(boss_phase)
@@ -907,7 +924,10 @@ func _director_release() -> void:
 ## give one or two blows' worth; ordinary foes only after a combo.
 func _response_window(blows: int, impact: float) -> float:
 	if boss_enabled and role == &"double":
-		# Quick, but a string or a heavy blow still leaves it open for a moment.
+		# Quick, but a string or a heavy blow still leaves it open for a moment (a shorter one
+		# in the last phase, and only after its longer strings).
+		if boss_phase == 3:
+			return 0.4 if blows >= 4 else (0.25 if blows >= 2 else 0.0)
 		return (0.6 if blows >= 3 else 0.45) if blows >= 2 or impact >= 0.75 else 0.0
 	if boss_enabled:
 		return (0.95 if blows >= 3 else 0.7) if blows >= 2 or impact >= 0.75 else 0.0
@@ -996,7 +1016,8 @@ func _boss_plan(distance: float) -> Array:
 ## four blows and end on different finishers; a hero who has just rolled meets a held thrust or
 ## a dash. Never the same opener twice running; the second phase adds spins and longer strings.
 func _double_plan(distance: float) -> Array:
-	var two := boss_phase == 2
+	var two := boss_phase >= 2
+	var three := boss_phase == 3
 	var options := {}
 	if _tick - _hero_rolled_tick < 40 and distance > 2.2:
 		options = {&"catch_thrust": 3, &"catch_dash": 2 if distance > 3.5 else 0}
@@ -1065,6 +1086,12 @@ func _double_plan(distance: float) -> Array:
 	var plan := opener
 	for name: String in tails[_rng.randi() % tails.size()]:
 		plan.append(m.call(name))
+	if three:
+		# The last phase strings on: one or two more blows, ending on a spin, a held thrust
+		# or a dash out of reach and back in.
+		var more: Array = [["back_cut"], ["spin"], ["thrust_late"], ["back_cut", "spin"], ["rising", "dash"]][_rng.randi() % 5]
+		for name: String in more:
+			plan.append(m.call(name))
 	return plan
 
 

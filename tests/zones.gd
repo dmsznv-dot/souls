@@ -203,20 +203,13 @@ func _test_belfry() -> void:
 	await _ticks(20)
 	var nav: NavigationRegion3D = area.get_node("Content/Navigation")
 	var map := nav.get_navigation_map()
-	var path := NavigationServer3D.map_get_path(map, area.to_global(area.entry_local), area.to_global(area.EXIT + Vector3(0, 0, -1)), true)
-	_check(path.size() > 2 and path[-1].distance_to(area.to_global(area.EXIT + Vector3(0, 0, -1))) < 1.0, "the belfry leads from the gorge down, through the arch and up to the exit")
-	var gallery := NavigationServer3D.map_get_path(map, area.to_global(Vector3(6.6, -4, -20)), area.to_global(Vector3(6.6, -1, -40)), true)
-	_check(gallery.size() > 2 and gallery[-1].distance_to(area.to_global(Vector3(6.6, -1, -40))) < 1.0, "the gallery climbs to the bell hall")
-	var grate: Node3D = area.get_node("Content/niche_grate")
-	_check(grate != null and not grate.is_broken, "a rotten grate closes the niche")
-	var weather := root.get_node("Weather")
-	weather.gust = 1.0
-	area._bell_rest = 0.0
-	area.activate()
-	await _ticks(2)
-	_check(area.rings == 1, "a gust rings the bell")
-	await _ticks(10)
-	_check(area.rings == 1, "and it rests before ringing again")
+	var goal: Vector3 = area.to_global(area.ARENA + Vector3(0, 0, 4.0))
+	var path := NavigationServer3D.map_get_path(map, area.to_global(area.entry_local), goal, true)
+	_check(path.size() > 2 and path[-1].distance_to(goal) < 1.0, "the Ascent leads from the gorge straight up onto the Proving")
+	var summit: Vector3 = area.to_global(area.SUMMIT + Vector3(6.0, 0, 6.0))
+	var across := NavigationServer3D.map_get_path(map, summit, area.to_global(area.DOUBLE_POST), true)
+	_check(across.size() >= 2 and across[-1].distance_to(area.to_global(area.DOUBLE_POST)) < 1.0, "foes can cross the Summit")
+	_check(area.lift_state == &"idle" and area.get_node_or_null("Content/Lift") != null, "the plate waits at the Proving's centre")
 
 
 ## From the clearing the road goes on foot: through the gap, down to the crossing, on to the

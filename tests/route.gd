@@ -1,8 +1,7 @@
 extends SceneTree
 ## The way straight on from the bonfire, walked in the Thornwood as it is played (all zones
 ## together, not each alone): down to the crossing, over both walks to the far bank, up its
-## steps into the belfry's gorge, through the crypt and the bell hall and up onto the bell
-## square. Each leg is walked on foot through the zone's own geometry; a wall, a bound of one
+## steps into the gorge of the Ascent and up its one climb onto the Proving. Each leg is walked on foot through the zone's own geometry; a wall, a bound of one
 ## zone standing in the next, or a step that cannot be climbed fails it.
 
 const FOREST := "res://scenes/forest/forest.tscn"
@@ -39,10 +38,7 @@ func _run() -> void:
 		["the crossing's far walk", crossing, Vector3(0, -2.95, -56.0), Vector3(0, -2.95, -76.0)],
 		["the far bank's steps", crossing, Vector3(0, -2.95, -80.0), crossing.EXIT + Vector3(0, 0.05, 2.0)],
 		["into the belfry's gorge", crossing, crossing.EXIT + Vector3(0, 0.05, 2.0), crossing.EXIT + Vector3(0, 0.05, -6.0)],
-		["through the gorge into the crypt", belfry, Vector3(0, 0.05, -2.0), Vector3(0, belfry.FLOOR_Y + 0.05, -20.0)],
-		["the bell hall's stairs", belfry, Vector3(0, belfry.FLOOR_Y + 0.05, -31.5), Vector3(0, belfry.HALL_Y + 0.05, -40.5)],
-		["the stairs to the exit", belfry, Vector3(0, belfry.HALL_Y + 0.05, -49.5), belfry.EXIT + Vector3(0, 0.05, 1.0)],
-		["the climb to the bell square", belfry, belfry.EXIT + Vector3(0, 0.05, 1.0), belfry.SQUARE + Vector3(0, 0.05, 8.0)],
+		["the climb onto the Proving", belfry, Vector3(0, 0.05, -2.0), belfry.ARENA + Vector3(0, 0.05, 6.0)],
 	]
 	for leg: Array in legs:
 		var zone: Node3D = leg[1]
