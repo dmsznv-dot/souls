@@ -57,7 +57,11 @@ heard, told apart and understood (what is happening to it), without words.
   reach per cue (9-12 m quiet, 14-18 m pain, 22 m alarm and warnings, 36 m bosses). A voice
   whose line to the camera is blocked by the world plays through `MobVoiceMuffled` (low-pass
   2.4 kHz, -9 dB, sent through `MobVoice`). A closed door always muffles the warning voice.
-- **Buses**: `MobVoice` (to Master, -2 dB) and `MobVoiceMuffled`; weapons and bodies stay on
+- **Level**: a voice keeps full level out to half its reach (6-10 m, as the blows' sounds keep
+  it out to 10 m), then falls off; it is heard to 1.6 times its reach. Voices used to fall off
+  from 2-3 m and sat 10-17 dB under the blows at fighting distance, so only the bosses were
+  heard. `tests/voices.gd` checks a foe's cries at 6 m are within 6 dB of its blows.
+- **Buses**: `MobVoice` (to Master, 0 dB) and `MobVoiceMuffled`; weapons and bodies stay on
   `SFX`, rain and wind on `Ambience`. The iron hook scrapes from its tip on `SFX` and the
   held torch crackles from the moving flame on `Ambience`. The forest ambush effect plays
   snapping branches and leaves alongside the foes' own cries.

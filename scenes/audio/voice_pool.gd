@@ -14,6 +14,8 @@ const URGENT := 4
 const QUIET_LIMIT := 3
 const PATH := "res://assets/audio/voices/%s/%s_%02d.wav"
 const BUS := &"MobVoice"
+const UNIT_MIN := 6.0
+const UNIT_MAX := 10.0
 const MUFFLED_BUS := &"MobVoiceMuffled"
 
 var _streams: Dictionary = {}
@@ -65,8 +67,12 @@ func play(profile: NpcVoiceProfile, cue: StringName, point: Node3D, at: Vector3 
 		player.bus = bus
 		player.volume_db = float(settings.get("gain_db", -3.0))
 		player.pitch_scale = profile.pitch
-		player.max_distance = float(settings.get("reach", 16.0))
-		player.unit_size = maxf(2.0, player.max_distance / 5.0)
+		# Full level out to UNIT_SIZE (half the cue's reach, 6-10 m: a fight is heard as loud as
+		# its blows, whose players use 10 m), then the inverse falloff; heard past the reach it
+		# was started within, so a voice that walks off fades instead of cutting out.
+		var reach := float(settings.get("reach", 16.0))
+		player.unit_size = clampf(reach * 0.5, UNIT_MIN, UNIT_MAX)
+		player.max_distance = reach * 1.6
 		if point != null and point.is_inside_tree():
 			point.add_child(player)
 		else:

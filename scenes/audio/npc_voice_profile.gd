@@ -25,13 +25,13 @@ const BASE := {
 	&"warning": {priority = 4, cooldown = 0.5, chance = 1.0, gain_db = -2.0, reach = 22.0},
 	&"effort": {priority = 2, cooldown = 0.3, chance = 1.0, gain_db = -3.0, reach = 16.0},
 	&"strain": {priority = 2, cooldown = 0.3, chance = 1.0, gain_db = -3.0, reach = 16.0},
-	&"hurt_light": {priority = 1, cooldown = 0.8, chance = 0.4, gain_db = -5.0, reach = 14.0},
+	&"hurt_light": {priority = 1, cooldown = 0.8, chance = 0.6, gain_db = -4.0, reach = 14.0},
 	&"hurt_heavy": {priority = 3, cooldown = 0.4, chance = 1.0, gain_db = -2.0, reach = 16.0},
 	&"guard_break": {priority = 3, cooldown = 0.4, chance = 1.0, gain_db = -2.0, reach = 16.0},
 	&"block_effort": {priority = 2, cooldown = 0.6, chance = 1.0, gain_db = -5.0, reach = 12.0},
 	&"death": {priority = 5, cooldown = 0.0, chance = 1.0, gain_db = -1.0, reach = 18.0},
-	&"boss_intro": {priority = 6, cooldown = 0.0, chance = 1.0, gain_db = 1.0, reach = 36.0},
-	&"boss_phase": {priority = 6, cooldown = 0.0, chance = 1.0, gain_db = 1.0, reach = 36.0},
+	&"boss_intro": {priority = 6, cooldown = 0.0, chance = 1.0, gain_db = -1.0, reach = 36.0},
+	&"boss_phase": {priority = 6, cooldown = 0.0, chance = 1.0, gain_db = -1.0, reach = 36.0},
 }
 ## Which cues each family has (the rest stay silent) and what makes it differ.
 const FAMILIES := {

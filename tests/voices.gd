@@ -37,6 +37,7 @@ func _run() -> void:
 			"the hooker has its own sustained strain takes")
 	await _test_outcomes(pool)
 	await _test_pool(pool)
+	_test_levels()
 	print("Voices: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 
@@ -132,6 +133,27 @@ func _test_pool(pool: Node) -> void:
 		var entry: Dictionary = pool.journal[start] if pool.journal.size() > start else {}
 		_check(entry.get("bus", &"") == &"MobVoiceMuffled" and entry.get("result", &"") == &"played",
 				"a voice behind a wall plays through the muffled bus (%s, %s)" % [entry.get("bus", ""), entry.get("result", "")])
+
+
+## Heard in a fight: a foe's voice at 6 m from the camera against a blow's sound at 6 m (the
+## duel audio plays blows at -4 dB with full level out to 10 m). Voices used to fall off from
+## 2-3 m and sat 10-17 dB under the blows: only the bosses could be heard.
+func _test_levels() -> void:
+	var pool := load("res://scenes/audio/voice_pool.gd")
+	var bus_db := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"MobVoice"))
+	var blow := -4.0 + 20.0 * log(10.0 / 6.0) / log(10.0)
+	var profile := NpcVoiceProfile.for_role(&"spearman")
+	var worst := INF
+	var report := []
+	for cue: StringName in [&"notice", &"warning", &"effort", &"hurt_heavy", &"death"]:
+		if not profile.cues.has(cue):
+			continue
+		var settings: Dictionary = profile.cues[cue]
+		var unit := clampf(float(settings.reach) * 0.5, pool.UNIT_MIN, pool.UNIT_MAX)
+		var level := float(settings.gain_db) + 20.0 * log(unit / 6.0) / log(10.0) + bus_db
+		worst = minf(worst, level - blow)
+		report.append("%s %+.1f" % [cue, level - blow])
+	_check(worst > -6.0, "a foe's cries at 6 m are within 6 dB of its blows (%s dB)" % ", ".join(report))
 
 
 func _check(passed: bool, description: String) -> bool:
