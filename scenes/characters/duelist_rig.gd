@@ -1722,7 +1722,9 @@ func _apply_pelvis_load(delta: float) -> void:
 	# The clips' own side-to-side hip travel is about twice a real walk's (4-6 cm): keep half
 	# of it on the move; the planted legs take up the difference.
 	var rest_x := skeleton.get_bone_rest(0).origin.x
-	p_pos.x = rest_x + (p_pos.x - rest_x) * lerpf(1.0, PELVIS_SIDE_KEEP, _loco_moving)
+	# Only walking ahead: in a strafe that travel is the side step itself.
+	var ahead := smoothstep(0.5, 0.9, absf(stride.normalized().y)) if stride.length() > 0.01 else 0.0
+	p_pos.x = rest_x + (p_pos.x - rest_x) * lerpf(1.0, PELVIS_SIDE_KEEP, _loco_moving * ahead)
 	p_pos.x += _pelvis_x_corr
 	p_pos.y += _pelvis_y_corr
 	skeleton.set_bone_pose_position(0, p_pos)
