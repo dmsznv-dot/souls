@@ -43,7 +43,7 @@ const INTRO_LINES := [
 const ANXIETY_LINES := [
 	[&"anxiety", &"calm", "Проснулся... а какой толк?"],
 	[&"anxiety", &"nervous", "Только не говори, что ты хочешь пойти туда... Ты же понимаешь, что это мёртвый номер?"],
-	[&"anxiety", &"panic", "Ничего не выйдет! Опомнись!"],
+	[&"anxiety", &"panic", "Ничего не выйдет! *Опомнись!*"],
 	[&"anxiety", &"calm", "..."],
 	[&"anxiety", &"resigned", "А знаешь что, дело твоё..."],
 ]
@@ -99,6 +99,11 @@ func setup(court_node: Node3D) -> void:
 	speech = Speech.new()
 	speech.name = "Speech"
 	court.add_child(speech)
+	# A stressed word jolts the view.
+	speech.accent.connect(func() -> void:
+		var rig := hero.get_node_or_null(^"CameraRig")
+		if rig != null and rig.has_method(&"add_trauma"):
+			rig.add_trauma(0.32))
 	_build_bonfire()
 	_build_seat()
 	var spoken: bool = Engine.get_meta(&"anxiety_spoken", false)

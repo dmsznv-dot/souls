@@ -37,13 +37,14 @@ func _run() -> void:
 	_check(not hud.visible, "no HUD in the opening")
 	# The lines come on their cues, in order, voiced.
 	var heard: Array[String] = []
-	var label: Label = prologue.speech.get_node("Control/Line") if prologue.speech.has_node("Control/Line") else prologue.speech.find_child("Line", true, false)
+	var speech: Node = prologue.speech
 	var deadline := Time.get_ticks_msec() + 40000
 	var near := far
 	while Time.get_ticks_msec() < deadline and prologue.phase == &"intro":
 		await process_frame
-		if label.text != "" and (heard.is_empty() or heard[-1] != label.text):
-			heard.append(label.text)
+		var shown: String = speech.shown_text()
+		if shown != "" and (heard.is_empty() or heard[-1] != shown):
+			heard.append(shown)
 		var cam := root.get_viewport().get_camera_3d()
 		if cam != null and cam.name == "PrologueCamera":
 			near = minf(near, cam.global_position.distance_to(hero.global_position))
@@ -64,6 +65,8 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	_check(prologue.can_talk(), "the hero can speak to Anxiety")
+	var jolts := [0]
+	prologue.speech.accent.connect(func() -> void: jolts[0] += 1)
 	prologue.talk()
 	deadline = Time.get_ticks_msec() + 45000
 	while Time.get_ticks_msec() < deadline and prologue.phase != &"done":
@@ -71,8 +74,16 @@ func _run() -> void:
 	await physics_frame
 	_check(prologue.phase == &"done" and not is_instance_valid(prologue.anxiety) and guard.visible and guard.ai_enabled,
 			"after the talk Anxiety is gone and the Gatekeeper stands ready")
-	_check(prologue.ANXIETY_LINES.size() == 5 and prologue.speech.get("_banks").has("anxiety/panic") and prologue.speech.get("_banks").has("anxiety/resigned"),
-			"Anxiety's five lines are voiced, panic and resignation among them")
+	var parsed: Array = prologue.speech._parse("Ничего не выйдет! *Опомнись!*")
+	var styles: PackedInt32Array = parsed[1]
+	_check(parsed[0] == "Ничего не выйдет! Опомнись!" and styles[0] == 1 and styles[16] == 1 and styles[18] == 2 and styles[-1] == 2
+			and prologue.speech._parse("Проснулся... а какой толк?")[1][0] == 0,
+			"a sentence ending in ! is irritated, *Опомнись!* is stressed, the rest plain")
+	_check(jolts[0] == 1 and prologue.speech._has_bank(&"anxiety", &"irritated") and prologue.speech._has_bank(&"anxiety", &"accent")
+			and ResourceLoader.exists("res://assets/audio/speech/anxiety/sting.wav"),
+			"Anxiety snaps in its irritated voice and the stressed word lands with a jolt (%d)" % jolts[0])
+	_check(prologue.ANXIETY_LINES.size() == 5 and prologue.speech.get("_banks").has("anxiety/nervous") and prologue.speech.get("_banks").has("anxiety/resigned"),
+			"Anxiety's five lines are voiced, nerves and resignation among them")
 	# It came apart: its pieces lie in a heap by the stone, on the ground, still.
 	for i in 200:
 		await physics_frame

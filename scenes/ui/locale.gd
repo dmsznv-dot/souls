@@ -114,7 +114,7 @@ const EN := {
 	"Проснулся... а какой толк?": "Awake... and what's the point?",
 	"Только не говори, что ты хочешь пойти туда... Ты же понимаешь, что это мёртвый номер?":
 		"Don't tell me you want to go out there... You do know it's a dead end?",
-	"Ничего не выйдет! Опомнись!": "It won't work! Come to your senses!",
+	"Ничего не выйдет! *Опомнись!*": "It won't work! *Come to your senses!*",
 	"А знаешь что, дело твоё...": "You know what, suit yourself...",
 	"E / A   Говорить": "E / A   Talk",
 	"E / A   Сесть": "E / A   Sit",

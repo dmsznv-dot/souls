@@ -2,8 +2,8 @@
 """The title logo, NIGHT GRAVE, as pixel art on one grid (docs/story.md, "Title").
 
 Drawn at one logo pixel per image pixel and scaled in the game by whole steps only, so every
-block stays square. The lettering is Press Start 2P (assets/fonts/press_start_2p.ttf) at its own
-8 px grid: NIGHT at 1x, GRAVE at 2x. Behind them a leaning headstone with a carved cross and a
+block stays square. The lettering is Tiny5 (assets/fonts/tiny5.ttf) at its own 8 px grid:
+NIGHT at 2x, GRAVE at 3x. Behind them a leaning headstone with a carved cross and a
 crack, a crescent moon, a strip of ground with grass, and a few embers.
 
     python3 tools/ui/make_logo.py
@@ -13,7 +13,7 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-FONT = os.path.join(ROOT, "assets", "fonts", "press_start_2p.ttf")
+FONT = os.path.join(ROOT, "assets", "fonts", "tiny5.ttf")
 OUT = os.path.join(ROOT, "assets", "ui", "logo.png")
 
 W, H = 104, 78
@@ -32,11 +32,11 @@ GRASS = (44, 52, 40, 255)
 def text_mask(word: str, scale: int) -> Image.Image:
     """The word at the font's 8 px grid, each font pixel `scale` logo pixels."""
     font = ImageFont.truetype(FONT, 8)
-    width = 8 * len(word)
-    mask = Image.new("L", (width, 8), 0)
+    mask = Image.new("L", (8 * len(word), 10), 0)
     ImageDraw.Draw(mask).text((0, 0), word, fill=255, font=font)
     mask = mask.point(lambda v: 255 if v > 127 else 0)
-    return mask.resize((width * scale, 8 * scale), Image.NEAREST)
+    mask = mask.crop(mask.getbbox())
+    return mask.resize((mask.size[0] * scale, mask.size[1] * scale), Image.NEAREST)
 
 
 def stamp(img: Image.Image, mask: Image.Image, at: tuple, fill_rows) -> None:
@@ -116,10 +116,10 @@ def main() -> None:
         px[x, 65] = GRASS
         px[x, 64] = GRASS if x % 2 == 0 else (0, 0, 0, 0)
     # Words.
-    night = text_mask("NIGHT", 1)
+    night = text_mask("NIGHT", 2)
     stamp(img, night, ((W - night.size[0]) // 2, 30), lambda y, h: BONE if y < h - 2 else BONE_SHADE)
-    grave = text_mask("GRAVE", 2)
-    stamp(img, grave, ((W - grave.size[0]) // 2, 42), lambda y, h: lerp(EMBER_TOP, EMBER_BOTTOM, y / max(1, h - 1)))
+    grave = text_mask("GRAVE", 3)
+    stamp(img, grave, ((W - grave.size[0]) // 2, 44), lambda y, h: lerp(EMBER_TOP, EMBER_BOTTOM, y / max(1, h - 1)))
     # Embers rising off the word.
     for x, y in ((24, 38), (79, 35), (85, 28), (18, 31), (60, 4)):
         px[x, y] = EMBER_TOP

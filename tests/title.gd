@@ -90,6 +90,10 @@ func _run() -> void:
 		await process_frame
 	await _frames(3)
 	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/expedition/boss_court.tscn", "Проснуться starts the game")
+	# Let the court's background loads finish before quitting.
+	for path in ["res://scenes/expedition/outer_ruins_area.tscn"]:
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await process_frame
 	# Leave the player's own settings as they were.
 	settings.choice = kept
 	settings.apply_all()

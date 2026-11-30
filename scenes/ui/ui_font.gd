@@ -1,11 +1,13 @@
 extends Node
 ## Autoload "UiFont". The interface's lettering is Tiny5 (assets/fonts/tiny5.ttf, SIL OFL 1.1;
 ## latin, latin-ext, cyrillic and cyrillic-ext merged into one file), the project's default font
-## (project.godot, gui/theme/custom_font), imported without smoothing.
+## (project.godot, gui/theme/custom_font), imported without smoothing; the interface is scaled by
+## whole steps only (display/window/stretch/scale_mode = integer).
 ##
-## Tiny5 is drawn on an 8-unit grid (1024 units per em, 128 per pixel), so it is crisp only at
-## multiples of 8 px. Every font size set on a Control is snapped to the nearest multiple of 8
-## (16 at least) as the Control enters the tree.
+## Tiny5 is drawn on an 8 px grid (1024 units per em, 128 per pixel; capitals 5 px tall), so it is
+## crisp only at multiples of 8 px. Every font size set on a Control is snapped to the nearest
+## multiple of 8, 16 at least (at 8 the capitals are 5 px, too small to read), as the Control
+## enters the tree.
 ##
 ## Text placed in the world (Label3D) would be drawn under the retro filter, which resamples the
 ## 3D frame onto a coarse grid and breaks the letters up: each Label3D is mirrored on screen above
@@ -14,7 +16,6 @@ extends Node
 
 const ScreenPrompt = preload("res://scenes/ui/screen_prompt.gd")
 const GRID := 8
-const SMALL := 8
 const LEAST := 16
 const SIZES := [&"font_size", &"normal_font_size", &"bold_font_size", &"italics_font_size", &"mono_font_size"]
 
@@ -25,9 +26,7 @@ func _ready() -> void:
 
 
 static func snap(size: int) -> int:
-	if size < LEAST:
-		return SMALL
-	return (size / GRID) * GRID
+	return maxi(LEAST, roundi(float(size) / GRID) * GRID)
 
 
 func _on_node_added(node: Node) -> void:

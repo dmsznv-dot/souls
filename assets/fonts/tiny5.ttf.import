@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://c6sxdonaa1kqt"
-path="res://.godot/imported/press_start_2p.ttf-70fb239f9149389abe537374e12d3793.fontdata"
+uid="uid://d1ctmw63goylw"
+path="res://.godot/imported/tiny5.ttf-e8e13dcefd0412a40398f1f593e32a95.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/press_start_2p.ttf"
-dest_files=["res://.godot/imported/press_start_2p.ttf-70fb239f9149389abe537374e12d3793.fontdata"]
+source_file="res://assets/fonts/tiny5.ttf"
+dest_files=["res://.godot/imported/tiny5.ttf-e8e13dcefd0412a40398f1f593e32a95.fontdata"]
 
 [params]
 

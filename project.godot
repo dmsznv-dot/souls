@@ -43,7 +43,7 @@ version_control/plugin_name="GitPlugin"
 
 [gui]
 
-theme/custom_font="res://assets/fonts/press_start_2p.ttf"
+theme/custom_font="res://assets/fonts/tiny5.ttf"
 theme/default_font_antialiasing=0
 theme/default_font_hinting=0
 theme/default_font_subpixel_positioning=0

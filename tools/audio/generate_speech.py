@@ -61,11 +61,34 @@ VOICES = {
         # Panic: the one raised voice, cracking, but short of breath rather than shrill.
         "panic": dict(f0=(200, 236), glide=(1.02, 1.16), seconds=(0.07, 0.1), breath=0.42, creak=0.2,
                       jitter=0.03, tremor=0.04, tract=0.88, attack=0.08),
+        # Irritated: a sentence that ends in "!": clipped, rasping, the pitch kicking up at the end.
+        "irritated": dict(f0=(178, 215), glide=(1.06, 1.22), seconds=(0.07, 0.1), breath=0.3, creak=0.3,
+                          jitter=0.03, tremor=0.03, tract=0.86, attack=0.03),
+        # Accent: the stressed word, ground out low and hard, each syllable dropping.
+        "accent": dict(f0=(118, 148), glide=(0.74, 0.88), seconds=(0.12, 0.16), breath=0.2, creak=0.42,
+                       jitter=0.022, tremor=0.02, tract=0.84, attack=0.02),
         # Resigned: giving up: lowest, slowest, every syllable falling away into breath.
         "resigned": dict(f0=(132, 150), glide=(0.78, 0.86), seconds=(0.15, 0.2), breath=0.65, creak=0.2,
                          jitter=0.012, tremor=0.008, tract=0.92, attack=0.34),
     },
 }
+
+
+def sting() -> np.ndarray:
+    """The jolt under a stressed word: a low thump that drops in pitch, a dry crack of noise on
+    its front, and a short rumble after."""
+    sr = ga.SR
+    n = int(sr * 0.55)
+    t = np.arange(n) / sr
+    pitch = 62.0 * np.exp(-t * 2.2) + 34.0
+    phase = 2 * np.pi * np.cumsum(pitch) / sr
+    thump = np.sin(phase) * np.exp(-t * 7.5)
+    crack = rng.standard_normal(n) * np.exp(-t * 60.0)
+    crack = np.convolve(crack, np.ones(6) / 6, mode="same")
+    rumble = np.convolve(rng.standard_normal(n), np.ones(160) / 160, mode="same") * np.exp(-t * 5.0) * 6.0
+    x = thump * 0.9 + crack * 0.35 + rumble * 0.4
+    x = np.tanh(x * 1.6)
+    return x / np.max(np.abs(x)) * 0.9
 
 
 def main() -> None:
@@ -75,6 +98,7 @@ def main() -> None:
                 x = syllable(r(*s["f0"]), r(*s["glide"]), r(*s["seconds"]), breath=s["breath"], creak=s["creak"],
                              jitter=s["jitter"], tremor=s["tremor"], tract=s["tract"], attack=s["attack"])
                 ga.write("speech/%s/%s_%02d" % (speaker, emotion, take), x)
+    ga.write("speech/anxiety/sting", sting())
     print("speech blips written")
 
 
