@@ -48,7 +48,10 @@ heard, told apart and understood (what is happening to it), without words.
   group sound a few tenths of a second apart. Graves sound from under the earth and doors
   from inside the house before they open. Bosses announce themselves and their second phase.
 - **Rates**: idle every 4-10 s (husk) or 6-14 s, never in a fight; breath every 2-4.5 s
-  only while moving hard; light pain 25-50 % of plain hits with at least 0.8 s between.
+  only while moving hard. In a fight, between its blows, a foe makes a sound every 2.4-4.6 s
+  (`menace`: the husk's moan, the crawler's hiss, the brute's growl, a soldier's hard breath,
+  the sentry's rasp). Every swing has its effort; soldiers, like the watchman, take a sharp
+  breath before a heavy blow; light pain 50-85 % of plain hits with at least 0.8 s between.
 - **Pool** (`Voices` autoload): at most 8 voices at once, 2 places kept for priority 4 and
   up (urgent warnings, deaths, bosses), quiet sounds at most 3; a more important voice takes
   the place of the least important, farthest one. Takes are drawn without an immediate repeat,

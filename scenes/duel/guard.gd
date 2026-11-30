@@ -324,7 +324,7 @@ func _voice_tick(delta: float) -> void:
 	elif not dragging and is_instance_valid(_hook_scrape) and _hook_scrape.playing:
 		_hook_scrape.stop()
 	var flat := Vector2(velocity.x, velocity.z).length()
-	voice.tick(delta, _combat.health > 0.0, mode == Mode.HUNT, flat)
+	voice.tick(delta, _combat.health > 0.0, mode == Mode.HUNT, flat, _combat.action != &"" and _combat.action != &"winded")
 
 
 func is_engaged() -> bool:

@@ -18,6 +18,8 @@ extends Resource
 
 const BASE := {
 	&"idle": {priority = 0, cooldown = 4.0, chance = 1.0, gain_db = -6.0, reach = 10.0},
+	# In a fight, between blows: a growl, a moan, a hard breath while it circles or closes in.
+	&"menace": {priority = 1, cooldown = 2.2, chance = 1.0, gain_db = -3.0, reach = 16.0},
 	&"breath": {priority = 0, cooldown = 2.0, chance = 1.0, gain_db = -8.0, reach = 9.0},
 	&"search": {priority = 1, cooldown = 5.0, chance = 1.0, gain_db = -6.0, reach = 12.0},
 	&"notice": {priority = 2, cooldown = 5.0, chance = 1.0, gain_db = -1.0, reach = 22.0},
@@ -36,17 +38,20 @@ const BASE := {
 ## Which cues each family has (the rest stay silent) and what makes it differ.
 const FAMILIES := {
 	&"husk": {cues = [&"idle", &"breath", &"search", &"notice", &"emerge", &"effort", &"hurt_light", &"hurt_heavy", &"death"],
-			idle = Vector2(4.0, 10.0), overrides = {&"hurt_light": {chance = 0.5}}},
+			idle = Vector2(4.0, 10.0), alias = {&"menace": &"idle"}, overrides = {&"hurt_light": {chance = 0.85}}},
 	&"crawler": {cues = [&"idle", &"breath", &"notice", &"warning", &"effort", &"hurt_heavy", &"death"],
-			idle = Vector2(6.0, 12.0), alias = {&"hurt_light": &"hurt_heavy"}, overrides = {&"hurt_light": {chance = 0.3}}},
+			idle = Vector2(6.0, 12.0), alias = {&"hurt_light": &"hurt_heavy", &"menace": &"idle"}, overrides = {&"hurt_light": {chance = 0.6}}},
 	&"brute": {cues = [&"breath", &"notice", &"warning", &"effort", &"hurt_light", &"hurt_heavy", &"death"],
-			idle = Vector2(7.0, 14.0), alias = {&"idle": &"breath"}, overrides = {&"hurt_light": {chance = 0.35}, &"notice": {cooldown = 30.0}}},
-	&"human": {cues = [&"breath", &"search", &"notice", &"effort", &"hurt_light", &"hurt_heavy", &"guard_break", &"block_effort", &"death"],
-			idle = Vector2(8.0, 14.0), alias = {&"idle": &"breath"}, overrides = {&"hurt_light": {chance = 0.3}}},
+			idle = Vector2(7.0, 14.0), alias = {&"idle": &"breath", &"menace": &"warning"},
+			overrides = {&"hurt_light": {chance = 0.65}, &"notice": {cooldown = 30.0}, &"menace": {gain_db = -6.0}}},
+	&"human": {cues = [&"breath", &"search", &"notice", &"warning", &"effort", &"hurt_light", &"hurt_heavy", &"guard_break", &"block_effort", &"death"],
+			idle = Vector2(8.0, 14.0), alias = {&"idle": &"breath", &"menace": &"breath"}, overrides = {&"hurt_light": {chance = 0.7}, &"menace": {gain_db = -1.0}}},
 	&"sentry": {cues = [&"idle", &"notice", &"effort", &"hurt_heavy", &"death"], idle = Vector2(8.0, 14.0),
-			alias = {&"hurt_light": &"hurt_heavy"}, overrides = {&"hurt_light": {chance = 0.25}}},
-	&"gatekeeper": {cues = [&"boss_intro", &"boss_phase", &"warning", &"effort", &"death"], idle = Vector2(12.0, 20.0)},
-	&"grown": {cues = [&"idle", &"boss_intro", &"boss_phase", &"effort", &"hurt_heavy", &"death"], idle = Vector2(8.0, 16.0)},
+			alias = {&"hurt_light": &"hurt_heavy", &"menace": &"idle"}, overrides = {&"hurt_light": {chance = 0.5}}},
+	&"gatekeeper": {cues = [&"boss_intro", &"boss_phase", &"warning", &"effort", &"death"], idle = Vector2(12.0, 20.0),
+			alias = {&"menace": &"warning"}, overrides = {&"menace": {gain_db = -5.0, cooldown = 4.0}}},
+	&"grown": {cues = [&"idle", &"boss_intro", &"boss_phase", &"effort", &"hurt_heavy", &"death"], idle = Vector2(8.0, 16.0),
+			alias = {&"menace": &"idle"}},
 }
 ## The family a role speaks with, and its pitch.
 const ROLES := {

@@ -61,7 +61,13 @@ func say(cue: StringName, event: int = -1) -> StringName:
 
 ## Called every physics tick by the body: idle sounds while it stands about, breath while it
 ## moves hard. Quiet: no idle in a fight, nothing at all once dead.
-func tick(delta: float, alive: bool, fighting: bool, speed: float) -> void:
+## Seconds between sounds made in a fight between blows.
+const MENACE_EVERY := Vector2(2.4, 4.6)
+var _menace_in := 1.5
+
+
+## busy: in an attack or a reaction (its own cues speak then).
+func tick(delta: float, alive: bool, fighting: bool, speed: float, busy: bool = false) -> void:
 	_clock += delta
 	if not alive or profile == null:
 		return
@@ -70,6 +76,13 @@ func tick(delta: float, alive: bool, fighting: bool, speed: float) -> void:
 		_idle_in = _rng.randf_range(profile.idle_every.x, profile.idle_every.y)
 		if not fighting and speed < 0.6:
 			say(&"idle")
+	# In a fight it is never long silent: a growl, a moan or a hard breath every few seconds
+	# between its blows (the pool keeps quiet ones to three at once).
+	if fighting and not busy:
+		_menace_in -= delta
+		if _menace_in <= 0.0:
+			_menace_in = _rng.randf_range(MENACE_EVERY.x, MENACE_EVERY.y)
+			say(&"menace")
 	if speed > 1.2:
 		_breath_in -= delta
 		if _breath_in <= 0.0:

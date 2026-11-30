@@ -27,8 +27,8 @@ func _run() -> void:
 	_check(missing.is_empty(), "every role's cues have takes on disk %s" % [missing])
 	var watchman := NpcVoiceProfile.for_role(&"watchman")
 	var spearman := NpcVoiceProfile.for_role(&"spearman")
-	_check(watchman.family == &"human" and watchman.bank(&"warning") == &"warning" and spearman.bank(&"warning").is_empty(),
-			"the torch inhale belongs to the watchman in the human bank")
+	_check(watchman.family == &"human" and watchman.bank(&"warning") == &"warning" and spearman.bank(&"warning") == &"warning",
+			"the sharp inhale before a heavy blow (the watchman's before his torch) is in the human bank")
 	var hooker := NpcVoiceProfile.for_role(&"hooker")
 	var brute := NpcVoiceProfile.for_role(&"brute")
 	var strain := pool._stream(hooker.family, hooker.bank(&"strain")) as AudioStreamRandomizer
@@ -38,6 +38,15 @@ func _run() -> void:
 	await _test_outcomes(pool)
 	await _test_pool(pool)
 	_test_levels()
+	var mute := []
+	for role: StringName in NpcVoiceProfile.ROLES:
+		var profile := NpcVoiceProfile.for_role(role)
+		if profile.bank(&"menace") == &"" or profile.bank(&"effort") == &"":
+			mute.append(role)
+	_check(mute.is_empty(), "every foe has a sound between blows and an effort on each (silent: %s)" % [mute])
+	var soldier := NpcVoiceProfile.for_role(&"spearman")
+	_check(soldier.bank(&"warning") != &"" and float(soldier.cues[&"hurt_light"].chance) >= 0.6,
+			"soldiers warn before heavy blows and cry at most light hits")
 	print("Voices: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 
