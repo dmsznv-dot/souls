@@ -51,6 +51,8 @@ const ANXIETY_LINES := [
 ## touches them.
 const BONES_LAYER := 1 << 11
 const SIT_REACH := 1.5
+## Silence between Anxiety's lines, after each has faded.
+const LINE_GAP := 0.9
 const ANXIETY_NAME := "ТРЕВОГА"
 const ANXIETY_COLOR := Color(0.95, 0.82, 0.35)
 const TALK_REACH := 2.6
@@ -425,8 +427,10 @@ func talk() -> void:
 	for line: Array in ANXIETY_LINES:
 		var who: StringName = line[0]
 		var text := String(line[2])
-		await speech.say(who, line[1], text, 0.6 if text == "..." else 1.4, ANXIETY_NAME if who == &"anxiety" else "",
+		await speech.say(who, line[1], text, 1.2 if text == "..." else 2.0, ANXIETY_NAME if who == &"anxiety" else "",
 				ANXIETY_COLOR if who == &"anxiety" else Color(0.85, 0.85, 0.85))
+		# It takes its time between lines.
+		await court.get_tree().create_timer(LINE_GAP, false).timeout
 	Engine.set_meta(&"anxiety_spoken", true)
 	var fx := court.get_node_or_null(^"/root/RetroFX")
 	if fx != null:

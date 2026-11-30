@@ -22,6 +22,16 @@ const PACE := {
 	&"resigned": [0.075, 3, 0.03],
 }
 
+## speaker -> emotion -> pace, where a speaker talks at its own speed (Anxiety is tired: slow).
+const SPEAKER_PACE := {
+	&"anxiety": {
+		&"calm": [0.075, 3, 0.03],
+		&"nervous": [0.052, 2, 0.06],
+		&"panic": [0.042, 2, 0.08],
+		&"resigned": [0.09, 3, 0.025],
+	},
+}
+
 var speaking := false
 var _label: Label
 var _name: Label
@@ -40,12 +50,13 @@ func _ready() -> void:
 	_label.name = "Line"
 	_label.anchor_left = 0.1
 	_label.anchor_right = 0.9
-	_label.anchor_top = 0.78
-	_label.anchor_bottom = 0.92
+	_label.anchor_top = 0.7
+	_label.anchor_bottom = 0.84
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label.add_theme_font_size_override(&"font_size", 26)
+	_label.add_theme_font_size_override(&"font_size", 16)
+	_label.add_theme_constant_override(&"line_spacing", 8)
 	_label.add_theme_color_override(&"font_color", Color(0.92, 0.9, 0.86))
 	_label.add_theme_color_override(&"font_outline_color", Color(0.02, 0.02, 0.03))
 	_label.add_theme_constant_override(&"outline_size", 6)
@@ -55,10 +66,10 @@ func _ready() -> void:
 	_name.name = "Speaker"
 	_name.anchor_left = 0.1
 	_name.anchor_right = 0.9
-	_name.anchor_top = 0.74
-	_name.anchor_bottom = 0.78
+	_name.anchor_top = 0.65
+	_name.anchor_bottom = 0.69
 	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_name.add_theme_font_size_override(&"font_size", 17)
+	_name.add_theme_font_size_override(&"font_size", 16)
 	_name.add_theme_color_override(&"font_outline_color", Color(0.02, 0.02, 0.03))
 	_name.add_theme_constant_override(&"outline_size", 5)
 	frame.add_child(_name)
@@ -73,7 +84,7 @@ func _ready() -> void:
 func say(speaker: StringName, emotion: StringName, text: String, hold: float = 2.2,
 		name_text: String = "", name_color := Color(0.8, 0.8, 0.8)) -> void:
 	speaking = true
-	var pace: Array = PACE.get(emotion, PACE[&"calm"])
+	var pace: Array = SPEAKER_PACE.get(speaker, {}).get(emotion, PACE.get(emotion, PACE[&"calm"]))
 	_label.text = text
 	_label.visible_characters = 0
 	_label.modulate.a = 1.0

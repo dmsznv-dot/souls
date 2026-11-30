@@ -50,17 +50,20 @@ VOICES = {
                       jitter=0.012, tremor=0.01, tract=1.0, attack=0.12),
     },
     "anxiety": {
-        # Anxious: thin and quick, shaking, every syllable climbing.
-        "nervous": dict(f0=(205, 245), glide=(1.05, 1.2), seconds=(0.06, 0.09), breath=0.3, creak=0.1,
-                        jitter=0.025, tremor=0.035, tract=0.88, attack=0.08),
-        "calm": dict(f0=(180, 200), glide=(0.95, 1.02), seconds=(0.09, 0.12), breath=0.35, creak=0.05,
-                     jitter=0.015, tremor=0.015, tract=0.88, attack=0.2),
-        # Panic: higher still, clipped, the voice cracking (more creak and shake), sharp onsets.
-        "panic": dict(f0=(240, 290), glide=(1.08, 1.28), seconds=(0.05, 0.075), breath=0.2, creak=0.18,
-                      jitter=0.035, tremor=0.05, tract=0.86, attack=0.05),
-        # Resigned: giving up: lower, slow, every syllable sinking, breathy.
-        "resigned": dict(f0=(160, 178), glide=(0.82, 0.9), seconds=(0.12, 0.16), breath=0.5, creak=0.08,
-                         jitter=0.012, tremor=0.01, tract=0.9, attack=0.3),
+        # Anxiety is worn out: a drained, breathy voice with a creak at the ends of syllables, the
+        # pitch sinking. Even its alarm comes out tired.
+        # Nervous: a little higher and quicker, wavering.
+        "nervous": dict(f0=(172, 200), glide=(0.98, 1.08), seconds=(0.1, 0.13), breath=0.5, creak=0.12,
+                        jitter=0.02, tremor=0.022, tract=0.9, attack=0.16),
+        # Calm: flat and weary, low, long breathy syllables that sag.
+        "calm": dict(f0=(148, 166), glide=(0.86, 0.94), seconds=(0.13, 0.17), breath=0.58, creak=0.16,
+                     jitter=0.014, tremor=0.01, tract=0.9, attack=0.3),
+        # Panic: the one raised voice, cracking, but short of breath rather than shrill.
+        "panic": dict(f0=(200, 236), glide=(1.02, 1.16), seconds=(0.07, 0.1), breath=0.42, creak=0.2,
+                      jitter=0.03, tremor=0.04, tract=0.88, attack=0.08),
+        # Resigned: giving up: lowest, slowest, every syllable falling away into breath.
+        "resigned": dict(f0=(132, 150), glide=(0.78, 0.86), seconds=(0.15, 0.2), breath=0.65, creak=0.2,
+                         jitter=0.012, tremor=0.008, tract=0.92, attack=0.34),
     },
 }
 

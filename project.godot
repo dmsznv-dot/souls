@@ -26,15 +26,24 @@ Weather="*res://scenes/fx/weather.gd"
 DevMenu="*res://scenes/ui/dev_menu.gd"
 LightBudget="*res://scenes/fx/light_budget.gd"
 Voices="*res://scenes/audio/voice_pool.gd"
+UiFont="*res://scenes/ui/ui_font.gd"
 
 [display]
 
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/stretch/scale_mode="integer"
 
 [editor]
 
 version_control/plugin_name="GitPlugin"
+
+[gui]
+
+theme/custom_font="res://assets/fonts/press_start_2p.ttf"
+theme/default_font_antialiasing=0
+theme/default_font_hinting=0
+theme/default_font_subpixel_positioning=0
 
 [input]
 

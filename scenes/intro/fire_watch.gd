@@ -21,13 +21,19 @@ const GATE_HEIGHT := 24.0
 ## p: across, y: up; metres from the seat), the vertical field of view, and what stands blurred
 ## in front of the lens.
 const SHOTS := [
-	{"name": "сквозь огонь", "eye": Vector3(5.4, 0.8, 0.35), "look": Vector3(0.0, 0.95, 0.0), "fov": 27.0, "fore": &"embers"},
+	{"name": "сквозь огонь", "eye": Vector3(5.4, 0.8, 1.1), "look": Vector3(0.0, 0.95, 0.0), "fov": 27.0, "fore": &"embers"},
 	{"name": "через плечо", "eye": Vector3(-0.95, 1.62, 0.5), "look": Vector3(1.9, 0.55, 0.0), "fov": 58.0, "fore": &"shoulder"},
 	{"name": "из-за колонны", "eye": Vector3(-3.0, 1.45, 9.0), "look": Vector3(0.5, 1.0, 0.0), "fov": 16.0, "fore": &"pillar"},
 	{"name": "сверху", "eye": Vector3(1.0, 7.5, 1.2), "look": Vector3(0.95, 0.3, 0.0), "fov": 42.0, "fore": &"beam"},
 	{"name": "профиль", "eye": Vector3(0.5, 0.9, -3.6), "look": Vector3(0.45, 0.85, 0.0), "fov": 33.0, "fore": &"rubble"},
+	{"name": "панорама", "eye": Vector3(-0.7, 3.6, 7.0), "look": Vector3(0.9, 0.3, 0.0), "fov": 100.0, "fore": &"fisheye", "wide": true},
 	{"name": "подглядывание", "eye": Vector3(-6.0, 0.75, -2.6), "look": Vector3(0.2, 1.05, 0.0), "fov": 22.0, "fore": &"gap"},
 ]
+
+## Letterbox: the picture's height as a share of the screen's (2.39 : 1 on a 16 : 9 screen), and a
+## wider one (about 2.76 : 1) for the fisheye panorama.
+const FRAME := 0.75
+const WIDE_FRAME := 0.645
 
 signal stood_up
 
@@ -47,6 +53,10 @@ var _lens_label: Label
 var _clock := 0.0
 var _drop := 0.37
 var _bokeh_drift: Array[Control] = []
+var _bars: Array[ColorRect] = []
+var _fisheye: ColorRect
+var interface_hidden := false
+var _hidden_overlays: Array[Node] = []
 
 
 func setup(court_node: Node3D, hero_body: CharacterBody3D, seat: Transform3D, fire: Vector3) -> void:
@@ -79,6 +89,11 @@ func sit() -> void:
 	(hero.get_node("Heading") as Node3D).global_rotation.y = atan2(-_toward.x, -_toward.z)
 	hero.reset_physics_interpolation()
 	_set_hud(false)
+	# The world's own prompts and foe bars (screen overlays) stay out of the film.
+	for overlay in court.get_tree().get_nodes_in_group(&"hud_overlay"):
+		if overlay is CanvasLayer and (overlay as CanvasLayer).visible:
+			(overlay as CanvasLayer).visible = false
+			_hidden_overlays.append(overlay)
 	_game_camera = court.get_viewport().get_camera_3d()
 	_camera = Camera3D.new()
 	_camera.name = "FireWatchCamera"
@@ -99,6 +114,11 @@ func stand() -> void:
 		_lens.queue_free()
 	if is_instance_valid(_hint):
 		_hint.queue_free()
+	interface_hidden = false
+	for overlay in _hidden_overlays:
+		if is_instance_valid(overlay):
+			(overlay as CanvasLayer).visible = true
+	_hidden_overlays.clear()
 	if is_instance_valid(_game_camera):
 		_game_camera.current = true
 	hero.global_position = _seat.origin + _toward * 0.75 + Vector3.UP * 0.05
@@ -113,6 +133,21 @@ func stand() -> void:
 	stood_up.emit()
 
 
+## Hides the words on screen (the hints, the lens): only the picture and its bars stay.
+func hide_interface(hidden: bool) -> void:
+	interface_hidden = hidden
+	if is_instance_valid(_hint):
+		_hint.visible = not hidden
+
+
+## Sets the letterbox to show a picture this tall (share of the screen).
+func _frame(height: float) -> void:
+	var bar := (1.0 - height) * 0.5
+	if _bars.size() == 2:
+		_bars[0].anchor_bottom = bar
+		_bars[1].anchor_top = 1.0 - bar
+
+
 func next_shot(step: int) -> void:
 	_show(posmod(shot + step, SHOTS.size()))
 
@@ -124,7 +159,10 @@ func _show(index: int) -> void:
 	_place(0.0)
 	_camera.reset_physics_interpolation()
 	_lay_foreground(set_up.fore)
-	_lens_label.text = "%d мм  ·  %s" % [roundi(focal_length(set_up.fov)), set_up.name]
+	var wide: bool = set_up.get("wide", false)
+	_fisheye.visible = wide
+	_frame(WIDE_FRAME if wide else FRAME)
+	_lens_label.text = ("%d мм  ·  рыбий глаз  ·  %s" if wide else "%d мм  ·  %s") % [roundi(focal_length(set_up.fov)), set_up.name]
 	_lens_label.modulate.a = 1.0
 	var fade := _lens_label.create_tween()
 	fade.tween_interval(1.6)
@@ -172,6 +210,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		next_shot(-1)
 	elif event.is_action_pressed(&"interact") or event.is_action_pressed(&"ui_cancel"):
 		stand()
+	elif (event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_H) \
+			or (event is InputEventJoypadButton and event.pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_BACK):
+		hide_interface(not interface_hidden)
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -189,11 +230,22 @@ func _build_lens() -> void:
 	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lens.add_child(frame)
+	# The fisheye bend, drawn first so it bends the 3D frame only, not what is laid over it.
+	_fisheye = ColorRect.new()
+	_fisheye.name = "Fisheye"
+	_fisheye.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fisheye.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bend := ShaderMaterial.new()
+	bend.shader = preload("res://scenes/fx/fisheye.gdshader")
+	_fisheye.material = bend
+	_fisheye.visible = false
+	frame.add_child(_fisheye)
 	_fore = Control.new()
 	_fore.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fore.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(_fore)
-	# Letterbox: 2.39 : 1 bars.
+	# Letterbox bars.
+	_bars.clear()
 	for top in [true, false]:
 		var bar := ColorRect.new()
 		bar.color = Color(0, 0, 0)
@@ -202,19 +254,20 @@ func _build_lens() -> void:
 		bar.anchor_top = 0.0 if top else 0.875
 		bar.anchor_bottom = 0.125 if top else 1.0
 		frame.add_child(bar)
+		_bars.append(bar)
 	_hint = CanvasLayer.new()
 	_hint.name = "FireWatchHint"
 	_hint.layer = 41
 	court.add_child(_hint)
 	var hint := Label.new()
-	hint.text = "←  →   Ракурс          E / A   Встать"
+	hint.text = "< >  Ракурс     H / Select  Скрыть надписи     E / A  Встать"
 	hint.anchor_left = 0.0
 	hint.anchor_right = 1.0
-	hint.anchor_top = 0.9
-	hint.anchor_bottom = 0.97
+	hint.anchor_top = 0.91
+	hint.anchor_bottom = 0.98
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override(&"font_size", 15)
+	hint.add_theme_font_size_override(&"font_size", 16)
 	hint.add_theme_color_override(&"font_color", Color(0.72, 0.7, 0.66))
 	_hint.add_child(hint)
 	_lens_label = Label.new()
@@ -224,7 +277,7 @@ func _build_lens() -> void:
 	_lens_label.anchor_bottom = 0.1
 	_lens_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_lens_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_lens_label.add_theme_font_size_override(&"font_size", 15)
+	_lens_label.add_theme_font_size_override(&"font_size", 16)
 	_lens_label.add_theme_color_override(&"font_color", Color(0.85, 0.82, 0.74))
 	_hint.add_child(_lens_label)
 
