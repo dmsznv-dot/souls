@@ -27,5 +27,5 @@ position = Vector3(0, 1.4, 0)
 [node name="Combat" parent="." index="4"]
 light_attack = ExtResource("2")
 heavy_attack = ExtResource("3")
-max_health = 420.0
+max_health = 320.0
 armor = &"cloth"

@@ -36,6 +36,8 @@ const TOUCH_REACH := 2.2
 ## Below these the hero has fallen from a height.
 const FALL_MARGIN := 7.0
 const WASTES := "res://scenes/wastes/wastes.tscn"
+const FireFx = preload("res://scenes/fx/fire_fx.gd")
+const BASKET = preload("res://assets/environment/graveyard-kit/fire-basket.glb")
 ## The waves on the Proving, each [kind, x, z] about the platform's centre.
 const WAVES := [
 	[[&"husk", -7.0, -6.0], [&"husk", 7.0, -6.0], [&"husk", 0.0, -9.0], [&"spearman", 0.0, 8.0]],
@@ -57,8 +59,8 @@ var _lift_t := 0.0
 var _on_plate := 0.0
 var _vortex: MeshInstance3D
 var _vortex_mat: ShaderMaterial
-var _red_lights: Array[OmniLight3D] = []
-var _red_glows: Array[StandardMaterial3D] = []
+var _red_fires: Array[Node3D] = []
+var _haze: CPUParticles3D
 var _prompt: Label3D
 var _clock := 0.0
 var _said_quiet := -100.0
@@ -132,7 +134,7 @@ func _proving(rock: Material) -> void:
 ## The Summit: a wide floor in the clouds with a square opening its lift docks into, a low
 ## wall round it, red fires that burn up as the hero arrives.
 func _summit(rock: Material) -> void:
-	var floor_mat := material("summit_floor", Color(0.27, 0.25, 0.27), 0.9)
+	var floor_mat := material("summit_floor", Color(0.16, 0.14, 0.15), 0.9)
 	var opening := LIFT_HALF
 	var half := SUMMIT_HALF
 	# Four slabs round the opening.
@@ -147,31 +149,71 @@ func _summit(rock: Material) -> void:
 	for side: float in [-1.0, 1.0]:
 		box(SUMMIT + Vector3(side * half, PARAPET * 0.5, 0), Vector3(0.7, PARAPET, half * 2.0), rock)
 		box(SUMMIT + Vector3(0, PARAPET * 0.5, side * half), Vector3(half * 2.0, PARAPET, 0.7), rock)
-	# Red fires on pillars round the edge, dark until the hero arrives.
+	# Bowls of red fire on black pillars round the edge, dark until the hero arrives.
+	var black := material("summit_black", Color(0.07, 0.06, 0.07), 0.8)
 	for k in 8:
 		var angle := TAU * k / 8.0 + PI / 8.0
-		var at := SUMMIT + Vector3(cos(angle), 0, sin(angle)) * (half - 1.4)
-		box(at + Vector3(0, 1.4, 0), Vector3(0.7, 2.8, 0.7), rock)
-		var glow := StandardMaterial3D.new()
-		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		glow.albedo_color = Color(0.12, 0.02, 0.02)
-		var bowl := MeshInstance3D.new()
-		var cube := BoxMesh.new()
-		cube.size = Vector3(0.55, 0.3, 0.55)
-		bowl.mesh = cube
-		bowl.material_override = glow
+		var at := SUMMIT + Vector3(cos(angle), 0, sin(angle)) * (half - 1.6)
+		box(at + Vector3(0, 1.1, 0), Vector3(0.8, 2.2, 0.8), black)
+		var bowl := BASKET.instantiate() as Node3D
 		_content.add_child(bowl)
-		bowl.position = at + Vector3(0, 2.95, 0)
-		_red_glows.append(glow)
-		var light := OmniLight3D.new()
-		light.name = "SummitFire%d" % k
-		light.light_color = Color(1.0, 0.16, 0.1)
-		light.light_energy = 0.0
-		light.omni_range = 11.0
-		light.omni_attenuation = 0.9
-		_content.add_child(light)
-		light.position = at + Vector3(0, 3.4, 0)
-		_red_lights.append(light)
+		bowl.position = at + Vector3(0, 2.2, 0)
+		bowl.scale = Vector3.ONE * 2.2
+		var fire := FireFx.new()
+		fire.name = "SummitFire%d" % k
+		fire.palette = &"blood"
+		fire.size = 1.5
+		fire.light_energy = 8.0
+		fire.light_range = 12.0
+		fire.lit = false
+		_content.add_child(fire)
+		fire.position = at + Vector3(0, 2.2 + 0.9, 0)
+		_red_fires.append(fire)
+	# Black spikes of rock round the rim, leaning out, and a crown of taller ones far off.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6661
+	for k in 22:
+		var angle := TAU * k / 22.0 + rng.randf_range(-0.08, 0.08)
+		var r := half + rng.randf_range(0.6, 2.2)
+		var tall := rng.randf_range(3.0, 7.5)
+		var spike := box(SUMMIT + Vector3(cos(angle) * r, tall * 0.5 - 1.0, sin(angle) * r), Vector3(0.6, tall, 0.6), black, angle, false)
+		spike.rotation = Vector3(rng.randf_range(-0.35, 0.35), angle, rng.randf_range(-0.35, 0.35))
+	# Bones and skulls of those who came before, and cracks through the floor.
+	for k in 6:
+		var angle := TAU * k / 6.0 + 0.4
+		dress(SUMMIT + Vector3(cos(angle), 0, sin(angle)) * rng.randf_range(6.0, 12.0),
+				[{"kind": "bones", "at": Vector3.ZERO, "radius": 1.0, "count": 7, "skulls": 2},
+				{"kind": "cracks", "at": Vector3(1.2, 0, 0.6), "size": Vector2(2.4, 2.4), "count": 4}], 91 + k)
+	# A low red haze over the floor.
+	var haze := CPUParticles3D.new()
+	haze.name = "RedHaze"
+	haze.amount = 40
+	haze.lifetime = 6.0
+	haze.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	haze.emission_box_extents = Vector3(half - 1.0, 0.2, half - 1.0)
+	haze.direction = Vector3(0, 1, 0)
+	haze.spread = 40.0
+	haze.initial_velocity_min = 0.05
+	haze.initial_velocity_max = 0.2
+	haze.gravity = Vector3.ZERO
+	var puff := QuadMesh.new()
+	puff.size = Vector2(3.0, 1.2)
+	var hazy := StandardMaterial3D.new()
+	hazy.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hazy.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hazy.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	hazy.vertex_color_use_as_albedo = true
+	puff.material = hazy
+	haze.mesh = puff
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.55, 0.05, 0.04, 0.0))
+	ramp.add_point(0.4, Color(0.55, 0.05, 0.04, 0.22))
+	ramp.set_color(ramp.get_point_count() - 1, Color(0.3, 0.02, 0.02, 0.0))
+	haze.color_ramp = ramp
+	haze.emitting = false
+	_content.add_child(haze)
+	haze.position = SUMMIT + Vector3(0, 0.4, 0)
+	_haze = haze
 
 
 ## The square plate at the Proving's centre: it carries the hero up and docks in the Summit's
@@ -246,6 +288,10 @@ func _make_vortex() -> void:
 	_vortex_mat = ShaderMaterial.new()
 	_vortex_mat.shader = preload("res://scenes/expedition/gate/eclipse_portal.gdshader")
 	_vortex_mat.set_shader_parameter(&"open_amount", 0.0)
+	# Blood and black instead of the eclipse's violet.
+	_vortex_mat.set_shader_parameter(&"bright", Color(0.85, 0.08, 0.05))
+	_vortex_mat.set_shader_parameter(&"deep", Color(0.04, 0.0, 0.0))
+	_vortex_mat.set_shader_parameter(&"ember", Color(1.0, 0.3, 0.1))
 	_vortex = MeshInstance3D.new()
 	_vortex.name = "Vortex"
 	var quad := QuadMesh.new()
@@ -416,12 +462,14 @@ func _dock() -> void:
 	for post in _lift_rail_views:
 		post.visible = false
 	_lift_glow.albedo_color = Color(0.3, 0.08, 0.06)
-	var tween := create_tween()
-	for k in _red_lights.size():
-		var light := _red_lights[k]
-		var glow := _red_glows[k]
-		tween.tween_property(light, ^"light_energy", 7.0, 0.35)
-		tween.parallel().tween_property(glow, ^"albedo_color", Color(1.0, 0.25, 0.12), 0.35)
+	# The bowls catch one after another round the rim; the haze rises.
+	for k in _red_fires.size():
+		var fire := _red_fires[k]
+		get_tree().create_timer(0.25 * k, false).timeout.connect(func() -> void:
+			if is_instance_valid(fire):
+				fire.kindle())
+	if is_instance_valid(_haze):
+		_haze.emitting = true
 	_keep_double()
 	if is_instance_valid(double) and not progress.get("double_done", false):
 		fight = true
@@ -438,6 +486,9 @@ func _keep_double() -> void:
 		double = spawn_foe(&"double", DOUBLE_POST, 0.0)
 		if double != null:
 			double.get_node("Combat").defeated.connect(_on_double_down)
+			if double.has_signal(&"phase_changed"):
+				double.phase_changed.connect(func(next: int) -> void:
+					story.emit(["", "", "HE TAKES UP WHAT HE CARRIED", "WHAT IS LEFT OF HIM"][clampi(next, 0, 3)]))
 			if progress.get("double_done", false):
 				# Fallen already (a reload of the zone): it lies where it fell.
 				double.get_node("Combat").fall_to_death.call_deferred()
@@ -501,10 +552,10 @@ func reset_foes(paced: bool = false) -> void:
 				rail.disabled = true
 			for post in _lift_rail_views:
 				post.visible = false
-		for light in _red_lights:
-			light.light_energy = 0.0
-		for glow in _red_glows:
-			glow.albedo_color = Color(0.12, 0.02, 0.02)
+		for fire in _red_fires:
+			fire.snuff()
+		if is_instance_valid(_haze):
+			_haze.emitting = false
 		if is_instance_valid(_vortex):
 			_vortex.visible = false
 	await super(paced)

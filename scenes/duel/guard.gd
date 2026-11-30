@@ -13,6 +13,7 @@ const Combatant = preload("res://scenes/duel/combat/combatant.gd")
 const BOSS_WEAPON = preload("res://scenes/combat/weapons/greatsword.tres")
 const BOSS := "res://scenes/expedition/enemies/boss/"
 const DOUBLE := "res://scenes/expedition/enemies/double/"
+const DoubleMind = preload("res://scenes/ai/double_mind.gd")
 const DOUBLE_MOVES := ["cut", "cut_late", "back_cut", "rising", "thrust", "thrust_late", "sweep", "cleave", "dash",
 		"leap", "feint", "spin", "roll_cut"]
 const TacticsProfiles = preload("res://scenes/ai/tactics_profiles.gd")
@@ -118,6 +119,7 @@ var _leap_target: Vector3
 var _boss_moves: Dictionary = {}
 ## The last tick the hero was seen rolling (the double reads it).
 var _hero_rolled_tick := -100000
+var _mind: RefCounted
 ## How far ahead a foe reads a moving hero: when closing in, and for the blow itself.
 const INTERCEPT_LOOKAHEAD := 0.9
 const FOE_DAMAGE := 1.5
@@ -242,6 +244,11 @@ func _ready() -> void:
 		view_angle = 360.0
 		for move: String in DOUBLE_MOVES:
 			_boss_moves[StringName(move)] = load(DOUBLE + move + ".tres")
+		_mind = DoubleMind.new()
+		_mind.setup(_rng)
+		# Three health bars: each time one runs out it comes back as its next self.
+		_combat.lives = 2
+		_combat.life_spent.connect(_double_next_phase)
 	elif boss_enabled:
 		_combat.max_health = 154.0
 		_combat.health = _combat.max_health
@@ -380,10 +387,12 @@ func _physics_process(delta: float) -> void:
 		var hero_combat := player.get_node_or_null(^"Combat")
 		if hero_combat != null and hero_combat.action == &"roll":
 			_hero_rolled_tick = _tick
+		if _mind != null:
+			_mind.observe(_combat.attack, _combat.action_serial, _combat.action_age, hero_combat)
 	_combat.advance(delta)
 	if previous != &"" and _combat.action == &"":
 		_after_action(previous)
-	var second_at := DOUBLE_PHASES.x if role == &"double" else 0.5
+	var second_at := 0.0 if role == &"double" else 0.5
 	if (boss_enabled and boss_phase == 1 and _combat.action == &"" and not _combat.contact_frozen
 			and _combat.health > 0.0 and _combat.health < _combat.max_health * second_at):
 		boss_phase = 2
@@ -392,19 +401,7 @@ func _physics_process(delta: float) -> void:
 		_plan.clear()
 		_combat.start_boss_phase()
 		phase_changed.emit(boss_phase)
-	elif (role == &"double" and boss_phase == 2 and _combat.action == &"" and not _combat.contact_frozen
-			and _combat.health > 0.0 and _combat.health < _combat.max_health * DOUBLE_PHASES.y):
-		# The third: it stops holding back. Faster on its feet, no rest between strings, every
-		# blow harder, and it slips most blows it sees coming.
-		boss_phase = 3
-		evade_chance = 0.65
-		pursuit_speed *= 1.2
-		attack_rest *= 0.5
-		turn_rate *= 1.25
-		_combat.damage_scale = DOUBLE_LAST_DAMAGE
-		_plan.clear()
-		_combat.start_boss_phase()
-		phase_changed.emit(boss_phase)
+
 	_evade_cooldown = maxf(0.0, _evade_cooldown - delta)
 	var lunge := _combat.lunge_speed()
 	var motion := -_heading.global_basis.z * lunge
@@ -928,6 +925,9 @@ func _response_window(blows: int, impact: float) -> float:
 		# in the last phase, and only after its longer strings).
 		if boss_phase == 3:
 			return 0.4 if blows >= 4 else (0.25 if blows >= 2 else 0.0)
+		if boss_phase == 2:
+			# The greatsword's weight: a heavy blow or a string leaves it open longer.
+			return 0.75 if blows >= 2 else (0.55 if impact >= 0.8 else 0.0)
 		return (0.6 if blows >= 3 else 0.45) if blows >= 2 or impact >= 0.75 else 0.0
 	if boss_enabled:
 		return (0.95 if blows >= 3 else 0.7) if blows >= 2 or impact >= 0.75 else 0.0
@@ -1016,83 +1016,54 @@ func _boss_plan(distance: float) -> Array:
 ## four blows and end on different finishers; a hero who has just rolled meets a held thrust or
 ## a dash. Never the same opener twice running; the second phase adds spins and longer strings.
 func _double_plan(distance: float) -> Array:
-	var two := boss_phase >= 2
-	var three := boss_phase == 3
-	var options := {}
-	if _tick - _hero_rolled_tick < 40 and distance > 2.2:
-		options = {&"catch_thrust": 3, &"catch_dash": 2 if distance > 3.5 else 0}
-	elif distance < 2.4:
-		options = {&"cut": 3, &"cut_held": 2, &"feint": 2 + int(two), &"sweep": 2, &"rising": 2, &"cleave": 1,
-				&"roll_cut": 1 if two else 0}
-	elif distance < 5.0:
-		options = {&"thrust": 3, &"thrust_held": 2, &"dash": 2, &"feint_far": 1 + int(two), &"leap": 1}
-	else:
-		options = {&"dash": 3, &"leap": 2 + int(two)}
-	options.erase(_last_move)
-	var total := 0
-	for weight: int in options.values():
-		total += weight
-	var roll := _rng.randi() % maxi(total, 1)
-	var move: StringName = &"cut"
-	for key: StringName in options:
-		roll -= options[key]
-		if roll < 0:
-			move = key
-			break
-	_last_move = move
-	boss_move = move
-	var m := func(name: String) -> DuelAttack: return _boss_moves[StringName(name)]
-	var tails: Array = []
-	var opener: Array = []
-	match move:
-		&"cut":
-			opener = [m.call("cut")]
-			tails = [[], ["back_cut"], ["back_cut", "thrust"], ["rising", "cleave"], ["back_cut", "cut_late"]]
-			if two:
-				tails.append(["back_cut", "rising", "spin"])
-		&"cut_held":
-			opener = [m.call("cut_late")]
-			tails = [[], ["back_cut"], ["sweep"]]
-		&"feint":
-			opener = [m.call("feint")]
-			tails = [["thrust"], ["sweep"], ["cut_late"], ["cleave"]]
-		&"feint_far":
-			opener = [m.call("feint")]
-			tails = [["dash"], ["thrust_late"]]
-		&"sweep":
-			opener = [m.call("sweep")]
-			tails = [[], ["thrust_late"], ["rising"]]
-		&"rising":
-			opener = [m.call("rising")]
-			tails = [["cut"], ["cleave"]] + ([["spin"]] if two else [])
-		&"cleave":
-			opener = [m.call("cleave")]
-			tails = [[]]
-		&"roll_cut":
-			opener = [m.call("roll_cut")]
-			tails = [["back_cut"]]
-		&"thrust":
-			opener = [m.call("thrust")]
-			tails = [[], ["back_cut"]] + ([["cut", "cut_late"]] if two else [])
-		&"thrust_held", &"catch_thrust":
-			opener = [m.call("thrust_late")]
-			tails = [[], ["rising"]] if move == &"thrust_held" else [[]]
-		&"dash", &"catch_dash":
-			opener = [m.call("dash")]
-			tails = [[], ["back_cut"], ["rising"]]
-		&"leap":
-			opener = [m.call("leap")]
-			tails = [[]] + ([["thrust"]] if two else [])
-	var plan := opener
-	for name: String in tails[_rng.randi() % tails.size()]:
-		plan.append(m.call(name))
-	if three:
-		# The last phase strings on: one or two more blows, ending on a spin, a held thrust
-		# or a dash out of reach and back in.
-		var more: Array = [["back_cut"], ["spin"], ["thrust_late"], ["back_cut", "spin"], ["rising", "dash"]][_rng.randi() % 5]
-		for name: String in more:
-			plan.append(m.call(name))
+	var state := {}
+	var hero_combat := player.get_node_or_null(^"Combat") if is_instance_valid(player) else null
+	if hero_combat != null:
+		var hero_attack: DuelAttack = hero_combat.attack
+		var age: float = hero_combat.action_age
+		var swinging: bool = hero_attack != null and hero_combat.action not in [&"", &"roll", &"dead"]
+		state.attacking = swinging and age < hero_attack.windup + hero_attack.active
+		state.recovering = swinging and age >= hero_attack.windup + hero_attack.active
+		state.guarding = bool(hero_combat.blocking)
+		var away := player.global_position - global_position
+		away.y = 0.0
+		var hero_velocity: Vector3 = (player as CharacterBody3D).velocity
+		state.retreating = away.length() > 0.1 and hero_velocity.dot(away.normalized()) > 1.5
+	state.rolled = _tick - _hero_rolled_tick < 40
+	var plan: Array = _mind.plan(distance, state)
+	_last_move = _mind.last_option
+	boss_move = _mind.last_option
 	return plan
+
+
+## The double's next self, when a health bar runs out (it comes back full): the greatsword
+## it carried (slow, huge, shockwaves and ash), then a knife, what is left (frantic). Each its
+## own moveset (scenes/ai/double_mind.gd), pace, guard and weight.
+func _double_next_phase() -> void:
+	boss_phase += 1
+	_mind.phase = boss_phase
+	_plan.clear()
+	var fx := get_node_or_null(^"/root/RetroFX")
+	if fx != null:
+		fx.shockwave(global_position + Vector3.UP * 0.1, 1.0)
+		fx.dust(global_position, 24)
+	if boss_phase == 2:
+		_rig.set_weapon(load("res://scenes/combat/weapons/greatsword.tres"))
+		pursuit_speed = 3.4
+		evade_chance = 0.3
+		attack_rest = 0.45
+		_combat.damage_scale = 1.4
+		_combat.steady = true
+	else:
+		_rig.set_weapon(load("res://scenes/combat/weapons/dagger.tres"))
+		pursuit_speed = 5.2
+		evade_chance = 0.7
+		attack_rest = 0.1
+		turn_rate *= 1.35
+		_combat.damage_scale = DOUBLE_LAST_DAMAGE
+		_combat.steady = false
+	_combat.start_boss_phase()
+	phase_changed.emit(boss_phase)
 
 
 ## Horizontal velocity for the airborne part of a leaping attack, or INF when not leaping.

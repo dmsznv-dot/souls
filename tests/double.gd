@@ -87,13 +87,44 @@ func _test_move(name: String, distance: float) -> void:
 
 func _test_reads_rolls() -> void:
 	var foe := await _arena(4.5)
+	var held := 0
 	var picks := {}
-	for i in 12:
+	for i in 30:
 		foe.set("_hero_rolled_tick", foe.get("_tick"))
-		foe.set("_last_move", &"")
 		var plan: Array = foe._double_plan(4.5)
-		picks[(plan[0] as DuelAttack).resource_path.get_file().get_basename()] = true
-	_check(picks.keys().all(func(k: String) -> bool: return k in ["thrust_late", "dash"]), "a hero who just rolled meets a held thrust or a dash (%s)" % [picks.keys()])
+		var name: String = (plan[0] as DuelAttack).resource_path.get_file().get_basename()
+		picks[name] = true
+		if name in ["thrust_late", "dash", "feint"]:
+			held += 1
+	_check(held >= 22, "a hero who just rolled mostly meets a held thrust, a feint or a dash (%d of 30: %s)" % [held, picks.keys()])
+	# Over a fight it learns: a hero who rolls early sees more held blows and feints.
+	var mind: RefCounted = foe.get("_mind")
+	var plain := _held_share(foe, 400)
+	mind.habits = {early_roll = 8.0, guard = 0.0, trade = 0.0, strings = 8.0}
+	var learnt := _held_share(foe, 400)
+	_check(learnt > plain + 0.15, "against an early roller it holds and feints more (%.0f %% of openers against %.0f %%)" % [learnt * 100.0, plain * 100.0])
+	mind.habits = {early_roll = 0.0, guard = 8.0, trade = 0.0, strings = 8.0}
+	var breakers := 0
+	for i in 400:
+		var plan: Array = foe._double_plan(1.6)
+		if (plan[0] as DuelAttack).resource_path.get_file().get_basename() == "cleave":
+			breakers += 1
+	mind.habits = {early_roll = 0.0, guard = 0.0, trade = 0.0, strings = 0.0}
+	var before := 0
+	for i in 400:
+		var plan: Array = foe._double_plan(1.6)
+		if (plan[0] as DuelAttack).resource_path.get_file().get_basename() == "cleave":
+			before += 1
+	_check(breakers > before * 1.8, "against a hero who keeps his guard up it breaks guards more (%d against %d of 400)" % [breakers, before])
+
+
+func _held_share(foe: Node, count: int) -> float:
+	var held := 0
+	for i in count:
+		var plan: Array = foe._double_plan(1.6)
+		if (plan[0] as DuelAttack).resource_path.get_file().get_basename() in ["cut_late", "feint"]:
+			held += 1
+	return float(held) / count
 
 
 func _test_fight() -> void:
@@ -115,9 +146,9 @@ func _test_fight() -> void:
 			if hero.global_position.length() > 9.0:
 				hero.global_position = -hero.global_position.normalized() * 3.0 + Vector3(0, 0.02, 0)
 		var combat: Node = foe.get_node("Combat")
-		# Half way, worn below half its health: the second phase.
+		# Half way, its first health bar spent: the second phase.
 		if i == 60 * 30:
-			combat.health = combat.max_health * 0.45
+			combat._damage(combat.health)
 		if combat.attack != null and combat.action_serial != last_serial:
 			last_serial = combat.action_serial
 			used[combat.attack.resource_path.get_file().get_basename()] = true
@@ -140,26 +171,43 @@ func _test_fight() -> void:
 
 ## Three phases: below 66 % and below 33 % of its health, the last faster, harder and with
 ## longer strings.
+## Three health bars: each time one runs out it comes back full as its next self, with its own
+## weapon and moveset; the last faster, resting less and hitting harder.
 func _test_phases() -> void:
 	var foe := await _arena(3.0, true)
 	var combat: Node = foe.get_node("Combat")
-	var phases := []
-	var rest: float = foe.get("attack_rest")
-	var speed: float = foe.get("pursuit_speed")
-	for share: float in [0.6, 0.3]:
-		combat.health = combat.max_health * share
-		for i in 120:
-			await physics_frame
-			if foe.get("boss_phase") == (2 if share > 0.5 else 3):
-				break
-		phases.append(foe.get("boss_phase"))
-	var longest := 0
-	for i in 20:
-		foe.set("_last_move", &"")
-		longest = maxi(longest, (foe._double_plan(1.5) as Array).size())
-	_check(phases == [2, 3] and combat.max_health >= 400.0, "three phases over %.0f health (%s)" % [combat.max_health, phases])
-	_check(foe.get("pursuit_speed") > speed and foe.get("attack_rest") < rest and combat.damage_scale > 1.25 and longest >= 5,
-			"the last is faster, rests less, hits harder, strings longer (up to %d blows)" % longest)
+	var rig: Node = foe.get_node("Heading/Rig")
+	var sets := []
+	var weapons := []
+	var refilled := []
+	var speeds := [foe.get("pursuit_speed")]
+	var rests := [foe.get("attack_rest")]
+	for phase in 3:
+		var names := {}
+		for i in 60:
+			foe.set("_last_move", &"")
+			for attack: DuelAttack in foe._double_plan([1.6, 3.5, 7.0][i % 3]):
+				names[attack.resource_path.get_file().get_basename()] = true
+		sets.append(names)
+		weapons.append(rig.get("weapon").resource_path.get_file())
+		if phase < 2:
+			combat._damage(combat.health)
+			for i in 70:
+				await physics_frame
+			refilled.append(combat.health >= combat.max_health - 0.01 and combat.action != &"dead")
+			speeds.append(foe.get("pursuit_speed"))
+			rests.append(foe.get("attack_rest"))
+	var shared := 0
+	for name: String in sets[0]:
+		if sets[1].has(name) or sets[2].has(name):
+			shared += 1
+	_check(foe.get("boss_phase") == 3 and refilled == [true, true], "three health bars: each spent bar comes back full (%s)" % [refilled])
+	_check(shared == 0 and sets[1].size() >= 6 and sets[2].size() >= 6 and len(weapons) == 3 and weapons[0] != weapons[1] and weapons[1] != weapons[2],
+			"each phase its own weapon and moveset (%s; %d, %d, %d moves)" % [weapons, sets[0].size(), sets[1].size(), sets[2].size()])
+	_check(speeds[2] > speeds[0] and rests[2] < rests[0] and combat.damage_scale > 1.4, "the last is faster, rests less and hits harder")
+	combat._damage(combat.health)
+	await physics_frame
+	_check(combat.action == &"dead", "and when the third bar runs out it dies")
 
 
 func _check(passed: bool, description: String) -> bool:

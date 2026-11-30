@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="DuelAttack" format=3]
+
+[ext_resource type="Script" path="res://scenes/duel/combat/attack_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+clip = &"keeper_leap"
+windup = 0.6
+active = 0.16
+recovery = 0.9
+damage = 36
+block_cost = 44
+posture_damage = 48
+reach = 8.0
+arc = 70
+lunge_speed = 0.0
+impact = 1.0
+leap = 7.0
+landing_strike = true
+shockwave_radius = 3.0
+chain_point = 0.3
+stamina_cost = 0.0
+roll_cancel_point = 0.55

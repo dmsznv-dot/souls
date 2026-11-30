@@ -135,7 +135,7 @@ func _test_belfry() -> void:
 	var double: Node = area.double
 	_check(is_instance_valid(double) and area.fight and double.get("ai_enabled"), "the double waits there and the fight begins")
 	var combat: Node = double.get_node("Combat")
-	_check(combat.max_health >= 400.0, "the double has much more health (%.0f)" % combat.max_health)
+	_check(combat.max_health * (combat.lives + 1) >= 900.0, "the double has three health bars (%.0f each)" % combat.max_health)
 	player.global_position = double.global_position + Vector3(0, 0.05, 1.5)
 	await _ticks(3)
 	_check(not area.can_touch(), "the double cannot be touched while it stands")

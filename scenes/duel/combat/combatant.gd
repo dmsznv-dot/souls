@@ -6,6 +6,8 @@ const ThrownBolt = preload("res://scenes/expedition/enemies/thrown_bolt.gd")
 ## cue names a sound/feedback event; strength is the impact weight of the blow (0..1).
 signal feedback(cue: StringName, location: Vector3, strength: float)
 signal defeated
+## A blow took the last of its health while it had lives left (a boss's next phase).
+signal life_spent
 signal weapon_changed(weapon: SoulsWeapon)
 
 const STAMINA_DELAY: float = 0.65
@@ -76,6 +78,8 @@ const REAR_BONUS := Vector2(1.2, 1.5)
 @export_range(1.0, 300.0, 1.0) var max_health: float = 100.0
 ## How much harder this body's blows land than their attack data says (foes: guard.gd).
 var damage_scale := 1.0
+## Times its health may run out and come back full (the double's phases).
+var lives := 0
 ## Armour class for damage-type resistances; empty takes every type at full damage.
 @export var armor: StringName = &""
 ## Multiplies flinch length. Brutes shrug hits off (below 1), small creatures reel longer.
@@ -781,6 +785,12 @@ func _god() -> bool:
 
 func _damage(amount: float) -> void:
 	health = maxf(0.0, health - amount)
+	if health == 0.0 and lives > 0:
+		# A life spent, not death: full health again, and the body's next form begins.
+		lives -= 1
+		health = max_health
+		life_spent.emit()
+		return
 	if health == 0.0:
 		_set_action(&"dead", 1.4)
 		defeated.emit()

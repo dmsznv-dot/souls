@@ -11,7 +11,7 @@ const FireLight = preload("res://scenes/fx/fire_light.gd")
 
 ## 1: a torch's flame, about half a metre tall. A brazier is about 1.6, a hearth 1.3.
 var size := 1.0
-## &"orange" or &"violet".
+## &"orange", &"violet" or &"blood".
 var palette: StringName = &"orange"
 var light_energy := 1.4
 var light_range := 6.0
@@ -33,6 +33,8 @@ static var _curves := {}
 const PALETTES := {
 	&"orange": [Color(1.0, 0.92, 0.6), Color(1.0, 0.55, 0.16), Color(0.55, 0.12, 0.04), Color(1.0, 0.54, 0.18)],
 	&"violet": [Color(0.96, 0.86, 1.0), Color(0.72, 0.30, 1.0), Color(0.24, 0.05, 0.48), Color(0.76, 0.32, 1.0)],
+	# The Summit's bowls: a deep red fire with a pale core.
+	&"blood": [Color(1.0, 0.72, 0.55), Color(0.92, 0.1, 0.05), Color(0.3, 0.01, 0.01), Color(1.0, 0.12, 0.07)],
 }
 
 

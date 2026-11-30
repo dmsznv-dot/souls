@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="DuelAttack" format=3]
+
+[ext_resource type="Script" path="res://scenes/duel/combat/attack_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+clip = &"keeper_lunge"
+windup = 0.5
+active = 0.3
+recovery = 0.8
+damage = 32
+block_cost = 36
+posture_damage = 40
+reach = 6.5
+arc = 30
+lunge_speed = 10.0
+impact = 0.8
+chain_point = 0.35
+damage_type = 1
+stamina_cost = 0.0
+roll_cancel_point = 0.55

@@ -5,11 +5,29 @@
 (`scenes/expedition/enemies/double.tscn`, rig `shade = &"double"`); he is human, quick, and
 hard to read. When he falls, touching his body carries the hero into the Wastes (`docs/story.md`).
 
-**Three phases** over 420 health: the second below 66 % (more evasion, spins and longer
-strings), the third below 33 %: 1.2 times faster on its feet, half the rest between strings,
-turning 1.25 times faster, its blows 1.6 times their data (1.25 before), one or two more blows
-on every string (up to five), evading 65 % of the blows it sees, and only short openings after
-its longer strings.
+**Three health bars** of 320 (`Combatant.lives`): when one runs out the double comes back
+full as its next self, with its own weapon and moveset (`scenes/ai/double_mind.gd`):
+
+| Phase | Weapon | Moveset | Pace |
+| --- | --- | --- | --- |
+| 1 | the hero's longsword | cuts and held cuts, thrusts and held thrusts, feints like the cleave, sweep, rising cut, dash, leap, rolling cut | quick, rests 0.3 s, evades 35 % |
+| 2, "he takes up what he carried" | greatsword | overhead and held overhead, sweep, spin, ground slam with a shockwave, charging lunge, leaping slam with a shockwave, a fan of five ash bolts, a feint into any of them | 3.4 m/s, steady (not staggered), blows 1.4x, longer openings after heavy blows |
+| 3, "what is left of him" | knife | flurries of two to five cuts, stab and held stab, rising cut, spin, long dash, pounce, quick ash bolt, feints; strings often run one blow longer | 5.2 m/s, rests 0.1 s, evades 70 %, turns faster, blows 1.6x |
+
+## Reading the hero
+
+Each string is chosen afresh from what the hero is doing now and what he has done so far:
+
+- **Now**: swinging in reach, it favours counters and quick blows; guarding, guard breakers
+  (and held blows); recovering from a blow, the quickest punish; backing off, gap closers;
+  just rolled, a held blow or a closer timed for the end of the roll.
+- **Over the fight**: for each of its strings it notes whether he rolled early in its windup,
+  held his guard, or struck back into it (counts that fade, so he can change). Against an
+  early roller it leans on held blows and feints (68 % of openers against 44 % in the test);
+  against a turtle, guard breakers (2.6 times as often); against a trader, armoured and quick
+  blows. The choice stays weighted chance, never the same opener twice running.
+- It also leads him like every foe: closing in to where he will be, turning its swing toward
+  where he will be when the blade comes through, landing leaps and throwing ash ahead of him.
 
 ## What makes a moveset hard to predict
 

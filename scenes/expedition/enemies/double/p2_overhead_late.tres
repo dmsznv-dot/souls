@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="DuelAttack" format=3]
+
+[ext_resource type="Script" path="res://scenes/duel/combat/attack_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+clip = &"keeper_delayed"
+windup = 0.55
+active = 0.14
+recovery = 0.85
+damage = 36
+block_cost = 44
+posture_damage = 48
+reach = 3.2
+arc = 60
+lunge_speed = 2.8
+impact = 0.95
+delay = 0.5
+hyper_armor = true
+hyper_armor_start = 0.3
+chain_point = 0.3
+stamina_cost = 0.0
+roll_cancel_point = 0.55
