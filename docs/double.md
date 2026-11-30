@@ -47,8 +47,8 @@ Measured ranges (the blade's sweep and the lunge, not the `reach` field alone): 
 spin 2.0 m; thrust, cleave, rolling cut 2.5-3.0 m; dash 5.0 m.
 
 `tests/double.gd` checks the pairs and the feint, that its moves land in range and miss 2.6 m
-further, that a roll is answered by a held thrust or a dash, and that in a 45 s fight over
-both phases it uses at least ten moves and six openers, never the same opener twice running.
+further, that a roll is answered by a held thrust or a dash, and that in a 70 s fight over
+both phases (70 s) it uses at least ten moves and six openers, never the same opener twice running.
 
 ## Sources
 

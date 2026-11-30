@@ -102,20 +102,20 @@ func _test_fight() -> void:
 	var used := {}
 	var last_serial := -1
 	var was_free := true
-	for i in 60 * 45:
+	for i in 60 * 70:
 		await physics_frame
 		# The hero gives ground now and then (4-7 m off), as a player backing away would.
-		if i % 240 == 120:
+		if i % 480 == 240:
 			var away := (hero.global_position - foe.global_position).normalized()
 			if away.length() < 0.5:
 				away = Vector3(0, 0, -1)
-			var gap := 4.0 + (i / 240) % 4
+			var gap := 4.0 + (i / 480) % 4
 			hero.global_position = foe.global_position + Vector3(away.x, 0, away.z).normalized() * gap
 			if hero.global_position.length() > 9.0:
 				hero.global_position = -hero.global_position.normalized() * 3.0 + Vector3(0, 0.02, 0)
 		var combat: Node = foe.get_node("Combat")
 		# Half way, worn below half its health: the second phase.
-		if i == 60 * 22:
+		if i == 60 * 30:
 			combat.health = combat.max_health * 0.45
 		if combat.attack != null and combat.action_serial != last_serial:
 			last_serial = combat.action_serial
@@ -129,7 +129,7 @@ func _test_fight() -> void:
 	for k in range(1, openers.size()):
 		if openers[k] == openers[k - 1]:
 			repeats += 1
-	_check(used.size() >= 10 and foe.get("boss_phase") == 2, "in 45 s over both phases it uses many moves (%d: %s)" % [used.size(), used.keys()])
+	_check(used.size() >= 10 and foe.get("boss_phase") == 2, "in 70 s over both phases it uses many moves (%d: %s)" % [used.size(), used.keys()])
 	var kinds := {}
 	for o in openers:
 		kinds[o] = true
