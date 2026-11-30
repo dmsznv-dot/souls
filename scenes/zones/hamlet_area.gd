@@ -208,7 +208,8 @@ func _init() -> void:
 	zone_id = "hamlet"
 	weather_preset = &"hamlet"
 	title = "THE ASHEN HAMLET"
-	bounds = AABB(Vector3(-HALF_WIDTH - 1.0, -4.0, -DEPTH - 2.0), Vector3(HALF_WIDTH * 2.0 + 2.0, 24.0, DEPTH + 4.0))
+	# Down past the cliff's edge too, so a fall is still in the town (and is death there).
+	bounds = AABB(Vector3(-HALF_WIDTH - 1.0, -30.0, -DEPTH - 2.0), Vector3(HALF_WIDTH * 2.0 + 2.0, 50.0, DEPTH + 4.0))
 	entry_local = Vector3(0, 0, -2.0)
 	respawn_local = Vector3(0, 0, -2.0)
 	load_distance = Vector2(48.0, 85.0)
@@ -232,13 +233,82 @@ func _init() -> void:
 
 # ---------------------------------------------------------------- layout (collision, lights)
 
+## Below this the hero (or a foe) has gone over the cliff.
+const CLIFF_FALL := -3.0
+
+## The cliff the town stands on: rock faces dropping away under its sides and far end (seen,
+## not walked on), a broken lip of stones along the edge, the drop dark below.
+func _cliff() -> void:
+	var rock := material("hamlet_cliff", Color(0.2, 0.2, 0.21), 0.95)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5309
+	# Along both sides, in stretches of uneven depth; along the far end the same.
+	for side: float in [-1.0, 1.0]:
+		var z := 0.0
+		while z > -DEPTH:
+			var length := rng.randf_range(5.0, 9.0)
+			var drop := rng.randf_range(18.0, 34.0)
+			var out := rng.randf_range(0.2, 1.4)
+			box(Vector3(side * (HALF_WIDTH + 0.6 - out * 0.5), -0.35 - drop * 0.5, z - length * 0.5),
+					Vector3(1.2 + out, drop, length + 0.4), rock, rng.randf_range(-0.06, 0.06), false)
+			z -= length
+	var x := -HALF_WIDTH
+	while x < HALF_WIDTH:
+		var length := rng.randf_range(5.0, 9.0)
+		var drop := rng.randf_range(18.0, 34.0)
+		box(Vector3(x + length * 0.5, -0.35 - drop * 0.5, -DEPTH - 0.6), Vector3(length + 0.4, drop, 1.4), rock, rng.randf_range(-0.06, 0.06), false)
+		x += length
+	# Mist far down in the drop, pale against the dark rock: the eye reads the depth.
+	var mist := StandardMaterial3D.new()
+	mist.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist.albedo_color = Color(0.42, 0.46, 0.55, 0.42)
+	mist.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for spec: Array in [[Vector3(-HALF_WIDTH - 30.0, -9.0, -DEPTH * 0.5), Vector2(60.0, DEPTH + 60.0)],
+			[Vector3(HALF_WIDTH + 30.0, -9.0, -DEPTH * 0.5), Vector2(60.0, DEPTH + 60.0)],
+			[Vector3(0.0, -9.0, -DEPTH - 30.0), Vector2(HALF_WIDTH * 2.0, 60.0)]]:
+		var sheet := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = spec[1]
+		sheet.mesh = plane
+		sheet.material_override = mist
+		sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_content.add_child(sheet)
+		sheet.position = spec[0]
+	# Loose stones on the lip, pale enough to mark the edge.
+	rock = material("hamlet_lip", Color(0.36, 0.35, 0.36), 0.9)
+	for k in 110:
+		var along := rng.randf()
+		var at: Vector3
+		match k % 3:
+			0:
+				at = Vector3(-HALF_WIDTH + 0.4, 0.06, -DEPTH * along)
+			1:
+				at = Vector3(HALF_WIDTH - 0.4, 0.06, -DEPTH * along)
+			_:
+				at = Vector3(-HALF_WIDTH + HALF_WIDTH * 2.0 * along, 0.06, -DEPTH + 0.4)
+		var size := Vector3(rng.randf_range(0.3, 0.8), rng.randf_range(0.15, 0.4), rng.randf_range(0.3, 0.8))
+		box(at + Vector3(0, size.y * 0.5 - 0.06, 0), size, rock, rng.randf() * TAU, false)
+
+
+## Over the edge: whoever falls below the town's floor is lost.
+func _watch_cliff() -> void:
+	var bodies: Array = enemies()
+	if is_instance_valid(player):
+		bodies.append(player)
+	for body: Node in bodies:
+		var combat := body.get_node_or_null(^"Combat")
+		if combat == null or combat.health <= 0.0:
+			continue
+		if to_local((body as Node3D).global_position).y < CLIFF_FALL:
+			combat.fall_to_death()
+
 func _layout() -> void:
 	# One floor under the whole town, level with the side way.
 	box(Vector3(0, -0.5, -DEPTH * 0.5), Vector3(HALF_WIDTH * 2.0, 1.0, DEPTH + 2.0), null)
-	# Outer walls: the backs of the houses and the town's edge.
-	for side: float in [-1.0, 1.0]:
-		box(Vector3(side * (HALF_WIDTH + 0.5), 4.0, -DEPTH * 0.5), Vector3(1.0, 12.0, DEPTH + 2.0), null)
-	box(Vector3(0, 4.0, -DEPTH - 0.5), Vector3(HALF_WIDTH * 2.0, 12.0, 1.0), null)
+	# No walls round the town: it stands on a cliff. Its sides and far end break off into the
+	# drop (a fall is death, _physics_process), the rock face going down into the mist.
+	_cliff()
 	# The outskirts yard is closed at its sides; the forest's thicket continues to it.
 	for side: float in [-1.0, 1.0]:
 		box(Vector3(side * 10.5, 2.0, -7.0), Vector3(1.0, 6.0, 14.0), null)
@@ -1014,6 +1084,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_apply_progress()
 	_watch_fight(delta)
+	if active:
+		_watch_cliff()
 	if emergence == null:
 		return
 	# The warning comes through the shut door. It swings open as the foe steps out.

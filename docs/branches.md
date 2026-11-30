@@ -76,6 +76,11 @@ to sleep. The story is not reset.
 
 ## East: the Ashen Hamlet (`scenes/zones/hamlet_area.gd`)
 
+The town stands on a cliff: no walls at its sides or far end; the ground breaks off over rock
+faces dropping into mist, loose pale stones marking the edge, and a fall is death
+(`tests/cliff.gd`). Graves on the downs open in larger groups: 6-8 graves, 5-7 rising when a
+group wakes, up to 11 dead up at once.
+
 About 48 x 106 m, flat, built from one description of the town: the same house list gives the
 colliders (main thread, paced) and the visuals (a worker thread). Weather preset `hamlet`:
 steady rain.
