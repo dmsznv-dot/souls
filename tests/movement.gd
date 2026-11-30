@@ -24,6 +24,10 @@ func _run() -> void:
 	_test_buffer()
 	await _test_lock_ranges()
 	print("Movement: %d/%d checks passed." % [_checks - _failures, _checks])
+	# The ruins start loading the forest in the background; quitting mid-load tears the
+	# loader down and floods the log with false compile errors.
+	while ResourceLoader.load_threaded_get_status("res://scenes/forest/forest.tscn") == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await process_frame
 	quit(0 if _failures == 0 else 1)
 
 

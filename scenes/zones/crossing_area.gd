@@ -7,6 +7,37 @@ extends "res://scenes/zones/zone_area.gd"
 ## front, 6 x 8 m, wider than the walk.
 ##
 ## Local space: entry at the top of the slope, the route runs toward -Z, the walk deck at -3 m.
+##
+## On the far bank a second flight climbs east onto a rock in the water where an eclipse ring
+## hangs. The crossing's warden stands at its foot with his boat hook and lets nobody up while
+## the Grown-Together lives (progress "boss_done", from the hamlet). Once it has fallen he
+## stands aside, the ring opens, and stepping through leads to the fog (scenes/wastes).
+
+signal story(text: String)
+
+const EclipsePortal = preload("res://scenes/expedition/eclipse_portal.gd")
+const RIG := preload("res://scenes/characters/duelist_rig.tscn")
+const WASTES := "res://scenes/wastes/wastes.tscn"
+## The way up: from the far bank east onto the rock, its top level with the gorge's landing.
+const UP_FROM := Vector3(6.5, DECK_Y, -76.8)
+const UP_RUN := 5.0
+const UP_RISE := 3.0
+const ROCK := Vector3(13.5, DECK_Y + UP_RISE, -76.8)
+## Where the hero stands to step through, on the rock (the ring hangs east of it, facing west).
+const THRESHOLD := Vector3(12.6, DECK_Y + UP_RISE, -76.8)
+const WARDEN_POST := Vector3(5.7, DECK_Y, -76.8)
+const WARDEN_ASIDE := Vector3(5.2, DECK_Y, -79.4)
+## How close the hero comes before the warden speaks, and how long before he repeats himself.
+const WARDEN_HEARS := 3.6
+const WARDEN_PAUSE := 14.0
+const WARDEN_BEFORE := [
+	"WARDEN: Not up there. Not while the thing in the hamlet's square still breathes.",
+	"WARDEN: East, past the gate the stone opened. Kill what grew together. Then come back.",
+]
+const WARDEN_AFTER := [
+	"WARDEN: So it's done. You don't have to go up. Nobody has to.",
+	"WARDEN: Stay a while. The water is quiet now.",
+]
 
 const WATER_Y := -3.35
 const DECK_Y := -3.0
@@ -22,6 +53,13 @@ const STELE := Vector3(-2.3, EXIT.y, -93.0)
 var _splash_timer := 0.0
 var _lantern_pivot: Node3D
 var _clock := 0.0
+var portal: Node3D
+var warden: Node3D
+var _warden_rig: Node3D
+var _barrier: CollisionShape3D
+var _warden_said := -INF
+var _warden_line := 0
+var _way_open := false
 
 
 func _init() -> void:
@@ -89,6 +127,8 @@ func _layout() -> void:
 		_tree(Vector3(side * 10.0, DECK_Y, -20.0), 13 + int(side))
 		await pace()
 	await pace()
+	_way_up()
+	await pace()
 	# Bounds: thicket along both sides and behind the banks.
 	box(Vector3(-16.0, -1.0, -50), Vector3(1.0, 12.0, 100), null)
 	box(Vector3(16.0, -1.0, -50), Vector3(1.0, 12.0, 100), null)
@@ -101,6 +141,69 @@ func _layout() -> void:
 			{"kind": "bones", "at": Vector3(1.5, 0, 1.0), "radius": 0.6, "count": 5, "skulls": 0}], 41)
 	loop_sound("res://assets/audio/ambience/water.ogg", Vector3(0, WATER_Y + 0.5, -40), -6.0, 12.0)
 	loop_sound("res://assets/audio/ambience/water.ogg", Vector3(-8, WATER_Y + 0.5, -68), -9.0, 10.0)
+
+
+## The second flight, the rock with its standing stones, the ring over it and the warden.
+func _way_up() -> void:
+	stairs(UP_FROM, Vector3(1, 0, 0), UP_RUN, UP_RISE, 2.4, 10, stone())
+	# The rock rises out of the water past the bank's edge.
+	box(ROCK + Vector3(0, -2.5, 0), Vector3(4.0, 5.0, 6.0), stone())
+	for k in 3:
+		var side := -1.0 if k % 2 == 0 else 1.0
+		box(ROCK + Vector3(0.6 + k * 0.5, 0.9 + k * 0.15, side * (2.4 - k * 0.2)), Vector3(0.5, 1.8 + k * 0.3, 0.7), stone(), 0.25 * k)
+	_barrier = movable(UP_FROM + Vector3(-0.4, 1.4, 0), Vector3(0.3, 2.8, 2.6))
+	portal = EclipsePortal.new()
+	portal.name = "WardenRing"
+	_content.add_child(portal)
+	# The ring's own space has its threshold at +Z of its centre; turned to face west here.
+	portal.rotation.y = -PI * 0.5
+	portal.position = THRESHOLD - portal.basis * EclipsePortal.THRESHOLD
+	portal.entered.connect(_depart)
+	warden = Node3D.new()
+	warden.name = "Warden"
+	_content.add_child(warden)
+	warden.position = WARDEN_POST
+	_warden_rig = RIG.instantiate()
+	_warden_rig.set("guard_variant", true)
+	_warden_rig.set("weapon", load("res://scenes/combat/weapons/ash_hook.tres"))
+	warden.add_child(_warden_rig)
+	warden.rotation.y = PI
+	lamp(WARDEN_POST + Vector3(-1.0, 2.3, -1.7), 2.6, 6.0, Color(1.0, 0.7, 0.4), &"lantern", "WardenLamp")
+	box(WARDEN_POST + Vector3(-1.0, 1.2, -1.7), Vector3(0.12, 2.4, 0.12), wood())
+
+
+func _depart() -> void:
+	get_node(^"/root/RetroFX").pass_through(Color(0.82, 0.84, 0.88), func() -> void:
+		get_tree().change_scene_to_file(WASTES), 0.9)
+
+
+## The warden turns to the hero, speaks when the hero comes near, and once the Grown-Together
+## has fallen stands aside from the way up while the ring opens.
+func _tend_way_up(delta: float) -> void:
+	if not is_instance_valid(warden):
+		return
+	if progress.get("boss_done", false) and not _way_open:
+		_way_open = true
+		_warden_line = 0
+		_barrier.disabled = true
+		portal.open()
+		var tween := create_tween()
+		tween.tween_property(warden, ^"position", WARDEN_ASIDE, 2.2).set_trans(Tween.TRANS_SINE)
+	portal.player = player
+	var here := to_local(player.global_position)
+	var near := here.distance_to(warden.position) < 40.0
+	if near and _warden_rig.has_method(&"apply_motion"):
+		var moving := 1.0 if warden.position.distance_to(WARDEN_ASIDE) > 0.05 and _way_open else 0.0
+		_warden_rig.apply_motion(&"idle", 0.0, Vector2(0, -0.45 * moving), delta)
+	var to_hero := here - warden.position
+	if to_hero.length() < 10.0:
+		var yaw := atan2(-to_hero.x, -to_hero.z)
+		warden.rotation.y = lerp_angle(warden.rotation.y, yaw, 1.0 - exp(-3.0 * delta))
+	if to_hero.length() < WARDEN_HEARS and _clock - _warden_said > WARDEN_PAUSE:
+		var lines: Array = WARDEN_AFTER if _way_open else WARDEN_BEFORE
+		story.emit(lines[_warden_line % lines.size()])
+		_warden_line += 1
+		_warden_said = _clock
 
 
 func _tree(at: Vector3, seed: int) -> void:
@@ -437,6 +540,7 @@ func _physics_process(delta: float) -> void:
 		_lantern_pivot.rotation = Vector3(sin(_clock * 1.9) * push, 0, sin(_clock * 1.3 + 0.7) * push * 0.6)
 	if not active or not prepared or not is_instance_valid(player):
 		return
+	_tend_way_up(delta)
 	var here := to_local(player.global_position)
 	var combat := player.get_node_or_null(^"Combat")
 	if here.y < DROWN_Y and combat != null and combat.health > 0.0 and not _in_ford(here):

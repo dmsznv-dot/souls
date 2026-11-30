@@ -152,12 +152,13 @@ func warmup_samples() -> Node3D:
 	var d := _make_dust_emitter()
 	d.amount = 2
 	d.one_shot = false
-	d.emitting = true
+	# Started once the caller has put the holder in the tree (a restart reads the transform).
+	d.set_deferred(&"emitting", true)
 	holder.add_child(d)
 	var s := _make_spark_emitter()
 	s.amount = 2
 	s.one_shot = false
-	s.emitting = true
+	s.set_deferred(&"emitting", true)
 	holder.add_child(s)
 	var r := MeshInstance3D.new()
 	r.mesh = _ring_mesh()

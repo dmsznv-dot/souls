@@ -278,7 +278,7 @@ func _layout() -> void:
 	await pace()
 	_fountain_collision()
 	# The outside stairs from the roof of h6 down into the forecourt.
-	stairs(STAIR_BOTTOM, Vector3(1, 0, 0), STAIR_TOP.x - STAIR_BOTTOM.x, ROOF_Y, 2.0, 16, null)
+	stairs(STAIR_BOTTOM, Vector3(1, 0, 0), STAIR_TOP.x - STAIR_BOTTOM.x, ROOF_Y, 2.0, 20, null)
 	# Its rail on the forecourt side.
 	box(Vector3((STAIR_TOP.x + STAIR_BOTTOM.x) * 0.5, ROOF_Y * 0.5 + 0.6, STAIR_TOP.z - 1.1), Vector3(STAIR_TOP.x - STAIR_BOTTOM.x, 0.4, 0.15), null)
 	# The planks from the roof of h5 to the roof of h6 are their shared edge (both flat at
@@ -432,7 +432,7 @@ func _house_collision(name: StringName) -> void:
 			# A loft over the north half of the room, reached from the stairs half way up.
 			box(Vector3((r.position.x + r.end.x - 2.0) * 0.5, STOREY - 0.1, (GALLERY_Z + r.end.y) * 0.5), Vector3(r.size.x - 2.0, 0.2, r.end.y - GALLERY_Z), null)
 			box(Vector3((r.position.x + r.end.x - 2.0) * 0.5 - 0.5, STOREY + 0.45, GALLERY_Z + 0.06), Vector3(r.size.x - 3.0, 0.9, 0.1), null)
-			stairs(Vector3(r.end.x - 1.0, 0.0, r.position.y + 0.6), Vector3(0, 0, 1), r.size.y - 1.4, height + 0.2, 1.8, 14, null)
+			stairs(Vector3(r.end.x - 1.0, 0.0, r.position.y + 0.6), Vector3(0, 0, 1), r.size.y - 1.4, height + 0.2, 1.8, 19, null)
 		else:
 			box(Vector3(r.get_center().x, height + 0.1, r.get_center().y), Vector3(r.size.x, 0.2, r.size.y), null)
 	elif not spec[2]:

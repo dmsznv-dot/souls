@@ -53,7 +53,7 @@ const OPEN_SCORES: Array[StringName] = [&"court", &"ruins"]
 const SAVE_PATH := "user://music.cfg"
 ## The score of each zone of the Thornwood; the boss fight in the hamlet's square has its own.
 const ZONE_SCORES := {&"forest": &"forest", &"crossing": &"crossing", &"belfry": &"belfry", &"barrows": &"barrows",
-	&"hamlet": &"hamlet"}
+	&"hamlet": &"hamlet", &"wastes": &"crossing"}
 
 
 static func score_for(zone: StringName, boss_fight: bool = false) -> StringName:

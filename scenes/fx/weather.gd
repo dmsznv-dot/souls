@@ -22,6 +22,8 @@ const PRESETS := {
 	# The barrow downs: open ground under a cold wind, gusts over the ridge, a little rain.
 	&"barrows": {"wind": 0.6, "gusts": 0.9, "rain": 0.15, "storm": 0.0, "debris": 0.6, "ease": 0.2, "dry": 0.08, "gloss": 0.45},
 	# The Ashen Hamlet: a steady rain on stone and slate, wet streets.
+	# The Wastes: still fog, a breath of wind, a little ash in the air.
+	&"wastes": {"wind": 0.15, "gusts": 0.2, "rain": 0.0, "storm": 0.0, "debris": 0.15, "ease": 0.2, "dry": 0.2, "gloss": 0.1},
 	&"hamlet": {"wind": 0.35, "gusts": 0.5, "rain": 0.55, "storm": 0.0, "debris": 0.3, "ease": 0.2, "dry": 0.04, "gloss": 0.7},
 }
 const RAIN_LOOP := "res://assets/audio/ambience/rain.ogg"
@@ -143,7 +145,7 @@ func warmup_samples() -> Node3D:
 		if src != null:
 			var copy := src.duplicate(0) as CPUParticles3D
 			copy.amount = 2
-			copy.emitting = true
+			copy.set_deferred(&"emitting", true)
 			holder.add_child(copy)
 	return holder
 

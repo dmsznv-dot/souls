@@ -8,6 +8,7 @@ extends CharacterBody3D
 ## It may sidestep the player's swings, punishes openings, backs off after taking hits, and if
 ## it loses the player it searches their last position before returning to its post.
 
+const StepUp = preload("res://scenes/characters/step_up.gd")
 const Combatant = preload("res://scenes/duel/combat/combatant.gd")
 const BOSS_WEAPON = preload("res://scenes/combat/weapons/greatsword.tres")
 const BOSS := "res://scenes/expedition/enemies/boss/"
@@ -170,6 +171,8 @@ var _last_contact_outcome: StringName = &"—"
 
 @onready var _combat: Combatant = $Combat
 @onready var _heading: Node3D = $Heading
+## How far the look still lags below the body after a step up (StepUp).
+var _step_lag := 0.0
 @onready var _rig: Node3D = $Heading/Rig
 @onready var _navigation: NavigationAgent3D = $Navigation
 
@@ -398,6 +401,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = horizontal.z
 	if not is_on_floor():
 		velocity += get_gravity() * delta * (1.3 if velocity.y > 0.0 else 1.8)
+	_step_lag = StepUp.settle(_heading, _step_lag, StepUp.climb(self, delta), delta)
 	move_and_slide()
 	_watch_landing()
 	_watch_progress(motion, delta)

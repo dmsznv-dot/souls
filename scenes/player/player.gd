@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## velocity toward its goal, add the separate external push once, move, then pose the rig.
 ## Tuning follows the movement and combat specification; see docs/movement-and-combat.md.
 
+const StepUp = preload("res://scenes/characters/step_up.gd")
 const OrbitCamera = preload("res://scenes/player/orbit_camera.gd")
 const Combatant = preload("res://scenes/duel/combat/combatant.gd")
 const CommandBuffer = preload("res://scenes/player/command_buffer.gd")
@@ -92,6 +93,8 @@ var _last_yaw_basis := Vector3.BACK
 var _combat_ready: float
 
 @onready var _heading: Node3D = $Heading
+## How far the look still lags below the body after a step up (StepUp).
+var _step_lag := 0.0
 @onready var _camera_rig: OrbitCamera = $CameraRig
 @onready var _combat := get_node_or_null("Combat") as Combatant
 @onready var _rig: Node3D = get_node_or_null("Heading/Rig")
@@ -200,6 +203,7 @@ func _physics_process(delta: float) -> void:
 		velocity += get_gravity() * delta * (RISE_GRAVITY if velocity.y > 0.0 else FALL_GRAVITY)
 		_air_time += delta
 	var falling_speed := -velocity.y
+	_step_lag = StepUp.settle(_heading, _step_lag, StepUp.climb(self, delta), delta)
 	move_and_slide()
 	_slide_off_walls()
 	_land(falling_speed)

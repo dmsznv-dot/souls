@@ -40,6 +40,8 @@ var active := false
 var prepared := false
 var props: Array = []
 var foes_spec: Array = []
+## Every flight built with stairs(), in area space: {from, direction, run, rise, width}.
+var stair_runs: Array = []
 var entry_local := Vector3.ZERO
 var respawn_local := Vector3.ZERO
 ## Built when the player comes closer than x metres to the zone's origin, freed beyond y.
@@ -392,13 +394,14 @@ func ramp(from: Vector3, to: Vector3, width: float, thickness: float, mat: Mater
 ## Steps from `from` (bottom front) climbing `rise` over `run` toward `direction`, width wide.
 func stairs(from: Vector3, direction: Vector3, run: float, rise: float, width: float, steps: int, mat: Material) -> void:
 	direction = direction.normalized()
+	stair_runs.append({from = from, direction = direction, run = run, rise = rise, width = width})
 	var yaw := atan2(direction.x, direction.z)
 	for i in steps:
 		var depth := run / steps
 		var height := rise * (i + 1) / steps
 		var center := from + direction * depth * (i + 0.5) + Vector3(0, height * 0.5, 0)
 		box(center, Vector3(width, height, depth), mat, yaw)
-	# A hidden ramp under the steps so bodies glide up instead of snagging on each riser.
+	# A hidden ramp under the treads for the navigation bake (bodies climb the treads: StepUp).
 	var low := from + Vector3(0, 0.02, 0)
 	var high := from + direction * run + Vector3(0, rise, 0)
 	var holder := CollisionShape3D.new()

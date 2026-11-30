@@ -182,6 +182,7 @@ func _build_zones(_tree: SceneTree) -> void:
 	crossing.name = "FloodedCrossing"
 	add_child(crossing)
 	crossing.position = world.point(World.CLEARING.x, World.MIN.y)
+	crossing.story.connect(func(text: String) -> void: story.emit(text))
 	belfry = Belfry.new()
 	belfry.name = "BelfryUnderRoots"
 	add_child(belfry)
