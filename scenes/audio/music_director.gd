@@ -58,7 +58,7 @@ const ZONE_SCORES := {&"forest": &"forest", &"crossing": &"crossing", &"belfry":
 
 static func score_for(zone: StringName, boss_fight: bool = false) -> StringName:
 	if boss_fight:
-		return &"grown"
+		return &"court" if zone == &"belfry" else &"grown"
 	return ZONE_SCORES.get(zone, &"forest")
 const STINGERS := {
 	&"victory": "res://assets/audio/music/victory.ogg",

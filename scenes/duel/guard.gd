@@ -12,6 +12,9 @@ const StepUp = preload("res://scenes/characters/step_up.gd")
 const Combatant = preload("res://scenes/duel/combat/combatant.gd")
 const BOSS_WEAPON = preload("res://scenes/combat/weapons/greatsword.tres")
 const BOSS := "res://scenes/expedition/enemies/boss/"
+const DOUBLE := "res://scenes/expedition/enemies/double/"
+const DOUBLE_MOVES := ["cut", "cut_late", "back_cut", "rising", "thrust", "thrust_late", "sweep", "cleave", "dash",
+		"leap", "feint", "spin", "roll_cut"]
 const TacticsProfiles = preload("res://scenes/ai/tactics_profiles.gd")
 const Solver = preload("res://scenes/ai/tactics_solver.gd")
 const TacticsProfile = preload("res://scenes/ai/tactics_profile.gd")
@@ -113,6 +116,8 @@ var _retreat: float
 var _backstep: float
 var _leap_target: Vector3
 var _boss_moves: Dictionary = {}
+## The last tick the hero was seen rolling (the double reads it).
+var _hero_rolled_tick := -100000
 var _post: Vector3
 var _last_seen: Vector3
 var _lost_time: float
@@ -219,7 +224,14 @@ func _ready() -> void:
 		_combat.steady = true
 		_combat.poise = 100.0
 	_combat.defeated.connect(func() -> void: _forget_fight())
-	if boss_enabled:
+	if boss_enabled and role == &"double":
+		# The hero's double: his size, his sword, quick; a heavy blow can still stagger it.
+		_combat.health = _combat.max_health
+		_combat.poise = 60.0
+		view_angle = 360.0
+		for move: String in DOUBLE_MOVES:
+			_boss_moves[StringName(move)] = load(DOUBLE + move + ".tres")
+	elif boss_enabled:
 		_combat.max_health = 154.0
 		_combat.health = _combat.max_health
 		_combat.armor = &"plate"
@@ -240,7 +252,7 @@ func _setup_voice() -> void:
 	$Heading.add_child(voice)
 	var speaking := role
 	if boss_enabled:
-		speaking = &"gatekeeper"
+		speaking = &"watcher" if role == &"double" else &"gatekeeper"
 	elif _rig.has_method(&"gait_scale"):
 		speaking = &"grown"
 	voice.setup(speaking, hash([String(role), _post.snappedf(0.1), "voice"]))
@@ -353,13 +365,17 @@ func _physics_process(delta: float) -> void:
 	_combat.blocking = (role == &"shield" and previous == &"" and _combat.stamina > 0.0
 			and (mode == Mode.HUNT or not ai_enabled))
 	_combat.aim_target = player
+	if role == &"double" and is_instance_valid(player):
+		var hero_combat := player.get_node_or_null(^"Combat")
+		if hero_combat != null and hero_combat.action == &"roll":
+			_hero_rolled_tick = _tick
 	_combat.advance(delta)
 	if previous != &"" and _combat.action == &"":
 		_after_action(previous)
 	if (boss_enabled and boss_phase == 1 and _combat.action == &"" and not _combat.contact_frozen
 			and _combat.health > 0.0 and _combat.health < _combat.max_health * 0.5):
 		boss_phase = 2
-		evade_chance = 0.3
+		evade_chance = 0.5 if role == &"double" else 0.3
 		_next_thrust = false
 		_plan.clear()
 		_combat.start_boss_phase()
@@ -880,6 +896,9 @@ func _director_release() -> void:
 ## Seconds a foe stands winded after a string of blows or one heavy swing. Bosses and heavies
 ## give one or two blows' worth; ordinary foes only after a combo.
 func _response_window(blows: int, impact: float) -> float:
+	if boss_enabled and role == &"double":
+		# Quick, but a string or a heavy blow still leaves it open for a moment.
+		return (0.6 if blows >= 3 else 0.45) if blows >= 2 or impact >= 0.75 else 0.0
 	if boss_enabled:
 		return (0.95 if blows >= 3 else 0.7) if blows >= 2 or impact >= 0.75 else 0.0
 	if token_cost >= 2:
@@ -913,7 +932,7 @@ func _clear(direction: Vector3) -> bool:
 ## One attack for ordinary foes; a gap closer when the heavy reaches much further.
 func _choose_plan(distance: float) -> Array:
 	if boss_enabled:
-		return _boss_plan(distance)
+		return _double_plan(distance) if role == &"double" else _boss_plan(distance)
 	var light := _combat.light_attack
 	var heavy := _combat.heavy_attack
 	if heavy != light and (heavy.leap > 0.0 or heavy.reach > light.reach + 0.7):
@@ -959,6 +978,84 @@ func _boss_plan(distance: float) -> Array:
 		&"thrust":
 			return [_boss_moves[&"thrust"], _boss_moves[&"cleave"]] if two else [_boss_moves[&"thrust"]]
 	return [_boss_moves[move]]
+
+
+## The double (docs/double.md): the hero's own shape, quick and hard to read. Openers that
+## look alike end differently: the same cut comes at once or held back; a heavy windup may be a
+## feint that turns into a thrust, a sweep, a held cut or the real cleave; strings run one to
+## four blows and end on different finishers; a hero who has just rolled meets a held thrust or
+## a dash. Never the same opener twice running; the second phase adds spins and longer strings.
+func _double_plan(distance: float) -> Array:
+	var two := boss_phase == 2
+	var options := {}
+	if _tick - _hero_rolled_tick < 40 and distance > 2.2:
+		options = {&"catch_thrust": 3, &"catch_dash": 2 if distance > 3.5 else 0}
+	elif distance < 2.4:
+		options = {&"cut": 3, &"cut_held": 2, &"feint": 2 + int(two), &"sweep": 2, &"rising": 2, &"cleave": 1,
+				&"roll_cut": 1 if two else 0}
+	elif distance < 5.0:
+		options = {&"thrust": 3, &"thrust_held": 2, &"dash": 2, &"feint_far": 1 + int(two), &"leap": 1}
+	else:
+		options = {&"dash": 3, &"leap": 2 + int(two)}
+	options.erase(_last_move)
+	var total := 0
+	for weight: int in options.values():
+		total += weight
+	var roll := _rng.randi() % maxi(total, 1)
+	var move: StringName = &"cut"
+	for key: StringName in options:
+		roll -= options[key]
+		if roll < 0:
+			move = key
+			break
+	_last_move = move
+	boss_move = move
+	var m := func(name: String) -> DuelAttack: return _boss_moves[StringName(name)]
+	var tails: Array = []
+	var opener: Array = []
+	match move:
+		&"cut":
+			opener = [m.call("cut")]
+			tails = [[], ["back_cut"], ["back_cut", "thrust"], ["rising", "cleave"], ["back_cut", "cut_late"]]
+			if two:
+				tails.append(["back_cut", "rising", "spin"])
+		&"cut_held":
+			opener = [m.call("cut_late")]
+			tails = [[], ["back_cut"], ["sweep"]]
+		&"feint":
+			opener = [m.call("feint")]
+			tails = [["thrust"], ["sweep"], ["cut_late"], ["cleave"]]
+		&"feint_far":
+			opener = [m.call("feint")]
+			tails = [["dash"], ["thrust_late"]]
+		&"sweep":
+			opener = [m.call("sweep")]
+			tails = [[], ["thrust_late"], ["rising"]]
+		&"rising":
+			opener = [m.call("rising")]
+			tails = [["cut"], ["cleave"]] + ([["spin"]] if two else [])
+		&"cleave":
+			opener = [m.call("cleave")]
+			tails = [[]]
+		&"roll_cut":
+			opener = [m.call("roll_cut")]
+			tails = [["back_cut"]]
+		&"thrust":
+			opener = [m.call("thrust")]
+			tails = [[], ["back_cut"]] + ([["cut", "cut_late"]] if two else [])
+		&"thrust_held", &"catch_thrust":
+			opener = [m.call("thrust_late")]
+			tails = [[], ["rising"]] if move == &"thrust_held" else [[]]
+		&"dash", &"catch_dash":
+			opener = [m.call("dash")]
+			tails = [[], ["back_cut"], ["rising"]]
+		&"leap":
+			opener = [m.call("leap")]
+			tails = [[]] + ([["thrust"]] if two else [])
+	var plan := opener
+	for name: String in tails[_rng.randi() % tails.size()]:
+		plan.append(m.call(name))
+	return plan
 
 
 ## Horizontal velocity for the airborne part of a leaping attack, or INF when not leaping.

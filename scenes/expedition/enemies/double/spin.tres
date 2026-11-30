@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="DuelAttack" format=3]
+
+[ext_resource type="Script" path="res://scenes/duel/combat/attack_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+clip = &"spin_slash"
+windup = 0.38
+active = 0.36
+recovery = 0.6
+damage = 24.0
+block_cost = 26.0
+posture_damage = 30.0
+reach = 2.1
+arc = 180
+lunge_speed = 1.2
+impact = 0.6
+spin = true
+chain_point = 0.3
+stamina_cost = 0.0
+roll_cancel_point = 0.55

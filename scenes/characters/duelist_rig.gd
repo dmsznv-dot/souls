@@ -12,6 +12,8 @@ extends Node3D
 ## Something carried in the left hand: &"torch" for the torch watchman (its flame and light
 ## ride on the hand, the torch is what strikes in a torch swing).
 @export var offhand: StringName = &""
+## A palette over the duelist's: &"double" is the hero's own shape in ash and soot.
+@export var shade: StringName = &""
 
 const MOTION: AnimationLibrary = preload("res://assets/animations/quaternius_humanoid.res")
 ## Retargeted CC0 clips: mocap roll, sprint, hit reactions, death, zombie and crouch gaits.
@@ -294,6 +296,11 @@ func _ready() -> void:
 	bone = _material("d8cfb4")
 	bone.roughness = 0.88
 	void_black = _material("0b0a0d")
+	if shade == &"double":
+		cloth = _material("23212a")
+		trim = _material("7d7468", 0.4)
+		iron = _material("3e4249", 0.5)
+		linen = _material("4c4852")
 	match body_style:
 		1:
 			cloth = _material("5a2a26" if guard_variant else "1f4a4c")

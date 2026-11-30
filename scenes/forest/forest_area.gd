@@ -188,6 +188,8 @@ func _build_zones(_tree: SceneTree) -> void:
 	add_child(belfry)
 	belfry.position = crossing.position + Crossing.EXIT
 	belfry.load_distance = crossing.load_distance + Vector2(10.0, 10.0)
+	belfry.story.connect(func(text: String) -> void: story.emit(text))
+	belfry.boss_fight.connect(func(_on: bool) -> void: _play_score())
 	# West: the barrow downs past the edge of the map, facing west (their -Z is the forest's -X).
 	barrows = Barrows.new()
 	barrows.name = "BarrowDowns"
@@ -784,9 +786,14 @@ func _track_zone() -> void:
 func _play_score() -> void:
 	var music := get_node_or_null(^"/root/Music")
 	# Only while the Thornwood's music plays (not from the ruins, before the portal).
-	if music == null or not (music.area in music.ZONE_SCORES.values() or music.area == &"grown"):
+	if music == null or not (music.area in music.ZONE_SCORES.values() or music.area in [&"grown", &"court"]):
 		return
 	var fight: bool = hamlet != null and hamlet.prepared and hamlet.fight
+	var bell: bool = belfry != null and belfry.prepared and belfry.fight
+	if bell:
+		# The double fights to the Gatekeeper's theme: the court where the road began.
+		music.play_area(&"court", 1.2)
+		return
 	music.play_area(music.score_for(zone, fight), 1.2 if fight else 3.0)
 
 

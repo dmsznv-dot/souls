@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="DuelAttack" format=3]
+
+[ext_resource type="Script" path="res://scenes/duel/combat/attack_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+clip = &"rising_cut"
+windup = 0.26
+active = 0.11
+recovery = 0.46
+damage = 22.0
+block_cost = 22.0
+posture_damage = 28.0
+reach = 2.1
+arc = 70
+lunge_speed = 2.0
+impact = 0.55
+chain_point = 0.3
+stamina_cost = 0.0
+roll_cancel_point = 0.55

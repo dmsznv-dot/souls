@@ -1,10 +1,12 @@
 extends SceneTree
-## The road's end (docs/story.md): at the Flooded Crossing the warden keeps the way up while the
-## Grown-Together lives and speaks to the hero; once it has fallen he stands aside, the ring over
-## the rock opens and leads to the Wastes. There the fog lets the hero go only toward the light,
-## the light is the lantern over the grave, and lying down there ends the road at the court.
+## The road's end (docs/story.md): at the Flooded Crossing the warden sits by the hut and
+## speaks (he bars nothing); up past the roots of the belfry the bell square is empty and its
+## bell dumb until the Grown-Together falls; then the double waits there, and once it falls
+## the bell's toll carries the hero into the Wastes: a road through the fog to a cold column
+## of light, a nameless grave and a bench; sitting there ends the road in the titles.
 
 const CROSSING := "res://scenes/zones/crossing.tscn"
+const BELFRY := "res://scenes/zones/belfry.tscn"
 
 var _checks := 0
 var _failures := 0
@@ -17,6 +19,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _test_crossing()
+	await _test_belfry()
 	await _test_wastes()
 	# The court starts loading the ruins behind it; quitting mid-load floods the log.
 	for path in ["res://scenes/expedition/outer_ruins_area.tscn", "res://scenes/forest/forest_area.tscn"]:
@@ -57,34 +60,88 @@ func _test_crossing() -> void:
 	for foe: Node in area.enemies():
 		foe.process_mode = Node.PROCESS_MODE_DISABLED
 	var player: CharacterBody3D = current_scene.get_node("Player")
-	var foot: Vector3 = area.UP_FROM - Vector3(1.6, 0, 0)
-	player.global_position = area.to_global(foot + Vector3(0, 0.05, -1.4))
-	await _ticks(10)
-	var portal: Node3D = area.portal
-	_check(is_instance_valid(area.warden) and area.warden.position.distance_to(area.WARDEN_SEAT) < 0.4 and not portal.is_open,
-			"the warden sits by the hut, keeps the steps, and the ring is shut while the Grown-Together lives")
-	_check(not area.warden.is_in_group(&"enemies") and area.enemies().all(func(f: Node) -> bool: return f.name != "Warden"), "he is no foe")
-	var top: Vector3 = portal.to_global(portal.THRESHOLD)
-	var up := await _hold_toward(player, top, 4.0, 0.8)
-	_check(not up and player.global_position.y < area.to_global(area.UP_FROM).y + 0.5, "the hero cannot get past him onto the stairs (%.2f m up)" % (player.global_position.y - area.to_global(area.UP_FROM).y))
-	_check(_lines.any(func(t: String) -> bool: return t.begins_with("WARDEN:") and t.contains("square")), "he says the thing in the square must die first")
+	_check(is_instance_valid(area.warden) and area.warden.position.distance_to(area.WARDEN_SEAT) < 0.4,
+			"the warden sits by the hut between the walks")
+	_check(area.enemies().all(func(f: Node) -> bool: return f.name != "Warden"), "he is no foe")
+	player.global_position = area.to_global(area.WARDEN_SEAT + Vector3(0, 0.05, 2.0))
+	await _ticks(20)
+	_check(_lines.any(func(t: String) -> bool: return t.begins_with("WARDEN:") and t.contains("won't ring")), "before the Grown-Together falls he says the bell won't ring")
+	# He bars nothing: the walk on to the far bank is open.
+	var walk := area.to_global(Vector3(0, -2.95, -57.5))
+	var far_bank := area.to_global(Vector3(0, -2.95, -78.0))
+	var through := await _hold_toward(player, walk, 8.0, 1.0) and await _hold_toward(player, far_bank, 12.0, 1.2)
+	_check(through, "the hero can walk on past him to the far bank")
+	_lines.clear()
 	area.progress["boss_done"] = true
-	await _ticks(60 * 4)
-	_check(portal.is_open and area._barrier.disabled, "with it fallen he lets the hero by and the ring opens")
-	player.global_position = area.to_global(foot + Vector3(0, 0.05, 0))
+	player.global_position = area.to_global(area.WARDEN_SEAT + Vector3(0, 0.05, 2.0))
+	area.set("_warden_said", -INF)
+	await _ticks(20)
+	_check(_lines.any(func(t: String) -> bool: return t.contains("bell will answer")), "after it he sends the hero on to the bell")
+
+
+func _test_belfry() -> void:
+	change_scene_to_file(BELFRY)
+	await scene_changed
+	var area: Node3D = current_scene.get("_area")
+	while not area.active:
+		await physics_frame
+	_lines.clear()
+	area.story.connect(func(text: String) -> void: _lines.append(text))
+	for foe: Node in area.enemies():
+		foe.process_mode = Node.PROCESS_MODE_DISABLED
+	var player: CharacterBody3D = current_scene.get_node("Player")
+	var hero_combat: Node = player.get_node("Combat")
+	hero_combat.max_health = 100000.0
+	hero_combat.health = 100000.0
+	# The climb out of the roots onto the square.
+	player.global_position = area.to_global(area.EXIT + Vector3(0, 0.05, -1.0))
 	await _ticks(5)
-	up = await _hold_toward(player, top, 8.0, 0.8)
-	_check(up, "the hero walks up onto the rock")
+	var up := await _hold_toward(player, area.to_global(area.SQUARE + Vector3(0, 0, 8.0)), 10.0, 1.2)
+	_check(up and area.on_square(), "a long flight climbs from the roots onto the bell square")
+	_check(not is_instance_valid(area.double), "before the Grown-Together falls the square is empty")
+	player.global_position = area.to_global(area.GREAT_BELL + Vector3(0, 0.05, 1.6))
+	await _ticks(5)
+	_check(area.can_strike(), "the hero can reach the bell")
+	area.strike()
+	await _ticks(60)
+	_check(_lines.any(func(t: String) -> bool: return t.contains("dull knock")) and current_scene.name != "Wastes",
+			"and it gives back only a dull knock")
+	# Once the Grown-Together has fallen the double waits there; stepping on starts the fight.
+	area.progress["boss_done"] = true
+	player.global_position = area.to_global(area.SQUARE + Vector3(0, 0.05, 10.5))
 	await _ticks(10)
-	_check(portal.can_enter(), "and can step into the ring there")
-	portal.entered.emit()
+	var double: Node = area.double
+	_check(is_instance_valid(double) and double.visible, "with it fallen, the double stands on the square")
+	await _ticks(30)
+	var start: float = double.global_position.distance_to(player.global_position)
+	await _ticks(90)
+	_check(area.fight and double.get("ai_enabled") and double.global_position.distance_to(player.global_position) < start - 3.0,
+			"stepping onto the square starts the fight: the double comes at the hero")
+	player.global_position = area.to_global(area.GREAT_BELL + Vector3(0, 0.05, 1.6))
+	await _ticks(3)
+	_check(not area.can_strike(), "the bell cannot be struck while the double stands")
+	var combat: Node = double.get_node("Combat")
+	# It rolls away from some blows: strike until one lands.
+	for attempt in 12:
+		if combat.health <= 0.0:
+			break
+		combat.health = 1.0
+		combat.receive_attack(hero_combat, load("res://scenes/duel/combat/heavy.tres"))
+		await _ticks(30)
+	await _ticks(60)
+	_check(area.progress.get("double_done", false) and not area.fight, "the double falls and the fight ends")
+	player.global_position = area.to_global(area.GREAT_BELL + Vector3(0, 0.05, 1.6))
+	await _ticks(5)
+	_check(area.can_strike(), "now the bell can be struck")
+	area.strike()
 	var arrived := false
-	for i in 60 * 6:
+	var deadline := Time.get_ticks_msec() + 12000
+	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		if current_scene != null and current_scene.name == "Wastes":
 			arrived = true
 			break
-	_check(arrived, "the ring leads to the Wastes")
+	_check(arrived, "its toll carries the hero into the Wastes")
 
 
 func _test_wastes() -> void:

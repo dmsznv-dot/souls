@@ -8,35 +8,25 @@ extends "res://scenes/zones/zone_area.gd"
 ##
 ## Local space: entry at the top of the slope, the route runs toward -Z, the walk deck at -3 m.
 ##
-## By the hut on the islet the crossing's warden sits on a bench and waits (no foe). Beside
-## the hut a flight of stone steps climbs east out of the water onto a rock where a great ring
-## stands (WardenGate). While the Grown-Together lives (progress "boss_done", from the hamlet)
-## he lets nobody up; once it has fallen he lets the hero by, the ring burns open, and stepping
-## through leads to the fog (scenes/wastes).
+## By the hut on the islet the crossing's warden sits on a bench and waits (no foe, and he
+## bars no way: he only speaks). While the Grown-Together lives (progress "boss_done", from the
+## hamlet) he tells the hero the bell up past the roots will not answer; once it has fallen he
+## sends him on to it (the belfry's bell square, scenes/zones/belfry_area.gd).
 
 signal story(text: String)
 
-const WardenGate = preload("res://scenes/zones/warden_gate.gd")
 const SitPose = preload("res://scenes/characters/sit_pose.gd")
 const RIG := preload("res://scenes/characters/duelist_rig.tscn")
-const WASTES := "res://scenes/wastes/wastes.tscn"
-## The way up: from the islet beside the hut east over the water onto the rock.
-const UP_FROM := Vector3(7.4, DECK_Y, -55.8)
-const UP_RUN := 5.0
-const UP_RISE := 3.0
-const ROCK := Vector3(14.0, DECK_Y + UP_RISE, -55.8)
-## The ring stands at the rock's east edge facing west; the hero steps in from its west side.
-const GATE_AT := Vector3(14.8, DECK_Y + UP_RISE, -55.8)
 ## The warden's bench against the hut's north wall, facing the walk the hero comes by.
 const WARDEN_SEAT := Vector3(5.0, DECK_Y, -50.45)
 const WARDEN_HEARS := 3.6
 const WARDEN_PAUSE := 14.0
 const WARDEN_BEFORE := [
-	"WARDEN: Not up those steps. Not while the thing in the hamlet's square still breathes.",
+	"WARDEN: There's a bell up past the roots. It won't ring for you. Not while the thing in the hamlet's square still breathes.",
 	"WARDEN: East, past the gate the stone opened. Kill what grew together. Then come back.",
 ]
 const WARDEN_AFTER := [
-	"WARDEN: So it's done. Go on up, then. I'll wait here.",
+	"WARDEN: So it's done. The bell will answer now. Up past the roots. I'll wait here.",
 	"WARDEN: You don't have to. Nobody has to.",
 ]
 
@@ -54,10 +44,8 @@ const STELE := Vector3(-2.3, EXIT.y, -93.0)
 var _splash_timer := 0.0
 var _lantern_pivot: Node3D
 var _clock := 0.0
-var portal: Node3D
 var warden: Node3D
 var _warden_rig: Node3D
-var _barrier: CollisionShape3D
 var _warden_said := -INF
 var _warden_line := 0
 var _way_open := false
@@ -128,7 +116,7 @@ func _layout() -> void:
 		_tree(Vector3(side * 10.0, DECK_Y, -20.0), 13 + int(side))
 		await pace()
 	await pace()
-	_way_up()
+	_warden_seat()
 	await pace()
 	# Bounds: thicket along both sides and behind the banks.
 	box(Vector3(-16.0, -1.0, -50), Vector3(1.0, 12.0, 100), null)
@@ -137,7 +125,7 @@ func _layout() -> void:
 	await pace()
 	# Two crates by the hut, kept off the fighting ground.
 	breakable(&"crate", "hut/crate_0", Vector3(7.2, DECK_Y, -48.5), 0.3)
-	breakable(&"crate", "hut/crate_1", Vector3(2.4, DECK_Y, -56.6), -0.4)
+	breakable(&"crate", "hut/crate_1", Vector3(6.9, DECK_Y, -56.0), -0.4)
 	dress(Vector3(-5.5, DECK_Y, -55.0), [{"kind": "rubble", "at": Vector3.ZERO, "radius": 0.9, "count": 6, "collide": false},
 			{"kind": "bones", "at": Vector3(1.5, 0, 1.0), "radius": 0.6, "count": 5, "skulls": 0}], 41)
 	loop_sound("res://assets/audio/ambience/water.ogg", Vector3(0, WATER_Y + 0.5, -40), -6.0, 12.0)
@@ -145,19 +133,8 @@ func _layout() -> void:
 
 
 ## The second flight, the rock with its standing stones, the ring over it and the warden.
-func _way_up() -> void:
-	stairs(UP_FROM, Vector3(1, 0, 0), UP_RUN, UP_RISE, 2.4, 10, stone())
-	# Piers under the steps where they leave the islet, and the rock out of the water.
-	for k in 3:
-		box(UP_FROM + Vector3(1.8 + k * 1.4, -1.2, 0), Vector3(0.5, 2.4, 2.2), stone())
-	box(ROCK + Vector3(0, -2.5, 0), Vector3(3.6, 5.0, 7.0), stone())
-	_barrier = movable(UP_FROM + Vector3(-0.3, 1.4, 0), Vector3(0.3, 2.8, 2.6))
-	portal = WardenGate.new()
-	portal.name = "WardenGate"
-	_content.add_child(portal)
-	portal.position = GATE_AT
-	portal.rotation.y = -PI * 0.5
-	portal.entered.connect(_depart)
+## The warden on his bench by the hut, his hook in his hands, a lamp on a hook.
+func _warden_seat() -> void:
 	# The bench by the hut and the warden on it, his hook against the wall, a lamp on a hook.
 	box(WARDEN_SEAT + Vector3(0, 0.29, 0.05), Vector3(1.4, 0.07, 0.4), wood())
 	for side: float in [-0.55, 0.55]:
@@ -174,22 +151,14 @@ func _way_up() -> void:
 	lamp(WARDEN_SEAT + Vector3(-1.0, 1.9, 0.25), 2.6, 6.0, Color(1.0, 0.7, 0.4), &"lantern", "WardenLamp")
 
 
-func _depart() -> void:
-	get_node(^"/root/RetroFX").pass_through(Color(0.82, 0.84, 0.88), func() -> void:
-		get_tree().change_scene_to_file(WASTES), 0.9)
-
-
-## The warden turns to the hero, speaks when the hero comes near, and once the Grown-Together
-## has fallen stands aside from the way up while the ring opens.
-func _tend_way_up(delta: float) -> void:
+## The warden sits and waits: his head follows the hero near him, and he speaks (one line,
+## then a pause), of the bell before the Grown-Together falls and after.
+func _tend_warden(delta: float) -> void:
 	if not is_instance_valid(warden):
 		return
 	if progress.get("boss_done", false) and not _way_open:
 		_way_open = true
 		_warden_line = 0
-		_barrier.disabled = true
-		portal.open()
-	portal.player = player
 	var here := to_local(player.global_position)
 	var to_hero := here - warden.position
 	# He sits and waits; his head follows the hero when near.
@@ -197,8 +166,7 @@ func _tend_way_up(delta: float) -> void:
 		_warden_rig.set("look_target", player.global_position + Vector3(0, 1.5, 0) if to_hero.length() < 9.0 else Vector3.INF)
 		_warden_rig.apply_motion(&"locomotion", 0.0, Vector2.ZERO, delta)
 		SitPose.apply(_warden_rig.get("skeleton"), 0.4, 0.22)
-	var near_steps := here.distance_to(UP_FROM) < WARDEN_HEARS
-	if (to_hero.length() < WARDEN_HEARS or near_steps) and _clock - _warden_said > WARDEN_PAUSE:
+	if to_hero.length() < WARDEN_HEARS and _clock - _warden_said > WARDEN_PAUSE:
 		var lines: Array = WARDEN_AFTER if _way_open else WARDEN_BEFORE
 		story.emit(lines[_warden_line % lines.size()])
 		_warden_line += 1
@@ -539,7 +507,7 @@ func _physics_process(delta: float) -> void:
 		_lantern_pivot.rotation = Vector3(sin(_clock * 1.9) * push, 0, sin(_clock * 1.3 + 0.7) * push * 0.6)
 	if not active or not prepared or not is_instance_valid(player):
 		return
-	_tend_way_up(delta)
+	_tend_warden(delta)
 	var here := to_local(player.global_position)
 	var combat := player.get_node_or_null(^"Combat")
 	if here.y < DROWN_Y and combat != null and combat.health > 0.0 and not _in_ford(here):

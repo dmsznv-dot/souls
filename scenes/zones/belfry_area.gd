@@ -7,13 +7,31 @@ extends "res://scenes/zones/zone_area.gd"
 ## in a shaft of moonlight and rings when a gust gets in; the chamber below answers with a
 ## fading hum. Stairs climb to the exit, visible from the hall.
 ##
+## Past the exit landing a long flight climbs out of the roots onto the bell square, open to
+## the sky: a stone yard with a parapet, braziers at its corners and, at its far end, the great
+## bell in a stone frame. While the Grown-Together lives (progress "boss_done") the yard is
+## empty and the bell gives back only a dull knock. Once it has fallen, the hero's double
+## waits there (docs/double.md); after it falls, striking the bell carries the hero on its
+## toll into the Wastes (scenes/wastes).
+##
 ## Local space: entry at the gorge mouth (y 0), the route runs toward -Z.
+
+signal story(text: String)
+signal boss_fight(on: bool)
 
 const FLOOR_Y := -4.0
 const HALL_Y := -1.0
 const BELL := Vector3(0.0, 3.2, -44.0)
 const EXIT := Vector3(0.0, 2.0, -58.0)
 ## Pillars in the chamber (holding up the roots) and sarcophagi in the bell hall: [at, yaw].
+## The bell square: its floor height, centre and half size; the great bell at its far end.
+const SQUARE_Y := 6.0
+const SQUARE := Vector3(0.0, SQUARE_Y, -81.0)
+const SQUARE_HALF := Vector2(11.0, 12.0)
+const GREAT_BELL := Vector3(0.0, SQUARE_Y, -90.6)
+const DOUBLE_POST := Vector3(0.0, SQUARE_Y, -85.0)
+const STRIKE_REACH := 2.6
+const WASTES := "res://scenes/wastes/wastes.tscn"
 const PILLARS := [Vector3(-4.0, FLOOR_Y, -22.5), Vector3(4.0, FLOOR_Y, -22.5)]
 const SARCOPHAGI := [[Vector3(-6.4, HALL_Y, -42.3), 0.0], [Vector3(-6.4, HALL_Y, -45.2), 0.0], [Vector3(6.4, HALL_Y, -46.6), 0.0]]
 
@@ -23,13 +41,22 @@ var _echo_voice: AudioStreamPlayer3D
 var _bell_rest := 4.0
 var _bell_swing := 0.0
 var rings := 0
+var double: CharacterBody3D
+var fight := false
+var tolling := false
+var _great_bell: Node3D
+var _great_voice: AudioStreamPlayer3D
+var _great_swing := 0.0
+var _prompt: Label3D
+var _said_dull := -100.0
+var _clock := 0.0
 
 
 func _init() -> void:
 	zone_id = "belfry"
 	weather_preset = &"belfry"
 	title = "THE BELFRY UNDER THE ROOTS"
-	bounds = AABB(Vector3(-15, -8, -62), Vector3(28, 20, 64))
+	bounds = AABB(Vector3(-15, -8, -95), Vector3(30, 30, 97))
 	entry_local = Vector3(0, 0, -2.0)
 	respawn_local = Vector3(0, 0, -2.0)
 	foes_spec = [
@@ -135,8 +162,8 @@ func _layout() -> void:
 	for side in [-1.0, 1.0]:
 		box(Vector3(side * 2.2, EXIT.y + 1.6, -56.4), Vector3(0.5, 3.2, 0.5), rock)
 		box(Vector3(side * 2.4, EXIT.y + 2.0, -59.0), Vector3(0.4, 4.0, 5.6), rock)
-	box(Vector3(0, EXIT.y + 2.0, -61.8), Vector3(5.0, 4.0, 0.4), null)
-	lamp(Vector3(1.8, EXIT.y + 2.1, -56.9), 6.0, 6.0, Color(1.0, 0.58, 0.25), &"lantern")
+	_bell_square(rock)
+	lamp(Vector3(1.8, EXIT.y + 2.1, -56.9), 3.5, 6.0, Color(1.0, 0.58, 0.25), &"lantern")
 	await pace()
 	# One fire in the chamber; cold glints at the roots; draughts in the openings.
 	dress(Vector3(-4.0, FLOOR_Y, -27.0), [{"kind": "campfire", "at": Vector3.ZERO, "lit": true, "camp": false}], 53)
@@ -363,6 +390,153 @@ func _root(from: Vector3, to: Vector3, radius: float, mat: Material) -> void:
 	view.transform = Transform3D(Basis.looking_at(run.normalized(), Vector3.UP) * Basis(Vector3.RIGHT, PI * 0.5), (from + to) * 0.5)
 
 
+## The climb out of the roots and the bell square at its top.
+func _bell_square(rock: Material) -> void:
+	var rise := SQUARE_Y - EXIT.y
+	stairs(Vector3(0, EXIT.y, -61.8), Vector3(0, 0, -1), 7.0, rise, 3.6, 16, rock)
+	for side: float in [-1.0, 1.0]:
+		box(Vector3(side * 2.15, EXIT.y + 2.6, -65.3), Vector3(0.5, 5.2 + rise * 0.5, 7.0), rock)
+	var flag := material("square_flags", Color(0.33, 0.32, 0.31), 0.92)
+	box(SQUARE + Vector3(0, -0.5, 0), Vector3(SQUARE_HALF.x * 2.0, 1.0, SQUARE_HALF.y * 2.0), flag)
+	# A parapet round the yard (the way up comes in through a gap in its near side), and the
+	# air above it closed, so nobody walks off the top of the roots.
+	var near := SQUARE.z + SQUARE_HALF.y
+	var far := SQUARE.z - SQUARE_HALF.y
+	for side: float in [-1.0, 1.0]:
+		box(Vector3(side * SQUARE_HALF.x, SQUARE_Y + 0.5, SQUARE.z), Vector3(0.5, 1.0, SQUARE_HALF.y * 2.0), rock)
+		box(Vector3(side * SQUARE_HALF.x, SQUARE_Y + 4.0, SQUARE.z), Vector3(0.5, 6.0, SQUARE_HALF.y * 2.0), null)
+		box(Vector3(side * (SQUARE_HALF.x + 1.8) * 0.5, SQUARE_Y + 0.5, near), Vector3(SQUARE_HALF.x - 1.8, 1.0, 0.5), rock)
+		box(Vector3(side * (SQUARE_HALF.x + 1.8) * 0.5, SQUARE_Y + 4.0, near), Vector3(SQUARE_HALF.x - 1.8, 6.0, 0.5), null)
+	box(Vector3(0, SQUARE_Y + 0.5, far), Vector3(SQUARE_HALF.x * 2.0, 1.0, 0.5), rock)
+	box(Vector3(0, SQUARE_Y + 4.0, far), Vector3(SQUARE_HALF.x * 2.0, 6.0, 0.5), null)
+	# Braziers at the corners.
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var at := SQUARE + Vector3(corner.x * (SQUARE_HALF.x - 1.5), 0, corner.y * (SQUARE_HALF.y - 1.5))
+		box(at + Vector3(0, 0.45, 0), Vector3(0.7, 0.9, 0.7), rock)
+		dress(at + Vector3(0, 0.9, 0), [{"kind": "campfire", "at": Vector3.ZERO, "lit": true, "camp": false}], 71 + int(corner.x * 3 + corner.y))
+	# The bell frame: two pillars, a beam, the great bell under it.
+	for side: float in [-1.0, 1.0]:
+		box(GREAT_BELL + Vector3(side * 2.6, 3.6, 0), Vector3(0.9, 7.2, 0.9), rock)
+	box(GREAT_BELL + Vector3(0, 7.5, 0), Vector3(6.4, 0.7, 1.0), rock)
+	_great_bell = _bell_body(1.7)
+	_great_bell.name = "GreatBell"
+	_great_bell.position = GREAT_BELL + Vector3(0, 7.15, 0)
+	_great_voice = AudioStreamPlayer3D.new()
+	_great_voice.stream = load("res://assets/audio/sfx/bell_toll.wav")
+	_great_voice.bus = &"SFX"
+	_great_voice.pitch_scale = 0.72
+	_great_voice.unit_size = 30.0
+	_great_voice.max_distance = 140.0
+	_great_bell.add_child(_great_voice)
+	cold_light(GREAT_BELL + Vector3(0, 4.0, 3.0), 2.4, 12.0, Color(0.55, 0.66, 0.95))
+	_prompt = Label3D.new()
+	_prompt.name = "BellPrompt"
+	_prompt.text = "E / A   Strike the bell"
+	_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_prompt.no_depth_test = true
+	_prompt.font_size = 40
+	_prompt.pixel_size = 0.004
+	_prompt.outline_size = 8
+	_prompt.visible = false
+	_content.add_child(_prompt)
+	_prompt.position = GREAT_BELL + Vector3(0, 2.4, 1.6)
+
+
+## A bronze bell (its mouth 2 m under the node's origin, scaled), for the square's frame.
+func _bell_body(size: float) -> Node3D:
+	var holder := Node3D.new()
+	_content.add_child(holder)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	var bronze := Color(0.36, 0.28, 0.16)
+	Props.frustum(tool, Vector3(0, -2.0, 0), 1.0, 0.85, 0.25, 12, bronze.darkened(0.3), bronze)
+	Props.frustum(tool, Vector3(0, -1.75, 0), 0.85, 0.45, 1.5, 12, bronze, bronze.lightened(0.15))
+	Props.frustum(tool, Vector3(0, -0.25, 0), 0.45, 0.12, 0.3, 12, bronze.lightened(0.15), bronze)
+	tool.generate_normals()
+	var view := MeshInstance3D.new()
+	view.mesh = tool.commit()
+	view.material_override = Props.vertex_material(0.35)
+	view.scale = Vector3.ONE * size
+	holder.add_child(view)
+	return holder
+
+
+## The double stands on the square once the Grown-Together has fallen, unless it has fallen
+## itself; until the hero steps onto the square it waits without moving.
+func _keep_double() -> void:
+	var wanted: bool = progress.get("boss_done", false) and not progress.get("double_done", false)
+	if wanted and not is_instance_valid(double):
+		double = spawn_foe(&"double", DOUBLE_POST, 0.0)
+		if double != null:
+			double.get_node("Combat").defeated.connect(_on_double_down)
+	if is_instance_valid(double):
+		double.set("ai_enabled", wanted and fight)
+		double.visible = wanted or progress.get("double_done", false)
+
+
+func _on_double_down() -> void:
+	progress["double_done"] = true
+	fight = false
+	boss_fight.emit(false)
+	story.emit("THE ONE WHO WENT FALLS")
+
+
+func on_square() -> bool:
+	if not is_instance_valid(player):
+		return false
+	var here := to_local(player.global_position) - SQUARE
+	return absf(here.x) < SQUARE_HALF.x and absf(here.z) < SQUARE_HALF.y and here.y > -1.0
+
+
+func can_strike() -> bool:
+	if tolling or not active or not is_instance_valid(player) or fight:
+		return false
+	var here := to_local(player.global_position)
+	return Vector2(here.x - GREAT_BELL.x, here.z - (GREAT_BELL.z + 1.4)).length() < STRIKE_REACH and here.y > SQUARE_Y - 1.0
+
+
+## The bell answers only when nothing is left between the hero and it: a dull knock before
+## the Grown-Together falls (and while the double stands), a toll after.
+func strike() -> void:
+	if not can_strike():
+		return
+	if not progress.get("double_done", false):
+		_great_swing = 0.15
+		if _clock - _said_dull > 6.0:
+			_said_dull = _clock
+			story.emit("The bell gives back a dull knock. Nothing answers.")
+		return
+	tolling = true
+	_great_swing = 1.0
+	_great_voice.play()
+	player.set("can_fight", false)
+	var fx := get_node_or_null(^"/root/RetroFX")
+	get_tree().create_timer(2.4, false).timeout.connect(func() -> void:
+		if fx != null:
+			fx.pass_through(Color(0.86, 0.9, 0.98), func() -> void: get_tree().change_scene_to_file(WASTES), 1.4)
+		else:
+			get_tree().change_scene_to_file(WASTES))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"interact") and can_strike():
+		get_viewport().set_input_as_handled()
+		strike()
+
+
+func activate() -> void:
+	super()
+	_keep_double()
+
+
+func reset_foes(paced: bool = false) -> void:
+	double = null
+	fight = false
+	await super(paced)
+	_keep_double()
+
+
 func _make_bell() -> void:
 	_bell = Node3D.new()
 	_bell.name = "Bell"
@@ -409,6 +583,22 @@ func ring() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_clock += delta
+	if is_instance_valid(_great_bell):
+		_great_swing = maxf(0.0, _great_swing - delta * 0.2)
+		_great_bell.rotation.x = sin(_clock * 2.2) * 0.16 * _great_swing
+	if active and prepared and is_instance_valid(player):
+		_keep_double()
+		# Stepping onto the square with the double there starts the fight.
+		if not fight and is_instance_valid(double) and double.visible and not progress.get("double_done", false) and on_square():
+			fight = true
+			_keep_double()
+			# It has been waiting for him: no noticing, straight to the hunt.
+			if double.has_method(&"_engage"):
+				double.call(&"_engage")
+			boss_fight.emit(true)
+		if is_instance_valid(_prompt):
+			_prompt.visible = can_strike()
 	if not is_instance_valid(_bell):
 		return
 	_bell_swing = maxf(0.0, _bell_swing - delta * 0.25)
