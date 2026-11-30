@@ -65,12 +65,75 @@ func _run() -> void:
 	await physics_frame
 	_check(prologue.can_talk(), "the hero can speak to Anxiety")
 	prologue.talk()
-	deadline = Time.get_ticks_msec() + 20000
+	deadline = Time.get_ticks_msec() + 45000
 	while Time.get_ticks_msec() < deadline and prologue.phase != &"done":
 		await process_frame
 	await physics_frame
 	_check(prologue.phase == &"done" and not is_instance_valid(prologue.anxiety) and guard.visible and guard.ai_enabled,
 			"after the talk Anxiety is gone and the Gatekeeper stands ready")
+	_check(prologue.ANXIETY_LINES.size() == 5 and prologue.speech.get("_banks").has("anxiety/panic") and prologue.speech.get("_banks").has("anxiety/resigned"),
+			"Anxiety's five lines are voiced, panic and resignation among them")
+	# It came apart: its pieces lie in a heap by the stone, on the ground, still.
+	for i in 200:
+		await physics_frame
+	var seat: Node3D = court.find_child("AnxietySeat", true, false)
+	var heap := 0
+	var sunk := 0
+	var moving := 0
+	for piece: RigidBody3D in prologue.bones:
+		if not is_instance_valid(piece):
+			continue
+		if piece.global_position.distance_to(seat.global_position) < 2.2:
+			heap += 1
+		if piece.global_position.y < seat.global_position.y - 0.3:
+			sunk += 1
+		if not piece.freeze and piece.linear_velocity.length() > 0.2:
+			moving += 1
+	_check(prologue.bones.size() >= 12 and heap >= prologue.bones.size() * 0.8 and sunk == 0 and moving == 0,
+			"Anxiety fell apart into a still heap of %d pieces by the stone (%d near, %d sunk, %d moving)" % [prologue.bones.size(), heap, sunk, moving])
+	# Once the Gatekeeper is down: sit on the stone, a film camera, cuts and lenses; get up again.
+	court._finish(&"victory")
+	hero.global_position = seat.global_position + (court.to_global(prologue.BONFIRE) - seat.global_position).normalized() * 0.9 + Vector3.UP * 0.05
+	await physics_frame
+	await physics_frame
+	_check(prologue.can_sit(), "after the Gatekeeper he can sit on Anxiety's stone")
+	prologue.sit()
+	await physics_frame
+	await process_frame
+	var watch: Node = prologue.watch
+	var film := root.get_viewport().get_camera_3d()
+	_check(watch.seated and film != null and film.name == "FireWatchCamera" and not hero.is_physics_processing() and not hud.visible,
+			"seated, the view is the film camera's, no HUD")
+	var looks := {}
+	var lenses := {}
+	var framed := 0
+	for i in watch.SHOTS.size():
+		await physics_frame
+		await process_frame
+		var cam := root.get_viewport().get_camera_3d()
+		looks[cam.global_position.snapped(Vector3.ONE * 0.5)] = true
+		lenses[roundi(cam.fov)] = true
+		# The hero is in frame (his head in front of the lens, inside the picture).
+		var head: Vector3 = hero.global_position + Vector3.UP * 1.1
+		var in_frame := false
+		if not cam.is_position_behind(head):
+			var at := cam.unproject_position(head)
+			var size := root.get_viewport().get_visible_rect().size
+			in_frame = at.x > size.x * 0.05 and at.x < size.x * 0.95 and at.y > size.y * 0.12 and at.y < size.y * 0.88
+		if in_frame:
+			framed += 1
+		else:
+			print("  out of frame: ", watch.SHOTS[watch.shot].name)
+		watch.next_shot(1)
+	_check(looks.size() == watch.SHOTS.size() and lenses.size() >= 5, "%d set-ups, %d lenses" % [looks.size(), lenses.size()])
+	_check(framed == watch.SHOTS.size(), "the hero is in frame in every set-up (%d / %d)" % [framed, watch.SHOTS.size()])
+	var seated_at := hero.global_position
+	_check(absf(seated_at.distance_to(seat.global_position)) < 0.3, "he sits on the stone")
+	watch.stand()
+	await physics_frame
+	await process_frame
+	_check(not watch.seated and root.get_viewport().get_camera_3d().name != "FireWatchCamera" and hero.is_physics_processing() and hud.visible,
+			"he gets up: the game's own camera, the HUD, control back")
 	# A retry: no opening, no Anxiety, the Gatekeeper there.
 	change_scene_to_file(COURT)
 	await scene_changed

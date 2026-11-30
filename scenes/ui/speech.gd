@@ -18,6 +18,8 @@ const PACE := {
 	&"calm": [0.06, 3, 0.04],
 	&"tense": [0.04, 2, 0.07],
 	&"nervous": [0.032, 2, 0.1],
+	&"panic": [0.026, 2, 0.13],
+	&"resigned": [0.075, 3, 0.03],
 }
 
 var speaking := false

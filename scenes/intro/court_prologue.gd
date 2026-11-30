@@ -7,8 +7,12 @@ extends Node
 ## thins away and the court is there around him: a bonfire in its middle with a sword driven
 ## into the ashes, and beside it, sitting, his double Anxiety. He gets up.
 ##
-## The Gatekeeper is not there yet. When the hero has spoken with Anxiety (ANXIETY_LINES, to be
-## written), Anxiety falls away into ash and the Gatekeeper rises at his post: the fight begins.
+## The Gatekeeper is not there yet. When the hero comes up to Anxiety it talks (he does not
+## answer), then it comes apart like the skeleton it is: every piece of it drops to the stones and
+## stays there in a heap. The Gatekeeper rises at his post: the fight begins.
+##
+## After the Gatekeeper the hero can sit on Anxiety's stone; the view goes to a film camera
+## around the fire (scenes/intro/fire_watch.gd) until he gets up.
 ##
 ## Played once: a retry after a death starts at the bonfire, the talk already over.
 
@@ -16,6 +20,7 @@ const SitPose = preload("res://scenes/characters/sit_pose.gd")
 const Props = preload("res://scenes/forest/forest_props.gd")
 const Speech = preload("res://scenes/ui/speech.gd")
 const ShaderWarmup = preload("res://scenes/fx/shader_warmup.gd")
+const FireWatch = preload("res://scenes/intro/fire_watch.gd")
 const RIG := preload("res://scenes/characters/duelist_rig.tscn")
 
 ## The only layer the opening camera draws: the hero's body in the black.
@@ -34,11 +39,18 @@ const INTRO_LINES := [
 	[15.0, "И даже если он пытается идти дальше..."],
 	[20.5, "...его всё равно затягивает обратно."],
 ]
-## The talk with Anxiety at the bonfire: [speaker, emotion, text]. Not written yet: one
-## placeholder line, so the scene runs; replace with the dialogue.
+## Anxiety at the bonfire: [speaker, emotion, text]. He does not answer.
 const ANXIETY_LINES := [
-	[&"anxiety", &"nervous", "…"],
+	[&"anxiety", &"calm", "Проснулся... а какой толк?"],
+	[&"anxiety", &"nervous", "Только не говори, что ты хочешь пойти туда... Ты же понимаешь, что это мёртвый номер?"],
+	[&"anxiety", &"panic", "Ничего не выйдет! Опомнись!"],
+	[&"anxiety", &"calm", "..."],
+	[&"anxiety", &"resigned", "А знаешь что, дело твоё..."],
 ]
+## The fallen pieces' own physics layer: they lie on the ground and on each other, nothing else
+## touches them.
+const BONES_LAYER := 1 << 11
+const SIT_REACH := 1.5
 const ANXIETY_NAME := "ТРЕВОГА"
 const ANXIETY_COLOR := Color(0.95, 0.82, 0.35)
 const TALK_REACH := 2.6
@@ -64,6 +76,10 @@ var _rise := 0.0
 var _prompt: Label3D
 var _bonfire: Node3D
 var _skip := false
+var _seat: StaticBody3D
+var _sit_prompt: Label3D
+var watch: FireWatch
+var bones: Array[RigidBody3D] = []
 
 
 ## Whether the prologue runs here: not in headless test runs unless a test asks for it.
@@ -82,6 +98,7 @@ func setup(court_node: Node3D) -> void:
 	speech.name = "Speech"
 	court.add_child(speech)
 	_build_bonfire()
+	_build_seat()
 	var spoken: bool = Engine.get_meta(&"anxiety_spoken", false)
 	if not spoken:
 		_hide_guard(true)
@@ -242,6 +259,9 @@ func _physics_process(delta: float) -> void:
 				phase = &"bonfire" if is_instance_valid(anxiety) else &"done"
 		&"bonfire":
 			_tend_anxiety(delta)
+		&"done":
+			if is_instance_valid(_sit_prompt):
+				_sit_prompt.visible = can_sit()
 	if is_instance_valid(_anxiety_rig) and phase in [&"intro", &"dissolve", &"rise", &"bonfire", &"talk"]:
 		_anxiety_rig.apply_motion(&"locomotion", 0.0, Vector2.ZERO, delta)
 		SitPose.apply(_anxiety_rig.get("skeleton"), 0.37, 0.35)
@@ -254,6 +274,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif phase == &"bonfire" and event.is_action_pressed(&"interact") and can_talk():
 		get_viewport().set_input_as_handled()
 		talk()
+	elif event.is_action_pressed(&"interact") and can_sit():
+		get_viewport().set_input_as_handled()
+		sit()
 
 
 # ---------------------------------------------------------------- the bonfire and Anxiety
@@ -296,16 +319,7 @@ func _seat_anxiety() -> void:
 	anxiety.name = "Anxiety"
 	court.add_child(anxiety)
 	anxiety.position = ANXIETY_SEAT
-	# A stone to sit on, and the double on it, turned to the fire.
-	var seat := MeshInstance3D.new()
-	var block := BoxMesh.new()
-	block.size = Vector3(0.7, 0.44, 0.55)
-	seat.mesh = block
-	var stone := StandardMaterial3D.new()
-	stone.albedo_color = Color(0.3, 0.29, 0.3)
-	seat.material_override = stone
-	anxiety.add_child(seat)
-	seat.position = Vector3(0, 0.22, 0)
+	# The double on the stone, turned to the fire.
 	_anxiety_rig = RIG.instantiate()
 	_anxiety_rig.set("shade", &"anxiety")
 	_anxiety_rig.set("weapon", null)
@@ -323,6 +337,69 @@ func _seat_anxiety() -> void:
 	_prompt.visible = false
 	court.add_child(_prompt)
 	_prompt.position = ANXIETY_SEAT + Vector3(0, 1.7, 0)
+
+
+## The stone by the fire: Anxiety's seat, and the hero's once the Gatekeeper is down.
+func _build_seat() -> void:
+	_seat = StaticBody3D.new()
+	_seat.name = "AnxietySeat"
+	_seat.collision_layer = 1
+	_seat.collision_mask = 0
+	court.add_child(_seat)
+	_seat.position = ANXIETY_SEAT
+	var to_fire := BONFIRE - ANXIETY_SEAT
+	_seat.rotation.y = atan2(-to_fire.x, -to_fire.z)
+	var view := MeshInstance3D.new()
+	var block := BoxMesh.new()
+	block.size = Vector3(0.7, FireWatch.SEAT_TOP, 0.55)
+	view.mesh = block
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.3, 0.29, 0.3)
+	stone.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	view.material_override = stone
+	_seat.add_child(view)
+	view.position = Vector3(0, FireWatch.SEAT_TOP * 0.5, 0)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = block.size
+	shape.shape = box
+	_seat.add_child(shape)
+	shape.position = view.position
+	_sit_prompt = Label3D.new()
+	_sit_prompt.text = "E / A   Сесть"
+	_sit_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_sit_prompt.no_depth_test = true
+	_sit_prompt.font_size = 40
+	_sit_prompt.pixel_size = 0.004
+	_sit_prompt.outline_size = 8
+	_sit_prompt.visible = false
+	court.add_child(_sit_prompt)
+	_sit_prompt.position = ANXIETY_SEAT + Vector3(0, 1.2, 0)
+	watch = FireWatch.new()
+	watch.name = "FireWatch"
+	add_child(watch)
+	watch.setup(court, hero, _seat.global_transform, court.to_global(BONFIRE))
+
+
+## After the Gatekeeper: near the stone, not already sitting.
+func can_sit() -> bool:
+	return phase == &"done" and court.get("outcome") == &"victory" and not watch.seated \
+			and hero.is_physics_processing() and hero.global_position.distance_to(_seat.global_position) < SIT_REACH
+
+
+func sit() -> void:
+	if not can_sit():
+		return
+	_sit_prompt.visible = false
+	# Whatever of Anxiety lies on the stone is brushed off to its foot.
+	var top := _seat.global_position.y + FireWatch.SEAT_TOP - 0.12
+	for piece in bones:
+		if is_instance_valid(piece) and piece.global_position.y > top \
+				and Vector2(piece.global_position.x - _seat.global_position.x, piece.global_position.z - _seat.global_position.z).length() < 0.6:
+			var out := piece.global_position - _seat.global_position
+			out.y = 0.0
+			piece.global_position = _seat.global_position + out.normalized() * 0.55 + Vector3.UP * 0.05
+	watch.sit()
 
 
 func can_talk() -> bool:
@@ -347,18 +424,15 @@ func talk() -> void:
 	hero.set("can_fight", false)
 	for line: Array in ANXIETY_LINES:
 		var who: StringName = line[0]
-		await speech.say(who, line[1], String(line[2]), 1.4, ANXIETY_NAME if who == &"anxiety" else "",
+		var text := String(line[2])
+		await speech.say(who, line[1], text, 0.6 if text == "..." else 1.4, ANXIETY_NAME if who == &"anxiety" else "",
 				ANXIETY_COLOR if who == &"anxiety" else Color(0.85, 0.85, 0.85))
 	Engine.set_meta(&"anxiety_spoken", true)
 	var fx := court.get_node_or_null(^"/root/RetroFX")
 	if fx != null:
-		fx.dust(anxiety.global_position + Vector3(0, 0.6, 0), 30)
-	var fade := court.create_tween()
-	fade.tween_property(anxiety, ^"scale", Vector3(1.0, 0.02, 1.0), 0.9).set_trans(Tween.TRANS_SINE)
-	await fade.finished
-	anxiety.queue_free()
-	_anxiety_rig = null
-	await court.get_tree().create_timer(0.8, false).timeout
+		fx.dust(anxiety.global_position + Vector3(0, 0.6, 0), 18, 0.5)
+	_collapse()
+	await court.get_tree().create_timer(1.6, false).timeout
 	if fx != null:
 		fx.dust(guard.global_position, 30)
 		fx.shockwave(guard.global_position + Vector3.UP * 0.1, 1.2)
@@ -366,6 +440,77 @@ func talk() -> void:
 	hero.set("can_fight", true)
 	phase = &"done"
 	talk_done.emit()
+
+
+## Anxiety comes apart like the skeleton it is: every piece of the body leaves its bone and falls
+## as a loose body of its own, the legs giving first, the skull last, tipping back off the stone
+## away from the fire; after a few seconds the heap is still for good.
+func _collapse() -> void:
+	var rig := _anxiety_rig
+	_anxiety_rig = null
+	if not is_instance_valid(rig):
+		return
+	var away := anxiety.global_position - court.to_global(BONFIRE)
+	away.y = 0.0
+	away = away.normalized()
+	var middle := anxiety.global_position + Vector3(0, 0.75, 0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var lowest := INF
+	var highest := -INF
+	var views := []
+	for node in rig.find_children("*", "MeshInstance3D", true, false):
+		var view := node as MeshInstance3D
+		if not view.is_visible_in_tree() or view.mesh == null:
+			continue
+		if view.get_script() != null:
+			# Cloth that simulates itself: it goes with the dust.
+			view.visible = false
+			continue
+		if view.mesh.get_aabb().size.length() < 0.03:
+			continue
+		views.append(view)
+		lowest = minf(lowest, view.global_position.y)
+		highest = maxf(highest, view.global_position.y)
+	for view: MeshInstance3D in views:
+		var place := view.global_transform
+		var scale := place.basis.get_scale()
+		var box := view.mesh.get_aabb()
+		var piece := RigidBody3D.new()
+		piece.name = "Bone"
+		piece.collision_layer = BONES_LAYER
+		piece.collision_mask = 1 | BONES_LAYER
+		piece.mass = clampf(box.size.x * box.size.y * box.size.z * scale.x * scale.y * scale.z * 400.0, 0.08, 2.0)
+		piece.freeze = true
+		court.add_child(piece)
+		piece.global_transform = Transform3D(place.basis.orthonormalized(), place.origin)
+		view.get_parent().remove_child(view)
+		piece.add_child(view)
+		view.transform = Transform3D(Basis.from_scale(scale), Vector3.ZERO)
+		var shape := CollisionShape3D.new()
+		var hull := BoxShape3D.new()
+		hull.size = (box.size * scale).max(Vector3.ONE * 0.04)
+		shape.shape = hull
+		shape.position = box.get_center() * scale
+		piece.add_child(shape)
+		bones.append(piece)
+		var out := place.origin - middle
+		out.y = 0.0
+		var height := inverse_lerp(lowest, highest, place.origin.y) if highest > lowest else 0.5
+		var push := away * rng.randf_range(0.2, 0.9) * (0.4 + height) + out.normalized() * rng.randf_range(0.1, 0.6) \
+				+ Vector3.UP * rng.randf_range(-0.3, 0.4)
+		var spin := Vector3(rng.randf_range(-5, 5), rng.randf_range(-5, 5), rng.randf_range(-5, 5))
+		court.get_tree().create_timer(height * 0.35 + rng.randf_range(0.0, 0.06), false, true).timeout.connect(func() -> void:
+			if is_instance_valid(piece):
+				piece.freeze = false
+				piece.linear_velocity = push
+				piece.angular_velocity = spin)
+		court.get_tree().create_timer(5.0, false, true).timeout.connect(func() -> void:
+			if is_instance_valid(piece):
+				piece.freeze = true)
+	rig.queue_free()
+	anxiety.queue_free()
+	anxiety = null
 
 
 func _hide_guard(hidden: bool) -> void:

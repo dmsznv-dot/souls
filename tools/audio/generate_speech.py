@@ -55,6 +55,12 @@ VOICES = {
                         jitter=0.025, tremor=0.035, tract=0.88, attack=0.08),
         "calm": dict(f0=(180, 200), glide=(0.95, 1.02), seconds=(0.09, 0.12), breath=0.35, creak=0.05,
                      jitter=0.015, tremor=0.015, tract=0.88, attack=0.2),
+        # Panic: higher still, clipped, the voice cracking (more creak and shake), sharp onsets.
+        "panic": dict(f0=(240, 290), glide=(1.08, 1.28), seconds=(0.05, 0.075), breath=0.2, creak=0.18,
+                      jitter=0.035, tremor=0.05, tract=0.86, attack=0.05),
+        # Resigned: giving up: lower, slow, every syllable sinking, breathy.
+        "resigned": dict(f0=(160, 178), glide=(0.82, 0.9), seconds=(0.12, 0.16), breath=0.5, creak=0.08,
+                         jitter=0.012, tremor=0.01, tract=0.9, attack=0.3),
     },
 }
 
