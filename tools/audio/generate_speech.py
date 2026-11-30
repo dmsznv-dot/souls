@@ -71,6 +71,15 @@ VOICES = {
         "resigned": dict(f0=(132, 150), glide=(0.78, 0.86), seconds=(0.15, 0.2), breath=0.65, creak=0.2,
                          jitter=0.012, tremor=0.008, tract=0.92, attack=0.34),
     },
+    "apathy": {
+        # Apathy: the slowest of them, low and thick, long syllables sagging into breath and fry,
+        # as if every word costs too much.
+        "weary": dict(f0=(92, 108), glide=(0.8, 0.9), seconds=(0.18, 0.24), breath=0.62, creak=0.26,
+                      jitter=0.01, tremor=0.005, tract=1.06, attack=0.42),
+        # Drawl: the drawn-out word, lower still and longer, falling all the way.
+        "drawl": dict(f0=(80, 94), glide=(0.7, 0.8), seconds=(0.28, 0.36), breath=0.7, creak=0.3,
+                      jitter=0.008, tremor=0.004, tract=1.1, attack=0.5),
+    },
 }
 
 
@@ -91,6 +100,21 @@ def sting() -> np.ndarray:
     return x / np.max(np.abs(x)) * 0.9
 
 
+def sink() -> np.ndarray:
+    """The sigh under a drawn-out word: a low hum sliding down an octave, breath over it, slowly
+    swelling and dying away, like something settling into the ground."""
+    sr = ga.SR
+    n = int(sr * 1.6)
+    t = np.arange(n) / sr
+    pitch = 110.0 * np.exp(-t * 0.45)
+    phase = 2 * np.pi * np.cumsum(pitch) / sr
+    hum = np.sin(phase) + 0.35 * np.sin(phase * 2.0) + 0.15 * np.sin(phase * 3.0)
+    breath = np.convolve(rng.standard_normal(n), np.ones(40) / 40, mode="same") * 2.2
+    swell = np.minimum(t / 0.35, 1.0) * np.exp(-np.maximum(t - 0.35, 0.0) * 1.9)
+    x = (hum * 0.7 + breath * 0.3) * swell
+    return x / np.max(np.abs(x)) * 0.75
+
+
 def main() -> None:
     for speaker, emotions in VOICES.items():
         for emotion, s in emotions.items():
@@ -99,6 +123,7 @@ def main() -> None:
                              jitter=s["jitter"], tremor=s["tremor"], tract=s["tract"], attack=s["attack"])
                 ga.write("speech/%s/%s_%02d" % (speaker, emotion, take), x)
     ga.write("speech/anxiety/sting", sting())
+    ga.write("speech/apathy/sink", sink())
     print("speech blips written")
 
 

@@ -116,6 +116,11 @@ const EN := {
 		"Don't tell me you want to go out there... You do know it's a dead end?",
 	"Ничего не выйдет! *Опомнись!*": "It won't work! *Come to your senses!*",
 	"А знаешь что, дело твоё...": "You know what, suit yourself...",
+	# Apathy.
+	"Ты уже и досюда дошёл...": "So you made it this far...",
+	"Мне кажется, тебе нужен ~отдых~.": "I think you need some ~rest~.",
+	"Сомневаюсь, что в этом есть хоть какой-то смысл...": "I doubt there's any point to it at all...",
+	"Хотя решать тебе.": "Then again, it's your call.",
 	"E / A   Говорить": "E / A   Talk",
 	"E / A   Сесть": "E / A   Sit",
 	# The film camera.

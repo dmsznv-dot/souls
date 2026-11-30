@@ -28,6 +28,17 @@ const Props = preload("res://scenes/forest/forest_props.gd")
 const NoirLighting = preload("res://scenes/fx/noir_lighting.gd")
 const Combatant = preload("res://scenes/duel/combat/combatant.gd")
 const ScreenPrompt = preload("res://scenes/ui/screen_prompt.gd")
+const FireDouble = preload("res://scenes/intro/fire_double.gd")
+## Apathy, sitting by the bonfire at the fork (docs/story.md, "Voices"): [emotion, text]. Slow,
+## thick, tired; ~отдых~ is drawn out.
+const APATHY_LINES := [
+	[&"weary", "Ты уже и досюда дошёл..."],
+	[&"weary", "Мне кажется, тебе нужен ~отдых~."],
+	[&"weary", "Сомневаюсь, что в этом есть хоть какой-то смысл..."],
+	[&"weary", "Хотя решать тебе."],
+]
+## Where Apathy's stone stands from the bonfire: on the side the road comes in from.
+const APATHY_SEAT := Vector2(2.4, 1.7)
 const Marks = preload("res://scenes/debug/perf_marks.gd")
 const KINDS := {
 	&"hollow": ["res://scenes/expedition/enemies/husk.tscn", "HOLLOW WOODSMAN", Color(0.28, 0.33, 0.22)],
@@ -84,6 +95,7 @@ var player: CharacterBody3D
 var _streamed: bool
 var _bonfire: Node3D
 var _prompt: Label3D
+var apathy: FireDouble
 ## Per ambush: triggered, and the foes it spawned.
 var _ambush_state: Array = []
 var _enemies: Node3D
@@ -149,6 +161,12 @@ func _build(tree: SceneTree) -> void:
 	add_child(_bonfire)
 	_attach_bonfire_fire()
 	_bonfire.position = world.point(World.CLEARING.x, World.CLEARING.z)
+	apathy = FireDouble.new()
+	apathy.name = "Apathy"
+	add_child(apathy)
+	apathy.setup(get_tree().current_scene, player, _bonfire.global_position,
+			to_global(world.point(World.CLEARING.x + APATHY_SEAT.x, World.CLEARING.z + APATHY_SEAT.y)),
+			&"apathy", &"apathy", APATHY_LINES, &"apathy_spoken")
 	# A few fireflies over the clearing, low and slow.
 	var flies := preload("res://scenes/zones/zone_detail.gd").fireflies(_bonfire.position + Vector3(0, 1.2, 0), Vector3(9.0, 0.8, 9.0), 9)
 	add_child(flies)
@@ -732,11 +750,17 @@ func _leap_out(foe: CharacterBody3D) -> void:
 func _update_prompt() -> void:
 	var near := player.global_position.distance_to(_bonfire.global_position) < REST_DISTANCE + 0.6
 	_prompt.text = "E / A   Rest at the bonfire" if bonfire_lit else "E / A   Kindle the bonfire"
-	_prompt.visible = near and not _threatened()
+	_prompt.visible = near and not _threatened() and not _apathy_busy()
 
 
 func can_rest() -> bool:
-	return active and built and player != null and player.global_position.distance_to(_bonfire.global_position) < REST_DISTANCE + 0.6 and not _threatened()
+	return active and built and player != null and player.global_position.distance_to(_bonfire.global_position) < REST_DISTANCE + 0.6 \
+			and not _threatened() and not _apathy_busy()
+
+
+## Apathy has the button by the fire while it can be spoken to or sat by.
+func _apathy_busy() -> bool:
+	return apathy != null and is_instance_valid(apathy) and apathy.busy()
 
 
 ## As in Souls games: no rest while a hunting foe is close to the fire.

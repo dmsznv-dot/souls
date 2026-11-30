@@ -14,13 +14,17 @@ extends CanvasLayer
 ##   has one, quicker and louder, and its letters tremble;
 ## - a word or phrase between asterisks (*Опомнись!*) is stressed: larger, shaking hard, a shade
 ##   brighter, said slowly in the speaker's "accent" voice, every letter voiced, with a jolt
-##   (<speaker>/sting.wav) as it starts; the `accent` signal lets the scene shake the camera.
+##   (<speaker>/sting.wav) as it starts; the `accent` signal lets the scene shake the camera;
+## - a word between tildes (~отдых~) is drawn out: pale blue, swaying slowly, revealed letter by
+##   letter in the speaker's "drawl" voice, a sinking sigh (<speaker>/sink.wav) under it.
 
 signal line_done
 signal accent
+signal drawl
 
 const BANK := "res://assets/audio/speech/%s/%s_%02d.wav"
 const STING := "res://assets/audio/speech/%s/sting.wav"
+const SINK := "res://assets/audio/speech/%s/sink.wav"
 const TAKES := 12
 const SIZE := 24
 const ACCENT_SIZE := 40
@@ -33,6 +37,7 @@ const PACE := {
 	&"resigned": [0.075, 3, 0.03],
 	&"irritated": [0.04, 2, 0.08],
 	&"accent": [0.1, 1, 0.05],
+	&"drawl": [0.17, 1, 0.02],
 }
 ## speaker -> emotion -> pace, where a speaker talks at its own speed (Anxiety is tired: slow).
 const SPEAKER_PACE := {
@@ -44,9 +49,13 @@ const SPEAKER_PACE := {
 		&"irritated": [0.045, 2, 0.08],
 		&"accent": [0.11, 1, 0.04],
 	},
+	&"apathy": {
+		&"weary": [0.1, 3, 0.02],
+		&"drawl": [0.19, 1, 0.015],
+	},
 }
 ## Letter styles within a line.
-enum Style { PLAIN, IRRITATED, STRESSED }
+enum Style { PLAIN, IRRITATED, STRESSED, DRAWN }
 
 var speaking := false
 var _label: RichTextLabel
@@ -139,6 +148,10 @@ func say(speaker: StringName, emotion: StringName, text: String, hold: float = 2
 			voice = &"accent" if _has_bank(speaker, &"accent") else emotion
 			if last != Style.STRESSED:
 				_jolt(speaker)
+		elif style == Style.DRAWN:
+			voice = &"drawl" if _has_bank(speaker, &"drawl") else emotion
+			if last != Style.DRAWN:
+				_sink(speaker)
 		if style != last:
 			letters = 0
 		last = style
@@ -146,7 +159,7 @@ func say(speaker: StringName, emotion: StringName, text: String, hold: float = 2
 		var ch := plain[i]
 		if ch.strip_edges() != "" and not ch in ".,!?…—-:;\"'":
 			if letters % int(pace[1]) == 0:
-				_blip(speaker, voice, float(pace[2]), 4.0 if style == Style.STRESSED else (2.0 if style == Style.IRRITATED else 0.0))
+				_blip(speaker, voice, float(pace[2]), 4.0 if style == Style.STRESSED else (2.0 if style == Style.IRRITATED else (1.0 if style == Style.DRAWN else 0.0)))
 			letters += 1
 		var wait: float = pace[0]
 		if ch in ".!?…":
@@ -169,14 +182,18 @@ func say(speaker: StringName, emotion: StringName, text: String, hold: float = 2
 ## asterisks, irritated through a sentence that ends in "!".
 static func _parse(text: String) -> Array:
 	var plain := ""
-	var stressed := PackedByteArray()
-	var inside := false
+	var marked := PackedByteArray()
+	var stressed := false
+	var drawn := false
 	for ch in text:
 		if ch == "*":
-			inside = not inside
+			stressed = not stressed
+			continue
+		if ch == "~":
+			drawn = not drawn
 			continue
 		plain += ch
-		stressed.append(1 if inside else 0)
+		marked.append(1 if stressed else (2 if drawn else 0))
 	var styles := PackedInt32Array()
 	styles.resize(plain.length())
 	var start := 0
@@ -195,8 +212,10 @@ static func _parse(text: String) -> Array:
 	for j in range(start, plain.length()):
 		styles[j] = Style.PLAIN
 	for j in plain.length():
-		if stressed[j] == 1:
+		if marked[j] == 1:
 			styles[j] = Style.STRESSED
+		elif marked[j] == 2:
+			styles[j] = Style.DRAWN
 	return [plain, styles]
 
 
@@ -215,6 +234,8 @@ static func _bbcode(plain: String, styles: PackedInt32Array) -> String:
 				out += "[shake rate=16.0 level=4 connected=1]%s[/shake]" % run
 			Style.STRESSED:
 				out += "[font_size=%d][color=#ffdcae][shake rate=26.0 level=12 connected=1]%s[/shake][/color][/font_size]" % [ACCENT_SIZE, run]
+			Style.DRAWN:
+				out += "[color=#9ec4ff][wave amp=26.0 freq=1.6 connected=1]%s[/wave][/color]" % run
 			_:
 				out += run
 		i = j
@@ -232,6 +253,15 @@ func _jolt(speaker: StringName) -> void:
 		_sting.pitch_scale = _rng.randf_range(0.95, 1.05)
 		_sting.play()
 	accent.emit()
+
+
+func _sink(speaker: StringName) -> void:
+	var path := SINK % speaker
+	if ResourceLoader.exists(path):
+		_sting.stream = load(path)
+		_sting.pitch_scale = 1.0
+		_sting.play()
+	drawl.emit()
 
 
 func _has_bank(speaker: StringName, emotion: StringName) -> bool:

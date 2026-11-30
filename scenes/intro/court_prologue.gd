@@ -21,6 +21,7 @@ const Props = preload("res://scenes/forest/forest_props.gd")
 const Speech = preload("res://scenes/ui/speech.gd")
 const ShaderWarmup = preload("res://scenes/fx/shader_warmup.gd")
 const FireWatch = preload("res://scenes/intro/fire_watch.gd")
+const BoneCollapse = preload("res://scenes/intro/bone_collapse.gd")
 const RIG := preload("res://scenes/characters/duelist_rig.tscn")
 
 ## The only layer the opening camera draws: the hero's body in the black.
@@ -47,14 +48,9 @@ const ANXIETY_LINES := [
 	[&"anxiety", &"calm", "..."],
 	[&"anxiety", &"resigned", "А знаешь что, дело твоё..."],
 ]
-## The fallen pieces' own physics layer: they lie on the ground and on each other, nothing else
-## touches them.
-const BONES_LAYER := 1 << 11
 const SIT_REACH := 1.5
 ## Silence between Anxiety's lines, after each has faded.
 const LINE_GAP := 0.9
-const ANXIETY_NAME := "ТРЕВОГА"
-const ANXIETY_COLOR := Color(0.95, 0.82, 0.35)
 const TALK_REACH := 2.6
 
 signal finished_intro
@@ -413,13 +409,7 @@ func sit() -> void:
 		return
 	_sit_prompt.visible = false
 	# Whatever of Anxiety lies on the stone is brushed off to its foot.
-	var top := _seat.global_position.y + FireWatch.SEAT_TOP - 0.12
-	for piece in bones:
-		if is_instance_valid(piece) and piece.global_position.y > top \
-				and Vector2(piece.global_position.x - _seat.global_position.x, piece.global_position.z - _seat.global_position.z).length() < 0.6:
-			var out := piece.global_position - _seat.global_position
-			out.y = 0.0
-			piece.global_position = _seat.global_position + out.normalized() * 0.55 + Vector3.UP * 0.05
+	BoneCollapse.clear_seat(bones, _seat, FireWatch.SEAT_TOP)
 	watch.sit()
 
 
@@ -446,8 +436,8 @@ func talk() -> void:
 	for line: Array in ANXIETY_LINES:
 		var who: StringName = line[0]
 		var text := String(line[2])
-		await speech.say(who, line[1], text, 1.2 if text == "..." else 2.0, ANXIETY_NAME if who == &"anxiety" else "",
-				ANXIETY_COLOR if who == &"anxiety" else Color(0.85, 0.85, 0.85))
+		# Unnamed: who speaks is for the player to work out.
+		await speech.say(who, line[1], text, 1.2 if text == "..." else 2.0)
 		# It takes its time between lines.
 		await court.get_tree().create_timer(LINE_GAP, false).timeout
 	Engine.set_meta(&"anxiety_spoken", true)
@@ -473,65 +463,7 @@ func _collapse() -> void:
 	_anxiety_rig = null
 	if not is_instance_valid(rig):
 		return
-	var away := anxiety.global_position - court.to_global(BONFIRE)
-	away.y = 0.0
-	away = away.normalized()
-	var middle := anxiety.global_position + Vector3(0, 0.75, 0)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var lowest := INF
-	var highest := -INF
-	var views := []
-	for node in rig.find_children("*", "MeshInstance3D", true, false):
-		var view := node as MeshInstance3D
-		if not view.is_visible_in_tree() or view.mesh == null:
-			continue
-		if view.get_script() != null:
-			# Cloth that simulates itself: it goes with the dust.
-			view.visible = false
-			continue
-		if view.mesh.get_aabb().size.length() < 0.03:
-			continue
-		views.append(view)
-		lowest = minf(lowest, view.global_position.y)
-		highest = maxf(highest, view.global_position.y)
-	for view: MeshInstance3D in views:
-		var place := view.global_transform
-		var scale := place.basis.get_scale()
-		var box := view.mesh.get_aabb()
-		var piece := RigidBody3D.new()
-		piece.name = "Bone"
-		piece.collision_layer = BONES_LAYER
-		piece.collision_mask = 1 | BONES_LAYER
-		piece.mass = clampf(box.size.x * box.size.y * box.size.z * scale.x * scale.y * scale.z * 400.0, 0.08, 2.0)
-		piece.freeze = true
-		court.add_child(piece)
-		piece.global_transform = Transform3D(place.basis.orthonormalized(), place.origin)
-		view.get_parent().remove_child(view)
-		piece.add_child(view)
-		view.transform = Transform3D(Basis.from_scale(scale), Vector3.ZERO)
-		var shape := CollisionShape3D.new()
-		var hull := BoxShape3D.new()
-		hull.size = (box.size * scale).max(Vector3.ONE * 0.04)
-		shape.shape = hull
-		shape.position = box.get_center() * scale
-		piece.add_child(shape)
-		bones.append(piece)
-		var out := place.origin - middle
-		out.y = 0.0
-		var height := inverse_lerp(lowest, highest, place.origin.y) if highest > lowest else 0.5
-		var push := away * rng.randf_range(0.2, 0.9) * (0.4 + height) + out.normalized() * rng.randf_range(0.1, 0.6) \
-				+ Vector3.UP * rng.randf_range(-0.3, 0.4)
-		var spin := Vector3(rng.randf_range(-5, 5), rng.randf_range(-5, 5), rng.randf_range(-5, 5))
-		court.get_tree().create_timer(height * 0.35 + rng.randf_range(0.0, 0.06), false, true).timeout.connect(func() -> void:
-			if is_instance_valid(piece):
-				piece.freeze = false
-				piece.linear_velocity = push
-				piece.angular_velocity = spin)
-		court.get_tree().create_timer(5.0, false, true).timeout.connect(func() -> void:
-			if is_instance_valid(piece):
-				piece.freeze = true)
-	rig.queue_free()
+	bones = BoneCollapse.scatter(rig, court, anxiety.global_position + Vector3(0, 0.75, 0), anxiety.global_position - court.to_global(BONFIRE))
 	anxiety.queue_free()
 	anxiety = null
 

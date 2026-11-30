@@ -12,7 +12,8 @@ extends Node3D
 ## Something carried in the left hand: &"torch" for the torch watchman (its flame and light
 ## ride on the hand, the torch is what strikes in a torch swing).
 @export var offhand: StringName = &""
-## A palette over the duelist's: &"double" is the hero's own shape in ash and soot.
+## A palette over the duelist's: &"double" is the hero's own shape in ash and soot; &"anxiety"
+## and &"apathy" are the parts of him that sit by the fires.
 @export var shade: StringName = &""
 
 const MOTION: AnimationLibrary = preload("res://assets/animations/quaternius_humanoid.res")
@@ -302,6 +303,12 @@ func _ready() -> void:
 		trim = _material("d6c169", 0.4)
 		iron = _material("8d939c", 0.5)
 		linen = _material("e2e0d8")
+	if shade == &"apathy":
+		# Apathy: the hero's shape gone ashen and dull, grey on grey, nothing catching the light.
+		cloth = _material("5f5d5a")
+		trim = _material("7a766e", 0.2)
+		iron = _material("55585d", 0.3)
+		linen = _material("8c8881")
 	if shade == &"double":
 		cloth = _material("23212a")
 		trim = _material("7d7468", 0.4)
