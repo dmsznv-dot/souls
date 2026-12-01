@@ -13,10 +13,11 @@ const KINDS := ["husk", "spearman", "ghoul", "watchman", "hooker", "shieldbearer
 const SECONDS := 20.0
 ## A moving hero is hit at least this often (blows per 20 s). The ghoul strikes and springs
 ## away, so it lands fewer and wears the hero down; the brute is not counted (it hits hard).
-const MIN_HITS := 3
-## Measured over many runs the ghoul lands about two in 20 s (1 to 3): its bar sits below that
-## mean, over the mean of two runs, so it fails a ghoul that stops landing, not one at its mean.
-const MIN_HITS_GHOUL := 1.5
+const MIN_HITS := 4
+## The thrower keeps its distance and throws: fewer, from afar.
+const MIN_HITS_THROWER := 3
+## The ghoul is the most variable (it strikes and springs away): over the mean of two runs.
+const MIN_HITS_GHOUL := 4.0
 
 var _checks := 0
 var _failures := 0
@@ -31,11 +32,17 @@ func _initialize() -> void:
 
 func _run() -> void:
 	print("%-13s %6s %8s %8s" % ["foe", "hits", "damage", "dmg/hit"])
+	var only := []
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			only = arg.trim_prefix("--only=").split(",")
 	for kind: String in KINDS:
+		if not only.is_empty() and not kind in only:
+			continue
 		var result := await _circle(kind)
 		print("%-13s %6d %8.0f %8.1f  swings %d" % [kind, result.hits, result.damage, result.damage / maxf(1.0, result.hits), result.swings])
 		if kind != "brute":
-			var least: float = MIN_HITS_GHOUL if kind == "ghoul" else float(MIN_HITS)
+			var least: float = MIN_HITS_GHOUL if kind == "ghoul" else float(MIN_HITS_THROWER if kind == "thrower" else MIN_HITS)
 			var hits := float(result.hits)
 			if hits < least or kind == "ghoul":
 				# Navigation answers on its own thread, so two runs of the same fight differ by a

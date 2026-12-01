@@ -133,17 +133,27 @@ every 3 s, and never strikes back, for 20 s. Before this pass most foes landed n
 they ran at where he stood, turned their swing toward where he stood and leapt at where he
 stood. Measured (landed blows / damage in 20 s):
 
-| Foe | Before | After |
-| --- | --- | --- |
-| Husk | 0 / 0 | 6 / 194 |
-| Spearman | 2 / 41 | 9 / 303 |
-| Ghoul | 2 / 30 | 2 / 45 |
-| Watchman | 6 / 126 | 4-5 / 126-150 |
-| Hooker | 0 / 0 | 6 / 233 |
-| Shieldbearer | 6 / 111 | 6 / 166 |
-| Thrower | 3 / 46 | 3-4 / 69-92 |
-| Brute | 6 / 226 | 6 / 230 |
+| Foe | Before | After | Harder (now) |
+| --- | --- | --- | --- |
+| Husk | 0 / 0 | 6 / 194 | 6 / 220 |
+| Spearman | 2 / 41 | 9 / 303 | 10 / 371 |
+| Ghoul | 2 / 30 | 2 / 45 | 5 / 110 |
+| Watchman | 6 / 126 | 4-5 / 126-150 | 6 / 214 |
+| Hooker | 0 / 0 | 6 / 233 | 6 / 264 |
+| Shieldbearer | 6 / 111 | 6 / 166 | 4-5 / 116-154 |
+| Thrower | 3 / 46 | 3-4 / 69-92 | 3 / 78 |
+| Brute | 6 / 226 | 6 / 230 | 6 / 220 |
 
+The test's bars: 4 blows in 20 s for each foe, 3 for the thrower, 4 for the ghoul over the mean
+of two runs (it is the most variable); a short count is measured once more and averaged.
+
+- **Harder** (`guard.gd` `_harden()`, ordinary foes, not bosses): 12 % quicker on their feet
+  and 15 % quicker to speed up (not the husk, whose lurch overruns the hero when quicker),
+  reaction to a cue 28 % shorter, windups 10 % shorter, the step into each blow 40 % longer
+  (that is what makes a blow reach further: raising the distance a foe decides to strike from
+  only made it swing at air), 20 % less rest between blows, blows 1.7x as hard (was 1.5x). The
+  ghoul on top: 4.9 m/s, turns quicker, rests 0.26 s and backs off 0.4 s after a blow, its
+  claw winds up in 0.22 s with a longer lunge.
 - **Cutting off** (`guard.gd` `_intercept()`): closing in, a foe runs to where the hero will be
   by the time it gets there (his seen velocity times the time to close, up to 0.9 s).
 - **Leading the blow** (`_predicted_offset()`): the attack is chosen and aimed for where the
@@ -152,10 +162,25 @@ stood. Measured (landed blows / damage in 20 s):
   38-45 %), up to 45-65 degrees (was 30-50), toward where the hero will be as the blade comes
   through, at 0.9 of the turn rate (was 0.6).
 - **Leaps and throws** land and fly where the hero will be (the windup and flight ahead).
-- **Blows hurt**: `Combatant.damage_scale`, ordinary foes 1.5, bosses 1.25, brutes 1.0.
+- **Blows hurt**: `Combatant.damage_scale`, ordinary foes 1.7, bosses 1.25, brutes 1.0.
 - **Pace**: the husk 1.15 to 1.6 m/s with a longer lurch (it reaches 2.15 m), the watchman
   1.8 to 2.6, the shieldbearer 2.05 to 2.5, the hooker 2.0 to 2.4; the ghoul's follow-up claw
   lunges further.
 
 A hero who only walks round a foe now takes 125-300 damage in 20 s (he has 100): he has to
 roll, block, parry or strike first, as in the games this follows.
+
+
+## Pack (tests/pack.gd)
+
+A kill in front of a pack does not turn the pack away (it used to: the ones behind had been sent
+by the cry to the spot where it was raised, saw nothing from there within their sight and gave
+up after a few seconds).
+
+- An ally's cry (`hear_alarm()`): within 12 m the foe joins the fight at once, toward the hero;
+  further off it goes to look, as before. A foe joining cries too, so a file joins down the line.
+- A foe that falls (`_rally_pack()`) tells every foe within 14 m where the hero is
+  (`keep_at()`): the hunting ones keep at him, the idle and searching ones join.
+- Hunting, a foe sees the hero up to 14 m (or 1.6x its notice distance, whichever is more),
+  stands at the last place it saw him for 3 s before it searches, and gives up only after 10 s
+  without a sight (was 6). Its leash still ends a chase.

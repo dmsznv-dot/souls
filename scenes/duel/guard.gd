@@ -23,6 +23,15 @@ const ReachData = preload("res://scenes/ai/attack_reach_data.gd")
 ## After losing sight the foe still acts on where the player is for this long (a branch
 ## swaying across the line must not break its intent), then on where it last saw them.
 const SIGHT_GRACE := 0.25
+## A pack keeps the pressure on (docs/enemy-ai.md, "Pack"): an alarm sends allies this close
+## straight into the fight toward the hero (further ones go to look), and when one falls those
+## this close learn where the hero is and keep at him.
+const PACK_JOIN := 12.0
+const PACK_FALL := 14.0
+## Hunting, it keeps sight of the hero this far at least, and gives up only after this long
+## without seeing him.
+const HUNT_SIGHT := 14.0
+const HUNT_GIVE_UP := 10.0
 
 signal phase_changed(phase: int)
 signal noticed
@@ -122,7 +131,18 @@ var _hero_rolled_tick := -100000
 var _mind: RefCounted
 ## How far ahead a foe reads a moving hero: when closing in, and for the blow itself.
 const INTERCEPT_LOOKAHEAD := 0.9
-const FOE_DAMAGE := 1.5
+const FOE_DAMAGE := 1.7
+## Harder foes (docs/enemy-ai.md, "Pressure"), over each one's own numbers: quicker on their
+## feet, quicker to read a cue, their blows starting a shade sooner and reaching further by a
+## longer step into the swing (the decision to strike keeps its distance: a foe that swings from
+## further than its blade reaches only cuts air), less rest between blows. Bosses keep their own.
+const FOE_SPEED := 1.12
+const FOE_ACCELERATION := 1.15
+const FOE_REACTION := 0.72
+const FOE_REACH := 0.0
+const FOE_LUNGE := 1.4
+const FOE_WINDUP := 0.9
+const FOE_REST := 0.8
 const BOSS_DAMAGE := 1.25
 ## The double's phases begin below these shares of its health; its blows in the last.
 const DOUBLE_PHASES := Vector2(0.66, 0.33)
@@ -233,10 +253,14 @@ func _ready() -> void:
 		# A boss is never bowled over, and only heavy, repeated blows make it flinch.
 		_combat.steady = true
 		_combat.poise = 100.0
-	_combat.defeated.connect(func() -> void: _forget_fight())
+	_combat.defeated.connect(func() -> void:
+		_forget_fight()
+		_rally_pack())
 	# Blows hurt (docs/enemy-ai.md, "Pressure"): ordinary foes half as much again, bosses a
 	# quarter; the brutes already hit as hard as they should.
 	_combat.damage_scale = 1.0 if role == &"brute" else (BOSS_DAMAGE if boss_enabled else FOE_DAMAGE)
+	if not boss_enabled:
+		_harden()
 	if boss_enabled and role == &"double":
 		# The hero's double: his size, his sword, quick; a heavy blow can still stagger it.
 		_combat.health = _combat.max_health
@@ -368,6 +392,16 @@ func rouse() -> void:
 
 func hear_alarm(at: Vector3) -> void:
 	if not ai_enabled or _combat.health <= 0.0 or mode == Mode.HUNT:
+		return
+	# Close by, the pack joins at once and comes for the hero, not for the spot of the cry.
+	if is_instance_valid(player) and global_position.distance_to(at) <= PACK_JOIN and not boss_enabled \
+			and global_position.distance_to(_post) < leash:
+		_last_seen = player.global_position
+		_sighted = player.global_position
+		_known = player.global_position
+		_risen_voice = true
+		_engage()
+		_risen_voice = false
 		return
 	mode = Mode.SEARCH
 	_last_seen = at
@@ -612,7 +646,8 @@ func _think(delta: float) -> Vector3:
 	# Alert (searching after an alarm or a lost sight) it looks all round within its notice
 	# distance: a hero beside or behind an alert foe is found, not walked past.
 	var alert := mode == Mode.SEARCH and distance <= notice_distance * 0.85
-	var sees := _visible and distance <= notice_distance * (1.6 if mode == Mode.HUNT else 1.0) and (in_cone or mode == Mode.HUNT or alert)
+	var reach := maxf(notice_distance * 1.6, HUNT_SIGHT) if mode == Mode.HUNT else notice_distance
+	var sees := _visible and distance <= reach and (in_cone or mode == Mode.HUNT or alert)
 	var player_from_post := player.global_position.distance_to(_post)
 	match mode:
 		Mode.IDLE, Mode.RETURN, Mode.SEARCH:
@@ -632,7 +667,9 @@ func _think(delta: float) -> Vector3:
 		var arrived := global_position.distance_to(_last_seen) < 1.2
 		# A foe that cannot go there (a sentry told to stand) searches from where it is.
 		var stuck := pursuit_speed <= 0.1 and _lost_time > 2.5
-		if not boss_enabled and _lost_time > SIGHT_GRACE and (arrived or stuck or _lost_time > 6.0):
+		# Arrived where it last saw him and still nothing: it keeps looking there a while (the
+		# hero ducked out of sight, he did not vanish) before it goes over to searching.
+		if not boss_enabled and _lost_time > SIGHT_GRACE and ((arrived and _lost_time > 3.0) or stuck or _lost_time > HUNT_GIVE_UP):
 			mode = Mode.SEARCH
 			_search_time = 0.0
 			_hunt_ended_at = _tick / 60.0
@@ -824,11 +861,33 @@ func _try_evade(distance: float, away: Vector3) -> bool:
 	return _combat.start_roll(direction)
 
 
+## Ordinary foes over their own numbers (see FOE_SPEED and the rest). Each foe gets its own copy
+## of its attacks, so the shared resources stay as authored.
+func _harden() -> void:
+	# The husk's pace is its lurch: quicker, it overruns the hero instead of reaching him.
+	if role != &"husk":
+		pursuit_speed *= FOE_SPEED
+		acceleration *= FOE_ACCELERATION
+	attack_rest *= FOE_REST
+	for key: StringName in [&"light_attack", &"heavy_attack"]:
+		var attack: Resource = _combat.get(key)
+		if attack == null:
+			continue
+		var sharper: Resource = attack.duplicate()
+		if sharper.get(&"leap") <= 0.0:
+			sharper.set(&"reach", float(sharper.get(&"reach")) + FOE_REACH)
+		sharper.set(&"lunge_speed", float(sharper.get(&"lunge_speed")) * FOE_LUNGE)
+		sharper.set(&"windup", float(sharper.get(&"windup")) * FOE_WINDUP)
+		_combat.set(key, sharper)
+
+
 ## A cue the foe sees (a windup, a stumble, a recovery) is recorded the first time it is seen;
 ## the foe may act on it only after its reaction time, drawn once per cue.
 func _cue_ready(key: String) -> bool:
 	if not _cues.has(key):
 		var span := _profile.reaction_ticks if _profile != null else (Vector2i(9, 13) if pursuit_speed >= 4.0 or evade_chance >= 0.5 else Vector2i(12, 17))
+		if not boss_enabled:
+			span = Vector2i(roundi(span.x * FOE_REACTION), roundi(span.y * FOE_REACTION))
 		_cues[key] = [_tick, _tick + _rng.randi_range(span.x, span.y), _tick + 120, -1]
 	return _tick >= _cues[key][1]
 
@@ -1679,6 +1738,32 @@ func hold_attacks(seconds: float) -> void:
 
 
 ## Everything the foe holds for a fight is dropped: tokens, intent, cues, memory.
+## Fallen: the foes about learn where the hero is: the hunting ones keep at him, the idle and
+## searching ones nearby join. A kill in front of a pack does not turn the pack away.
+func _rally_pack() -> void:
+	if boss_enabled or not is_inside_tree() or not is_instance_valid(player):
+		return
+	for foe in get_tree().get_nodes_in_group(&"foes"):
+		if foe == self or not is_instance_valid(foe) or foe.global_position.distance_to(global_position) > PACK_FALL:
+			continue
+		if foe.has_method(&"keep_at"):
+			foe.call_deferred(&"keep_at", player.global_position)
+
+
+## Told where the hero is (an ally fell): keep hunting him, or join if near enough.
+func keep_at(where: Vector3) -> void:
+	if not ai_enabled or _combat.health <= 0.0 or boss_enabled:
+		return
+	_last_seen = where
+	_sighted = where
+	_lost_time = 0.0
+	if mode != Mode.HUNT and global_position.distance_to(_post) < leash:
+		_known = where
+		_risen_voice = true
+		_engage()
+		_risen_voice = false
+
+
 func _forget_fight() -> void:
 	if is_inside_tree():
 		Director.forget(self)

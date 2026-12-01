@@ -18,13 +18,13 @@ backoff_chance = 0.8
 view_angle = 200.0
 circle_distance = 4.5
 title = "CINDER CRAWLER"
-pursuit_speed = 4.4
+pursuit_speed = 4.9
 notice_distance = 8.5
-acceleration = 22.0
+acceleration = 26.0
 deceleration = 16.0
-turn_rate = 11.0
-retreat_after_attack = 0.7
-attack_rest = 0.35
+turn_rate = 13.0
+retreat_after_attack = 0.4
+attack_rest = 0.26
 
 [node name="Collision" parent="." index="0"]
 position = Vector3(0, 0.75, 0)
