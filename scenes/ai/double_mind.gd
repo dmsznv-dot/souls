@@ -172,8 +172,13 @@ func plan(distance: float, hero_state: Dictionary) -> Array:
 		if &"armour" in t or &"quick" in t:
 			w *= 1.0 + 2.0 * habit("trade")
 		weights[option] = w
-	if weights.size() > 1:
-		weights.erase(last_option)
+	weights.erase(last_option)
+	# Only the last opener fitted this range: it reaches for one from another range rather
+	# than open the same way twice running.
+	if weights.is_empty():
+		for option: StringName in set:
+			if option != last_option:
+				weights[option] = 1.0
 	if weights.is_empty():
 		weights = {set.keys()[0]: 1.0}
 	var total := 0.0
