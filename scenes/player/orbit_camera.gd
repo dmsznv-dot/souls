@@ -104,11 +104,13 @@ func update_orbit(delta: float) -> void:
 	if is_instance_valid(lock_target):
 		# Flick the right stick sideways to move the lock to the next foe that way (the mouse steps
 		# it with its wheel, see _unhandled_input: moving the mouse no longer switches by accident).
-		var stick_x := Input.get_axis(&"look_left", &"look_right")
+		# The raw stick, not the action (its 0.5 deadzone left only the last few millimetres of
+		# travel to count as a flick): past 0.6 it flicks, under 0.35 it is ready again.
+		var stick_x := _right_stick_x()
 		var flick := 0.0
-		if _stick_centered and absf(stick_x) > 0.8:
+		if _stick_centered and absf(stick_x) > 0.6:
 			flick = signf(stick_x)
-		_stick_centered = absf(stick_x) < 0.3
+		_stick_centered = absf(stick_x) < 0.35
 		if flick != 0.0 and _switch_cooldown == 0.0:
 			switch_target(flick)
 	if is_instance_valid(lock_target):
@@ -161,6 +163,10 @@ func _update_lock(delta: float) -> void:
 			and get_parent().global_position.distance_to(lock_target.global_position) > hold_range):
 		# Beyond the hold range the lock lets go (acquired within 18 m, kept up to 21 m).
 		lock_target = null
+	elif is_instance_valid(lock_target) and lock_target.is_visible_in_tree() and not _alive(lock_target):
+		# The locked foe is dead (even before its marker hides): straight on to the nearest living.
+		lock_target = _nearest_target()
+		_occlusion_time = 0.0
 	elif is_instance_valid(lock_target) and lock_target.is_visible_in_tree():
 		if _can_see_target(lock_target.global_position):
 			_occlusion_time = 0.0
@@ -171,7 +177,7 @@ func _update_lock(delta: float) -> void:
 	else:
 		# The locked foe fell (its marker hides): carry the lock to the next one in view, as
 		# Souls games do. A marker freed with its streamed area just drops the lock.
-		lock_target = _find_target() if is_instance_valid(lock_target) else null
+		lock_target = _nearest_target() if is_instance_valid(lock_target) else null
 		_occlusion_time = 0.0
 
 	if _lock_requested:
@@ -180,32 +186,85 @@ func _update_lock(delta: float) -> void:
 		_lock_requested = false
 
 
-## Moves the lock to the nearest other target on that side of the screen (-1 left, 1 right).
+## Moves the lock to the next target on that side (-1 left, 1 right): the one at the smallest
+## turn from the current target, seen from the camera, in the horizontal plane. Not only what is
+## on screen: a foe just off the frame's edge counts, up to 150 degrees round.
 func switch_target(side: float) -> bool:
 	_switch_cooldown = 0.25
 	if not is_instance_valid(lock_target):
 		return false
-	var current := _camera.unproject_position(lock_target.global_position)
+	var eye := _camera.global_position
+	var toward := lock_target.global_position - eye
+	toward.y = 0.0
+	if toward.length_squared() < 0.0001:
+		return false
 	var best: Marker3D
-	var best_gap := INF
+	var best_turn := INF
 	for node in get_tree().get_nodes_in_group(&"lock_targets"):
 		var target := node as Marker3D
-		if target == null or target == lock_target or not target.is_visible_in_tree():
+		if target == null or target == lock_target or not _lockable(target):
 			continue
 		var point := target.global_position
-		if (global_position.distance_squared_to(point) > lock_range * lock_range
-				or not _camera.is_position_in_frustum(point) or not _can_see_target(point)):
+		if get_parent().global_position.distance_to(point) > lock_range or not _can_see_target(point):
 			continue
-		var gap := (_camera.unproject_position(point).x - current.x) * side
-		# A switch must move at least 3 % of the viewport width.
-		if gap > get_viewport().get_visible_rect().size.x * 0.03 and gap < best_gap:
+		var other := point - eye
+		other.y = 0.0
+		if other.length_squared() < 0.0001:
+			continue
+		# Positive is counter-clockwise from above: to the left of the current target.
+		var turn := atan2(toward.cross(other).y, toward.dot(other))
+		var rightward := -turn * side
+		if rightward > deg_to_rad(2.0) and rightward < deg_to_rad(150.0) and rightward < best_turn:
 			best = target
-			best_gap = gap
+			best_turn = rightward
 	if best == null:
 		return false
 	lock_target = best
 	_occlusion_time = 0.0
 	return true
+
+
+## The strongest right-stick deflection sideways among the connected pads (raw, no deadzone).
+func _right_stick_x() -> float:
+	var strongest := 0.0
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty():
+		pads = [0]
+	for pad in pads:
+		var value := Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X)
+		if absf(value) > absf(strongest):
+			strongest = value
+	return strongest
+
+
+## A marker on a living body that can be locked: shown, and its owner not dead.
+func _lockable(target: Marker3D) -> bool:
+	return target.is_visible_in_tree() and _alive(target)
+
+
+func _alive(target: Node) -> bool:
+	var body := target.get_parent()
+	var combat := body.get_node_or_null(^"Combat") if body != null else null
+	if combat == null:
+		return true
+	return combat.get("health") > 0.0 and combat.get("action") != &"dead"
+
+
+## After a kill: the nearest living foe in range that can be seen, wherever it stands; null when
+## there is none.
+func _nearest_target() -> Marker3D:
+	var hero: Vector3 = get_parent().global_position
+	var best: Marker3D
+	var best_distance := lock_range
+	for node in get_tree().get_nodes_in_group(&"lock_targets"):
+		var target := node as Marker3D
+		if target == null or not _lockable(target):
+			continue
+		var distance := hero.distance_to(target.global_position)
+		if distance < best_distance and _has_line_of_sight(global_position, target.global_position):
+			best = target
+			best_distance = distance
+	return best
 
 
 ## Best candidate by 0.70 x distance from screen centre (over the half viewport) + 0.30 x
@@ -221,7 +280,7 @@ func _find_target() -> Marker3D:
 	forward = forward.normalized()
 	for node in get_tree().get_nodes_in_group(&"lock_targets"):
 		var target := node as Marker3D
-		if target == null or not target.is_visible_in_tree():
+		if target == null or not _lockable(target):
 			continue
 		var point := target.global_position
 		var distance := hero.distance_to(point)

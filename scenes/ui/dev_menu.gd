@@ -273,6 +273,7 @@ func to_title() -> void:
 	close()
 	Engine.remove_meta(&"prologue_seen")
 	Engine.remove_meta(&"anxiety_spoken")
+	Engine.remove_meta(&"hero_weapon")
 	get_tree().change_scene_to_file(TITLE)
 
 

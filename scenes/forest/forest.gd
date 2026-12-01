@@ -9,7 +9,6 @@ const ForestArea = preload("res://scenes/forest/forest_area.gd")
 
 var fallen := false
 var _notice_time: float
-var _focus: ProgressBar
 
 @onready var _area: ForestArea = $Area
 @onready var _hero: Combatant = $Player/Combat
@@ -34,9 +33,10 @@ func _ready() -> void:
 	Music.attach_torches(_area)
 	_hero.defeated.connect(_on_defeated)
 	_hero.feedback.connect(_play_feedback)
-	_focus = HudUtil.add_focus_bar(_stamina)
 	FoeBars.install($Interface)
-	_hero.weapon_changed.connect(func(weapon: SoulsWeapon) -> void: _set_notice(HudUtil.weapon_notice(weapon), 2.0))
+	_hero.weapon_changed.connect(func(weapon: SoulsWeapon) -> void:
+		if weapon != null:
+			_set_notice(HudUtil.weapon_notice(weapon), 2.0))
 	_area.rested.connect(_on_rested)
 	_area.zone_changed.connect(func(_zone: StringName, title: String) -> void: _set_notice(title, 2.2))
 	_area.ambushed.connect(func(at: Vector3) -> void: _audio.play_cue(&"ambush", at, 1.0))
@@ -65,7 +65,6 @@ func _process(delta: float) -> void:
 	Music.set_intensity(2 if _area.engaged() and not fallen else 1)
 	_vitality.value = _hero.health
 	_stamina.value = _hero.stamina
-	_focus.value = _hero.focus
 	_group_status.text = _area.zone_title() + ("   /   BONFIRE LIT" if _area.bonfire_lit else "")
 	_notice_time = maxf(0.0, _notice_time - delta)
 	_notice.visible = _notice_time > 0.0

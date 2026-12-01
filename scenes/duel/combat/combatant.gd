@@ -169,11 +169,26 @@ func _ready() -> void:
 		equip(weapon)
 
 
+## Empty hands: no weapon, nothing to swing (the hero before he picks one, scenes/intro/
+## weapon_choice.gd). The rig keeps its last weapon's stance but shows nothing in the hand.
+func unarm() -> void:
+	weapon = null
+	light_attack = null
+	heavy_attack = null
+	combo_step = 0
+	var hand: Node3D = rig if rig != null else get_parent().get_node_or_null(^"Heading/Rig")
+	if hand != null and &"hand_empty" in hand:
+		hand.set(&"hand_empty", true)
+	weapon_changed.emit(null)
+
+
 func equip(next: SoulsWeapon) -> void:
 	weapon = next
 	light_attack = weapon.light(0)
 	heavy_attack = weapon.heavy
 	combo_step = 0
+	if rig != null and &"hand_empty" in rig:
+		rig.set(&"hand_empty", false)
 	if rig != null and rig.has_method(&"set_weapon"):
 		if rig.is_node_ready():
 			rig.set_weapon(weapon)

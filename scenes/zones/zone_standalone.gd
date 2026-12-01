@@ -10,7 +10,6 @@ const NoirLighting = preload("res://scenes/fx/noir_lighting.gd")
 
 var fallen := false
 var _notice_time: float
-var _focus: ProgressBar
 
 @onready var _area: Node3D = $Area
 @onready var _hero: Combatant = $Player/Combat
@@ -44,7 +43,6 @@ func _ready() -> void:
 	Music.attach_torches(_area)
 	_hero.defeated.connect(_on_defeated)
 	_hero.feedback.connect(_play_feedback)
-	_focus = HudUtil.add_focus_bar(_stamina)
 	FoeBars.install($Interface)
 	_set_notice(_area.title, 2.4)
 
@@ -69,7 +67,6 @@ func _process(delta: float) -> void:
 	Music.set_intensity(2 if _area.engaged() and not fallen else 1)
 	_vitality.value = _hero.health
 	_stamina.value = _hero.stamina
-	_focus.value = _hero.focus
 	_group_status.text = _area.title
 	_notice_time = maxf(0.0, _notice_time - delta)
 	_notice.visible = _notice_time > 0.0

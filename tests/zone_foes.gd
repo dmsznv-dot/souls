@@ -56,7 +56,39 @@ func _run() -> void:
 		_check(hits, "%s: every kind wounds a hero standing in reach %s" % [zone_name, results.map(func(r): return r.hits)])
 		if zone_name == &"barrows":
 			await _risen(zone)
+		if zone_name == &"hamlet":
+			await _no_walking_home(zone)
 	print("Zone foes: %d/%d checks passed." % [_checks - _failures, _checks])
+
+
+## A foe led far from its post does not walk home past a hero standing in plain view near it
+## (they used to turn round for their posts by the gate, the hero a metre away), and one that
+## loses him round a corner close by goes round to him.
+func _no_walking_home(zone: Node3D) -> void:
+	_clear(zone)
+	await _ticks(3)
+	var spots: Array = SPOTS[&"hamlet"]
+	var hero_at := _ground(zone, spots[0])
+	hero.global_position = hero_at + Vector3(0, 0.05, 0)
+	var foe_local: Vector3 = zone.to_local(_ground(zone, spots[1]))
+	var d: Vector3 = zone.to_local(hero_at) - foe_local
+	var foe: CharacterBody3D = zone.spawn_foe(&"husk", foe_local + Vector3(0, 0.05, 0), atan2(-d.x, -d.z))
+	foe.ai_enabled = true
+	for tick in 120:
+		await physics_frame
+		if foe.is_engaged():
+			break
+	# Its post, as if it had chased him here from the far end of the hamlet.
+	foe.set("_post", foe.global_position + Vector3(0, 0, 40.0))
+	var gave_up := false
+	for tick in 300:
+		await physics_frame
+		if foe.mode != foe.Mode.HUNT:
+			gave_up = true
+	_check(not gave_up and foe.global_position.distance_to(hero.global_position) < 4.0,
+			"40 m from its post, a husk keeps fighting the hero in front of it (%.1f m off)" % foe.global_position.distance_to(hero.global_position))
+	foe.queue_free()
+	await _ticks(3)
 	quit(0 if _failures == 0 else 1)
 
 

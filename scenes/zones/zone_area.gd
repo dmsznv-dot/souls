@@ -364,7 +364,9 @@ func spawn_foe(kind: StringName, at: Vector3, yaw: float, tint := Color(0, 0, 0,
 	var foe: CharacterBody3D = load(ENEMY_SCENES[kind]).instantiate()
 	foe.player = player
 	foe.ai_enabled = active
-	foe.leash = 14.0
+	# A zone foe follows the hero well away from where it stood (and never goes home while he is
+	# in plain sight near it, scenes/duel/guard.gd NEAR_HERO).
+	foe.leash = 24.0
 	foe.notice_distance = 9.0
 	# Placed before it enters the tree: a foe takes its post (the leash's centre) on _ready.
 	foe.position = at

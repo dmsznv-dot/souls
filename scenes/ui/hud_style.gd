@@ -15,6 +15,7 @@ const BARS := {
 	&"Stamina": [Color(0.36, 0.66, 0.42), 10],
 	&"Focus": [Color(0.44, 0.42, 0.88), 8],
 	&"GuardHP": [Color(0.7, 0.16, 0.14), 14],
+	&"BossHP": [Color(0.7, 0.16, 0.14), 14],
 	&"OpponentHealth": [Color(0.7, 0.16, 0.14), 12],
 	&"Posture": [Color(0.86, 0.62, 0.28), 8],
 }

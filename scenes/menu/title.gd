@@ -319,6 +319,7 @@ func wake() -> void:
 	_cursor.visible = false
 	Engine.remove_meta(&"prologue_seen")
 	Engine.remove_meta(&"anxiety_spoken")
+	Engine.remove_meta(&"hero_weapon")
 	var fade := create_tween()
 	fade.tween_property(_veil, ^"color:a", 1.0, 1.2).set_trans(Tween.TRANS_SINE)
 	await fade.finished

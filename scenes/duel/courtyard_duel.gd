@@ -14,7 +14,6 @@ var outcome: StringName
 var _debug_enabled: bool
 var _notice_time: float
 var _reset_requested: bool
-var _focus: ProgressBar
 
 @onready var _hero: Combatant = $Player/Combat
 @onready var _guard: Combatant = $Guard/Combat
@@ -47,11 +46,12 @@ func _ready() -> void:
 	if _gate_prompt != null:
 		preload("res://scenes/ui/screen_prompt.gd").adopt(_gate_prompt, 24, 18.0)
 	Music.attach_torches(self)
-	_focus = HudUtil.add_focus_bar(_stamina)
 	# The duel opponent and the Gatekeeper keep the large bar at the top of the screen.
 	$Guard.set_meta(&"boss_bar", true)
 	FoeBars.install($Interface)
-	_hero.weapon_changed.connect(func(weapon: SoulsWeapon) -> void: _show_notice(HudUtil.weapon_notice(weapon), 2.2))
+	_hero.weapon_changed.connect(func(weapon: SoulsWeapon) -> void:
+		if weapon != null:
+			_show_notice(HudUtil.weapon_notice(weapon), 2.2))
 	if not post_victory_path.is_empty():
 		$Guard.phase_changed.connect(_on_boss_phase)
 		$Interface/GuardMeters/Caption.text = "THE ASH GATEKEEPER"
@@ -62,7 +62,6 @@ func _process(delta: float) -> void:
 	_update_music()
 	_player_hp.value = _hero.health
 	_stamina.value = _hero.stamina
-	_focus.value = _hero.focus
 	_guard_hp.value = _guard.health
 	_posture.value = _guard.posture
 	_notice_time = maxf(0.0, _notice_time - delta)

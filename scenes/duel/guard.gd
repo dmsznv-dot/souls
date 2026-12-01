@@ -32,6 +32,10 @@ const PACK_FALL := 14.0
 ## without seeing him.
 const HUNT_SIGHT := 14.0
 const HUNT_GIVE_UP := 10.0
+## Within this many metres, a hero in plain sight holds a foe however far it is from its post.
+const NEAR_HERO := 10.0
+## Within this many metres a hunting foe tracks the hero even out of sight (by the navmesh).
+const TRACK_RADIUS := 16.0
 
 signal phase_changed(phase: int)
 signal noticed
@@ -651,15 +655,27 @@ func _think(delta: float) -> Vector3:
 	var reach := maxf(notice_distance * 1.6, HUNT_SIGHT) if mode == Mode.HUNT else notice_distance
 	var sees := _visible and distance <= reach and (in_cone or mode == Mode.HUNT or alert)
 	var player_from_post := player.global_position.distance_to(_post)
+	# The hero in plain sight and close: no foe walks home past him, whatever its post. (Going
+	# home on the leash alone sent foes off to their posts by the gate while the hero stood a
+	# metre away, and they would not turn back until he came near their post.)
+	var near_hero := _visible and distance < maxf(notice_distance, NEAR_HERO)
 	match mode:
 		Mode.IDLE, Mode.RETURN, Mode.SEARCH:
-			# Hysteresis: a foe heading home only turns back once the player is inside its leash.
-			if (sees or heard) and (boss_enabled or mode != Mode.RETURN or player_from_post < leash * 0.85):
+			# Hysteresis: a foe heading home only turns back once the player is inside its leash,
+			# or right in front of it.
+			if (sees or heard) and (boss_enabled or mode != Mode.RETURN or player_from_post < leash * 0.85 or near_hero):
 				_engage()
 			else:
 				debug_branch = &"wander"
 				return _wander(delta)
-	if sees:
+	if mode == Mode.HUNT and not sees and distance < TRACK_RADIUS and pursuit_speed > 0.1:
+		# Close by, a hunting foe keeps track of the hero by ear round a corner, a cart or a
+		# grave: it goes round to him by the navmesh instead of standing where it last saw him
+		# and giving up. Blows still need him in plain sight.
+		_sighted = player.global_position
+		_last_seen = player.global_position
+		_lost_time = 0.0
+	elif sees:
 		_last_seen = _sighted
 		_lost_time = 0.0
 	else:
@@ -679,7 +695,7 @@ func _think(delta: float) -> Vector3:
 				voice.say(&"search")
 			_forget_fight()
 			return Vector3.ZERO
-	if not boss_enabled and global_position.distance_to(_post) > leash and player_from_post > leash * 0.9:
+	if not boss_enabled and global_position.distance_to(_post) > leash and player_from_post > leash * 0.9 and not near_hero:
 		mode = Mode.RETURN
 		_hunt_ended_at = _tick / 60.0
 		_forget_fight()
@@ -1491,7 +1507,9 @@ func _commit(delta: float, distance: float, offset: Vector3) -> Vector3:
 	if not have and distance <= ring + 0.35:
 		debug_branch = &"wait_token"
 		_face(_known, delta)
-		if distance < ring - 0.25:
+		# Waiting, it stands its ground and only gives way when right on top of the hero:
+		# backing off at every step he took walked the queue off to the walls.
+		if distance < 1.6:
 			var away := -offset.normalized()
 			return away * pursuit_speed * 0.5 if _probe(away, 0.5) else Vector3.ZERO
 		if int(entry.cost) < 2 and _profile.can_reposition and _tick - _intent_since > 30 and _plan_side(offset):

@@ -97,6 +97,13 @@ func _test_belfry() -> void:
 	player.global_position = area.to_global(area.ARENA + Vector3(0, 0.05, 6.0))
 	await _ticks(10)
 	_check(area.wave == 0 and area.wave_left() >= 4, "with it fallen, the first wave comes (%d foes)" % area.wave_left())
+	# They climb out of the ground one after another, not all at once in front of him.
+	var rising := 0
+	for foe: Node in area.enemies():
+		var rig := foe.get_node_or_null(^"Heading/Rig") as Node3D
+		if rig != null and (not rig.visible or rig.position.y < -0.3) and not foe.get("ai_enabled"):
+			rising += 1
+	_check(rising >= 2, "the wave climbs out of the ground in turn (%d still below)" % rising)
 	# The waves keep to the Proving: lured to the stair, they stop at its head and do not go home.
 	player.global_position = area.to_global(area.ARENA + Vector3(0, -1.6, area.ARENA_HALF + 4.5))
 	await _ticks(300)
@@ -138,6 +145,8 @@ func _test_belfry() -> void:
 			"the plate rises with the hero on it and docks into the Summit (%.1f m up)" % height)
 	var double: Node = area.double
 	_check(is_instance_valid(double) and area.fight and double.get("ai_enabled"), "the double waits there and the fight begins")
+	_check(double.has_meta(&"top_bar") and double.find_child("DoubleCrown", true, false) is OmniLight3D
+			and double.find_child("DoubleFeet", true, false) is OmniLight3D, "the double is lit red from above and below and has the boss bar")
 	var combat: Node = double.get_node("Combat")
 	_check(combat.max_health * (combat.lives + 1) >= 900.0, "the double has three health bars (%.0f each)" % combat.max_health)
 	player.global_position = double.global_position + Vector3(0, 0.05, 1.5)

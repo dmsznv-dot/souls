@@ -18,6 +18,11 @@ const EDGE := Color(0.95, 0.88, 0.7, 0.9)
 ## id -> [shown health fraction for the chip, seconds since last damage, last health, seen, sight timer]
 var _state: Dictionary = {}
 var _bars: Array = []
+## The top bar of a zone's boss (a foe with the "top_bar" meta: the Grown-Together, the double),
+## shown while it fights; the court's Gatekeeper has the scene's own.
+var _boss_box: VBoxContainer
+var _boss_name: Label
+var _boss_bar: ProgressBar
 
 
 static func install(parent: Node) -> Control:
@@ -43,9 +48,10 @@ func _process(delta: float) -> void:
 	if rig != null and is_instance_valid(rig.lock_target):
 		lock = rig.lock_target
 	var alive := {}
+	_show_boss()
 	for foe in get_tree().get_nodes_in_group(&"foes"):
 		var combat := foe.get_node_or_null(^"Combat")
-		if combat == null or bool(foe.get(&"boss_enabled")) or foe.has_meta(&"boss_bar"):
+		if combat == null or bool(foe.get(&"boss_enabled")) or foe.has_meta(&"boss_bar") or foe.has_meta(&"top_bar"):
 			continue
 		var id: int = foe.get_instance_id()
 		alive[id] = true
@@ -85,6 +91,54 @@ func _process(delta: float) -> void:
 		if not alive.has(id):
 			_state.erase(id)
 	queue_redraw()
+
+
+## The boss's name over a wide bar at the top centre, while a "top_bar" foe is alive and
+## fighting (or was struck in the last seconds).
+func _show_boss() -> void:
+	var shown: Node = null
+	for foe in get_tree().get_nodes_in_group(&"foes"):
+		if not foe.has_meta(&"top_bar"):
+			continue
+		var combat := foe.get_node_or_null(^"Combat")
+		if combat == null or combat.health <= 0.0:
+			continue
+		var fighting: bool = (foe.has_method(&"is_engaged") and foe.is_engaged()) or combat.health < combat.max_health
+		if fighting and foe.is_visible_in_tree():
+			shown = foe
+			break
+	if shown == null:
+		if _boss_box != null:
+			_boss_box.visible = false
+		return
+	if _boss_box == null:
+		_boss_box = VBoxContainer.new()
+		_boss_box.name = "BossMeters"
+		_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_boss_box.anchor_left = 0.5
+		_boss_box.anchor_right = 0.5
+		_boss_box.offset_left = -240.0
+		_boss_box.offset_right = 240.0
+		_boss_box.offset_top = 32.0
+		_boss_box.add_theme_constant_override(&"separation", 6)
+		add_child(_boss_box)
+		_boss_name = Label.new()
+		_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_boss_name.add_theme_font_size_override(&"font_size", 16)
+		_boss_name.add_theme_color_override(&"font_color", Color(0.96, 0.91, 0.81))
+		_boss_name.add_theme_color_override(&"font_outline_color", Color(0.03, 0.02, 0.04))
+		_boss_name.add_theme_constant_override(&"outline_size", 6)
+		_boss_box.add_child(_boss_name)
+		_boss_bar = ProgressBar.new()
+		_boss_bar.name = "BossHP"
+		_boss_bar.show_percentage = false
+		_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_boss_box.add_child(_boss_bar)
+	var combat := shown.get_node("Combat")
+	_boss_box.visible = true
+	_boss_name.text = String(shown.get(&"title"))
+	_boss_bar.max_value = combat.max_health
+	_boss_bar.value = combat.health
 
 
 func _draw() -> void:

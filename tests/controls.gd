@@ -51,6 +51,8 @@ func _test_map() -> void:
 	_check(_buttons(&"interact") == [JOY_BUTTON_X] and _keys(&"interact") == [KEY_E], "interact on X / □ and E")
 	_check(_buttons(&"rise") == [JOY_BUTTON_A] and _keys(&"rise") == [KEY_T], "rise after a death on A / ✕ and T")
 	_check(_buttons(&"restart_duel").is_empty(), "Start no longer restarts: it opens the pause")
+	_check(_buttons(&"ui_accept") == [JOY_BUTTON_A] and _buttons(&"ui_cancel") == [JOY_BUTTON_B],
+			"menus confirm on A / ✕ and back out on B / ○")
 	var font := load("res://assets/fonts/tiny5.ttf") as FontFile
 	_check(font != null and [0x2715, 0x25CB, 0x25B3, 0x25A1].all(func(c: int) -> bool: return font.has_char(c)),
 			"Tiny5 carries ✕ ○ △ □")

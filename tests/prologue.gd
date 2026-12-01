@@ -19,6 +19,7 @@ func _run() -> void:
 	Engine.set_meta(&"prologue_in_tests", true)
 	Engine.remove_meta(&"prologue_seen")
 	Engine.remove_meta(&"anxiety_spoken")
+	Engine.remove_meta(&"hero_weapon")
 	change_scene_to_file(COURT)
 	await scene_changed
 	await physics_frame
@@ -67,13 +68,67 @@ func _run() -> void:
 	_check(prologue.can_talk(), "the hero can speak to Anxiety")
 	var jolts := [0]
 	prologue.speech.accent.connect(func() -> void: jolts[0] += 1)
+	var hero_combat := hero.get_node("Combat")
+	var held: Node3D = hero.get_node("Heading/Rig").get("_weapon_root")
+	_check(hero_combat.weapon == null and hero.weapons.is_empty() and (held == null or not held.visible),
+			"he woke with empty hands (%s, %d, %s)" % [hero_combat.weapon, hero.weapons.size(), held.visible if held else null])
 	prologue.talk()
 	deadline = Time.get_ticks_msec() + 45000
+	while Time.get_ticks_msec() < deadline and prologue.choice == null:
+		await process_frame
+	var choice: CanvasLayer = prologue.choice
+	_check(choice != null and choice.cards.size() == 4 and not guard.visible and not is_instance_valid(prologue.anxiety),
+			"after the talk, with Anxiety gone, four weapons are offered and the Gatekeeper has not come")
+	await process_frame
+	_check(root.get_viewport().gui_get_focus_owner() == choice.cards[0], "the first card has the focus")
+	var ports := choice.find_children("*", "SubViewport", true, false)
+	var turning := ports.size() == 4
+	for port in ports:
+		turning = turning and port.own_world_3d and not port.find_children("*", "MeshInstance3D", true, false).is_empty()
+	var links: Array = choice.get("_links")
+	var written := links.size() == 4
+	for list: Node in links:
+		written = written and list.get_child_count() == 6
+	_check(turning and written, "each frame turns its weapon in a world of its own and lists three links")
+	# Meanwhile Anxiety has come apart: its pieces lie in a heap by the stone, on the ground, still.
+	var stone: Node3D = court.find_child("AnxietySeat", true, false)
+	var heap := 0
+	var sunk := 0
+	var moving := 0
+	# Settled within a few seconds (a last piece may still be rolling to rest at two).
+	for attempt in 4:
+		for i in 60:
+			await physics_frame
+		heap = 0
+		sunk = 0
+		moving = 0
+		for piece in prologue.bones:
+			if not is_instance_valid(piece):
+				continue
+			if piece.global_position.distance_to(stone.global_position) < 2.2:
+				heap += 1
+			if piece.global_position.y < stone.global_position.y - 0.3:
+				sunk += 1
+			if not piece.freeze and piece.linear_velocity.length() > 0.2:
+				moving += 1
+		if attempt >= 1 and moving == 0:
+			break
+	_check(prologue.bones.size() >= 12 and heap >= prologue.bones.size() * 0.8 and sunk == 0 and moving == 0,
+			"Anxiety fell apart into a still heap of %d pieces by the stone (%d near, %d sunk, %d moving)" % [prologue.bones.size(), heap, sunk, moving])
+	choice.choose(2)
+	await physics_frame
+	await physics_frame
+	var rig := guard.get_node("Heading/Rig") as Node3D
+	_check(hero_combat.weapon != null and hero_combat.weapon.resource_path.ends_with("greatsword.tres") and hero.weapons.size() == 1
+			and Engine.get_meta(&"hero_weapon", "").ends_with("greatsword.tres"), "the greatsword is taken and kept for the run")
+	_check(prologue.phase == &"rising" and guard.visible and not guard.ai_enabled and rig.position.y < -1.0,
+			"the Gatekeeper begins to climb out of the ground (%s, %.1f m down)" % [prologue.phase, rig.position.y])
+	deadline = Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < deadline and prologue.phase != &"done":
 		await process_frame
 	await physics_frame
-	_check(prologue.phase == &"done" and not is_instance_valid(prologue.anxiety) and guard.visible and guard.ai_enabled,
-			"after the talk Anxiety is gone and the Gatekeeper stands ready")
+	_check(prologue.phase == &"done" and absf(rig.position.y) < 0.01 and guard.visible and guard.ai_enabled,
+			"once up, the Gatekeeper stands ready")
 	var parsed: Array = prologue.speech._parse("Ничего не выйдет! *Опомнись!*")
 	var styles: PackedInt32Array = parsed[1]
 	_check(parsed[0] == "Ничего не выйдет! Опомнись!" and styles[0] == 1 and styles[16] == 1 and styles[18] == 2 and styles[-1] == 2
@@ -84,24 +139,7 @@ func _run() -> void:
 			"Anxiety snaps in its irritated voice and the stressed word lands with a jolt (%d)" % jolts[0])
 	_check(prologue.ANXIETY_LINES.size() == 5 and prologue.speech.get("_banks").has("anxiety/nervous") and prologue.speech.get("_banks").has("anxiety/resigned"),
 			"Anxiety's five lines are voiced, nerves and resignation among them")
-	# It came apart: its pieces lie in a heap by the stone, on the ground, still.
-	for i in 200:
-		await physics_frame
 	var seat: Node3D = court.find_child("AnxietySeat", true, false)
-	var heap := 0
-	var sunk := 0
-	var moving := 0
-	for piece: RigidBody3D in prologue.bones:
-		if not is_instance_valid(piece):
-			continue
-		if piece.global_position.distance_to(seat.global_position) < 2.2:
-			heap += 1
-		if piece.global_position.y < seat.global_position.y - 0.3:
-			sunk += 1
-		if not piece.freeze and piece.linear_velocity.length() > 0.2:
-			moving += 1
-	_check(prologue.bones.size() >= 12 and heap >= prologue.bones.size() * 0.8 and sunk == 0 and moving == 0,
-			"Anxiety fell apart into a still heap of %d pieces by the stone (%d near, %d sunk, %d moving)" % [prologue.bones.size(), heap, sunk, moving])
 	for i in 600:
 		if _gone(prologue.bones):
 			break

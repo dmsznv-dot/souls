@@ -673,6 +673,14 @@ func _double_sided(source: StandardMaterial3D) -> StandardMaterial3D:
 	return mat
 
 ## Rebuilds the held weapon. Grip along hand local -Z; the right hand closes below the guard.
+## Nothing in the hand (the hero before he picks a weapon): the weapon is built but not shown.
+var hand_empty := false:
+	set(value):
+		hand_empty = value
+		if _weapon_root != null:
+			_weapon_root.visible = not value
+
+
 func set_weapon(next: SoulsWeapon) -> void:
 	weapon = next
 	if _weapon_root != null:
@@ -683,6 +691,7 @@ func set_weapon(next: SoulsWeapon) -> void:
 	_weapon_root.name = "Weapon"
 	skeleton.get_node("HandR").add_child(_weapon_root)
 	_weapon_root.position = Vector3(0, -.035, 0)
+	_weapon_root.visible = not hand_empty
 	var length := weapon.blade_length
 	var guard := 0.0
 	var along_fingers := false

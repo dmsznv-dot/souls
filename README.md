@@ -14,7 +14,7 @@ The road tells its own story on the way: a patrol's old post with a rag in the w
 
 A benchmark run (`tools/bench/bench.tscn`, open it and Run Current Scene) walks the whole route without input and reports frame times per stretch; what keeps frames even (paced building, background loading, shader warm-up, zones built on approach and freed behind) is in [Performance](docs/performance.md). How foes perceive, choose and move (tactics profiles per role, one reaction per seen cue, planned retreats, checked leaps and sweeps, the Director's reservations) is in [Enemy AI](docs/enemy-ai.md).
 
-The hero is an armoured skeleton carrying six very different weapons. Hits come from the weapon itself: the striking edge is swept between physics steps and tested against each body, so a short blade misses where a greatsword connects. Movement has weight: rolls burst, carry and land in a crouch, a reversal at a run skids before pushing off, falls land hard, and foes accelerate, brake and turn at their own rates.
+The hero is an armoured skeleton who wakes empty-handed and, after the talk with Anxiety at the court fire, takes one of four very different weapons (classic sword, fast sword, greatsword, maul) from four gilded frames, each turning its weapon and listing its speed, strength and links; the Gatekeeper then climbs slowly out of the ground. The choice holds for the run. Hits come from the weapon itself: the striking edge is swept between physics steps and tested against each body, so a short blade misses where a greatsword connects. Movement has weight: rolls burst, carry and land in a crouch, a reversal at a run skids before pushing off, falls land hard, and foes accelerate, brake and turn at their own rates.
 
 Blows land with weight. Every body has poise: a light cut staggers a husk, a quick string or a heavy blow breaks a brute's, and heavy blows that break it knock the body off its feet (bosses stand firm). Breaking a foe's posture leaves it dazed for nearly two seconds, and the next blow is a critical. Hits from the flank and from behind deal more damage and poise for every weapon. Plate rings and throws sparks, bone cracks, flesh and hide thud with dark spatter. Actions need half their stamina cost; run the bar dry and regeneration stalls, then crawls until a third is back. Bosses and brutes stand winded for a moment after their strings and heavy swings: that is your window. Ordinary foes show a thin health bar over their heads once they fight or bleed; the large bar at the top belongs to bosses.
 
@@ -63,11 +63,10 @@ Heavy attacks deal more posture damage. A frontal parry interrupts a melee attac
 | Gatebreaker Greatsword | 9 kg | Slow, huge, slash | Hyper armour; hold heavy to charge up to +60 % |
 | Bone Shiv | 0.8 kg | Fastest, short, pierce | Three-cut flurry, lunging pounce, x2.5 to the back |
 | Bellbreaker | 11 kg | Slowest, impact, a head as broad as the chest | Crushes guards; heavy slams a shockwave |
-| Ember Staff | 2 kg | Magic | Spends focus on homing ember bolts and an ash nova; bonks without focus |
 
 Every melee weapon has a finisher (heavy straight after a light), a running attack (light while sprinting: a leap that grows out of the run), a jump attack (light or heavy in the air) and, but the maul, a rolling attack (light during or just after a roll: rising out of it): see [Movesets](docs/movesets.md).
 
-Foes take more or less damage from slash, pierce, impact and magic depending on their armour. Hold the heavy button to charge weapons that allow it; the blue bar is focus and refills slowly.
+Foes take more or less damage from slash, pierce, impact and magic depending on their armour. Hold the heavy button to charge weapons that allow it.
 
 Out of a fight the greatsword and the maul rest on the shoulder; locking on, guarding or attacking brings them into the two-handed stance. Weapons live in `scenes/combat/weapons/` as `SoulsWeapon` resources: blade length, grip, mass and the light chain and heavy attack. Attack resources expose timing, damage, posture, AI engagement distance, impact weight and the chain and roll-cancel points in the Inspector. Sword arms follow authored blade paths (`SWINGS` in `scenes/characters/duelist_rig.gd`) through two-bone IK, so the edge crosses the space in front of the body while hits can land.
 

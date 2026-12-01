@@ -158,6 +158,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			break
 
 
+## Takes up one weapon as the only one carried (the choice at the court's fire).
+func arm(weapon: SoulsWeapon) -> void:
+	weapons = [weapon]
+	_weapon_index = 0
+	_combat.equip(weapon)
+	commands.clear()
+
+
+## Empty-handed: rolls and jumps, no blows.
+func disarm() -> void:
+	weapons = []
+	_weapon_index = 0
+	_combat.unarm()
+	commands.clear()
+
+
 ## Weapon changes only from a free state; a successful change clears queued commands.
 func cycle_weapon() -> bool:
 	if weapons.size() < 2 or _combat.action != &"" or _combat.contact_frozen:
@@ -523,7 +539,8 @@ func _combat_step(direction: Vector3, tick: int, delta: float) -> void:
 	if not _affordable(command, direction):
 		if free:
 			# Permanently impossible from here (no stamina, overloaded, airborne): drop it.
-			if command != &"use_item":
+			# Nothing to say about a flask that is empty or a blow with empty hands.
+			if command != &"use_item" and _combat.weapon != null:
 				_combat.emit_refusal(command)
 			commands.clear()
 		return

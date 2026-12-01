@@ -22,15 +22,25 @@ const Speech = preload("res://scenes/ui/speech.gd")
 const ShaderWarmup = preload("res://scenes/fx/shader_warmup.gd")
 const FireWatch = preload("res://scenes/intro/fire_watch.gd")
 const BoneCollapse = preload("res://scenes/intro/bone_collapse.gd")
+const WeaponChoice = preload("res://scenes/intro/weapon_choice.gd")
+const FLASK_SLOT = preload("res://scenes/ui/flask_slot.gd")
 const RIG := preload("res://scenes/characters/duelist_rig.tscn")
+## What a hero carries when a run somehow skipped the choice.
+const DEFAULT_WEAPON := "res://scenes/combat/weapons/longsword.tres"
+## The Gatekeeper climbs out of the ground this slowly, from this deep.
+const GUARD_RISE := 4.5
+const GUARD_DEPTH := 2.6
 
 ## The only layer the opening camera draws: the hero's body in the black.
 const HERO_LAYER := 1 << 18
-## Off the Gatekeeper's ring (about 4.8 m round the court's middle): left of it and behind, seen
-## from the gate, so the fight never runs through the fire.
-const BONFIRE := Vector3(-5.0, 0.0, 4.4)
-const HERO_LIES := Vector3(-5.0, 0.0, 7.1)
-const ANXIETY_SEAT := Vector3(-3.25, 0.0, 3.7)
+## In the middle of the forecourt behind the yard (scenes/expedition/court_extension.gd): the
+## hero wakes by the fire, walks up through the old parapet's gap and meets the Gatekeeper in
+## his ring by the gate.
+const BONFIRE := Vector3(0.0, 0.0, 19.0)
+const HERO_LIES := Vector3(0.0, 0.0, 21.7)
+const ANXIETY_SEAT := Vector3(1.75, 0.0, 18.3)
+## Where a retry stands the hero: beside the fire, facing the yard.
+const HERO_RISES := Vector3(-1.2, 0.0, 21.0)
 ## The approach: from this far off to this near, over this long.
 const FAR := 70.0
 const NEAR := 3.0
@@ -66,6 +76,9 @@ var guard: CharacterBody3D
 var speech: Speech
 var anxiety: Node3D
 var phase := &"setup"
+## The weapon choice while it is on screen.
+var choice: CanvasLayer
+var _watching_slot := false
 var _anxiety_rig: Node3D
 var _hero_rig: Node3D
 var _camera: Camera3D
@@ -107,11 +120,26 @@ func setup(court_node: Node3D) -> void:
 	_build_bonfire()
 	_build_seat()
 	var spoken: bool = Engine.get_meta(&"anxiety_spoken", false)
+	# The hero wakes empty-handed; the weapon taken at the fire stays his for the run.
+	var taken: String = Engine.get_meta(&"hero_weapon", "")
+	if not taken.is_empty():
+		hero.arm(load(taken))
+	elif not spoken:
+		hero.disarm()
+	else:
+		hero.arm(load(DEFAULT_WEAPON))
 	if not spoken:
 		_hide_guard(true)
 		_seat_anxiety()
 	if Engine.get_meta(&"prologue_seen", false):
 		phase = &"bonfire" if not spoken else &"done"
+		# A retry: up by the fire again, the yard and its Gatekeeper ahead.
+		hero.global_position = court.to_global(HERO_RISES) + Vector3(0, 0.03, 0)
+		(hero.get_node("Heading") as Node3D).global_rotation.y = 0.0
+		var rig := hero.get_node_or_null(^"CameraRig") as Node3D
+		if rig != null:
+			rig.rotation.y = 0.0
+		hero.reset_physics_interpolation()
 		return
 	_start_intro()
 
@@ -126,6 +154,14 @@ func _start_intro() -> void:
 	hero.set("can_fight", false)
 	hero.set_physics_process(false)
 	(hero.get_node("Heading") as Node3D).global_rotation.y = 0.0
+	# The game's camera goes behind him now, looking up the forecourt to the yard: the opening's
+	# camera hands over to it at the end, and it must be where he lies, not where the scene
+	# first put him (a flight through the walls to the yard's far side, then a jump).
+	var orbit := hero.get_node_or_null(^"CameraRig") as Node3D
+	if orbit != null:
+		orbit.rotation.y = 0.0
+		if orbit.has_method(&"snap"):
+			orbit.snap()
 	_mark_hero(hero)
 	_game_camera = court.get_viewport().get_camera_3d()
 	# While the screen is black: the court drawn all around where he will stand (reads the game
@@ -212,6 +248,11 @@ func _speak_intro() -> void:
 ## the whole world, the same camera, laid over the black and brought up).
 func _dissolve() -> void:
 	phase = &"dissolve"
+	# Skipped early: the camera settles near him first, so the court still comes up round him.
+	if _clock < APPROACH:
+		var settle := court.create_tween()
+		settle.tween_method(_place_camera, clampf(_clock / APPROACH, 0.0, 1.0), 1.0, 1.2).set_trans(Tween.TRANS_SINE)
+		await settle.finished
 	var port := _port
 	port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_port_camera.global_transform = _camera.global_transform
@@ -462,13 +503,67 @@ func talk() -> void:
 		fx.dust(anxiety.global_position + Vector3(0, 0.6, 0), 18, 0.5)
 	_collapse()
 	await court.get_tree().create_timer(1.6, false).timeout
-	if fx != null:
-		fx.dust(guard.global_position, 30)
-		fx.shockwave(guard.global_position + Vector3.UP * 0.1, 1.2)
-	_hide_guard(false)
+	# Empty hands: a weapon is taken at the fire before anything else.
+	await _choose_weapon()
+	await _raise_guard()
 	hero.set("can_fight", true)
 	phase = &"done"
 	talk_done.emit()
+
+
+## The four weapons on offer (scenes/intro/weapon_choice.gd); the hero stands still meanwhile.
+func _choose_weapon() -> void:
+	phase = &"choose"
+	hero.set_physics_process(false)
+	hero.velocity = Vector3.ZERO
+	var mouse_before := Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# No pause over the choice: Enter takes a card here.
+	court.add_to_group(&"no_pause")
+	choice = WeaponChoice.new()
+	court.add_child(choice)
+	var weapon: SoulsWeapon = await choice.chosen
+	choice = null
+	court.remove_from_group(&"no_pause")
+	Input.mouse_mode = mouse_before
+	hero.arm(weapon)
+	Engine.set_meta(&"hero_weapon", weapon.resource_path)
+	hero.set_physics_process(true)
+
+
+## The Gatekeeper climbs out of the ground at his post: dust and the ground shaking as his body
+## comes up over a few seconds; he can be struck, locked and fights only once he stands.
+func _raise_guard() -> void:
+	phase = &"rising"
+	var rig := guard.get_node("Heading/Rig") as Node3D
+	guard.visible = true
+	guard.process_mode = Node.PROCESS_MODE_INHERIT
+	guard.set("ai_enabled", false)
+	(guard as CollisionObject3D).collision_layer = 0
+	var lock := guard.get_node_or_null(^"LockPoint") as Node3D
+	if lock != null:
+		lock.visible = false
+	rig.position.y = -GUARD_DEPTH
+	var fx := court.get_node_or_null(^"/root/RetroFX")
+	var camera := hero.get_node_or_null(^"CameraRig")
+	var tween := court.create_tween()
+	tween.tween_property(rig, ^"position:y", 0.0, GUARD_RISE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var clock := 0.0
+	while clock < GUARD_RISE:
+		if fx != null:
+			fx.dust(guard.global_position + Vector3.UP * 0.1, 14, 0.9)
+		if camera != null and camera.has_method(&"add_trauma"):
+			camera.add_trauma(0.12)
+		await court.get_tree().create_timer(0.5, false).timeout
+		clock += 0.5
+	if fx != null:
+		fx.shockwave(guard.global_position + Vector3.UP * 0.1, 1.2)
+	rig.position.y = 0.0
+	_hide_guard(false)
+	if lock != null:
+		lock.visible = true
+	if guard.has_method(&"hold_attacks"):
+		guard.hold_attacks(0.8)
 
 
 ## Anxiety comes apart like the skeleton it is: every piece of the body leaves its bone and falls
@@ -498,6 +593,16 @@ func _set_hud(on: bool) -> void:
 	var hud := court.get_node_or_null(^"Interface")
 	if hud is CanvasLayer:
 		(hud as CanvasLayer).visible = on
+	# The flask's slot is a layer of the hero's own (scenes/ui/flask_slot.gd).
+	var slot := hero.get_node_or_null(^"FlaskSlot") as CanvasLayer
+	if slot != null:
+		slot.visible = on
+	elif not on and not _watching_slot:
+		# Added a frame after the hero, and named only in its own _ready: know it by its script.
+		_watching_slot = true
+		hero.child_entered_tree.connect(func(node: Node) -> void:
+			if node.get_script() == FLASK_SLOT and phase in [&"intro", &"dissolve", &"rise"]:
+				(node as CanvasLayer).visible = false)
 	if on and not is_instance_valid(anxiety):
 		return
 	var meters := court.get_node_or_null(^"Interface/GuardMeters")

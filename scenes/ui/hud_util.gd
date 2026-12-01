@@ -2,18 +2,6 @@ extends RefCounted
 ## Small HUD helpers shared by the area controllers.
 
 
-## A focus (magic) bar styled like the stamina bar, inserted right after it.
-static func add_focus_bar(stamina: ProgressBar) -> ProgressBar:
-	var bar := stamina.duplicate() as ProgressBar
-	bar.name = "Focus"
-	bar.unique_name_in_owner = false
-	# Its look is set by name as it enters the tree (scenes/ui/hud_style.gd).
-	bar.custom_minimum_size.y = 8
-	bar.accessibility_name = "Focus"
-	stamina.add_sibling(bar)
-	return bar
-
-
 static func weapon_notice(weapon: SoulsWeapon) -> String:
 	return weapon.display_name + ("  ·  " + weapon.hint if not weapon.hint.is_empty() else "")
 

@@ -52,7 +52,9 @@ func _test_solver() -> void:
 		"near-equal moves vary, far-behind ones are not drawn, and one seed replays the same picks")
 
 
-## A1: what is behind a wall is not known; the foe goes where it last saw the player.
+## A1: a hunting foe does not lose a hero who ducks behind a pier a few metres off: within
+## TRACK_RADIUS it keeps track of him by ear and goes round to him (it still cannot strike
+## without seeing him). Far beyond that it acts on where it last saw him.
 func _test_last_seen() -> void:
 	await _arena()
 	_hero.global_position = Vector3(-3.0, 0.02, 1.5)
@@ -63,8 +65,8 @@ func _test_last_seen() -> void:
 	# Behind the west pier, out of its line of sight.
 	_hero.global_position = Vector3(-8.1, 0.02, -2.2)
 	await _ticks(40)
-	_check(husk._known.distance_to(seen_at) < 1.0 and husk._known.distance_to(_hero.global_position) > 3.0,
-		"out of sight it acts on where it last saw the player, not where the player went")
+	_check(husk.mode == husk.Mode.HUNT and husk._known.distance_to(_hero.global_position) < 1.0 and seen_at.distance_to(_hero.global_position) > 3.0,
+		"out of sight but close, it keeps after the hero, not the spot it last saw him")
 
 
 ## A2: a swing is one cue: one reaction draw, after the foe's own reaction time; a swing

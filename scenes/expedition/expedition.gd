@@ -11,6 +11,7 @@ const ShaderWarmup = preload("res://scenes/fx/shader_warmup.gd")
 const EclipsePortal = preload("res://scenes/expedition/eclipse_portal.gd")
 const GrownRig = preload("res://scenes/characters/grown_rig.gd")
 const CourtPrologue = preload("res://scenes/intro/court_prologue.gd")
+const CourtExtension = preload("res://scenes/expedition/court_extension.gd")
 ## The Thornwood lies far from the court; only the eclipse ring leads there.
 const FOREST_OFFSET := Vector3(600.0, 0.0, 0.0)
 const OuterRuins = preload("res://scenes/expedition/outer_ruins.gd")
@@ -39,6 +40,8 @@ var _warm_keep: Array[Node3D] = []
 
 
 func _ready() -> void:
+	# The forecourt behind the yard (the bonfire's), built before the court's lighting pass.
+	CourtExtension.build(self)
 	super()
 	# The opening and the bonfire with Anxiety (scenes/intro/court_prologue.gd).
 	if CourtPrologue.wanted():

@@ -177,8 +177,8 @@ func _summit(rock: Material) -> void:
 		fire.name = "SummitFire%d" % k
 		fire.palette = &"blood"
 		fire.size = 1.5
-		fire.light_energy = 8.0
-		fire.light_range = 12.0
+		fire.light_energy = 12.0
+		fire.light_range = 16.0
 		fire.lit = false
 		_content.add_child(fire)
 		fire.position = at + Vector3(0, 2.2 + 0.9, 0)
@@ -396,8 +396,16 @@ func wave_left() -> int:
 		return foe != double and foe.get_node("Combat").health > 0.0).size()
 
 
+## A wave's foes climb out of the flagstones one after another (WAVE_STAGGER apart), each over
+## WAVE_RISE seconds in a cloud of dust, as graves raise the dead: out of reach, unlockable and
+## harmless until they stand.
+const WAVE_RISE := 1.6
+const WAVE_STAGGER := 0.45
+
+
 func _spawn_wave(index: int) -> void:
 	wave = index
+	var k := 0
 	for spec: Array in WAVES[index]:
 		var at := ARENA + Vector3(spec[1], 0.05, spec[2])
 		# Facing the platform's centre.
@@ -408,11 +416,47 @@ func _spawn_wave(index: int) -> void:
 			foe.leash = 60.0
 			foe.notice_distance = 30.0
 			foe.collision_mask |= WAVE_HOLD
-			var fx := get_node_or_null(^"/root/RetroFX")
-			if fx != null:
-				fx.dust(foe.global_position, 12)
-			if foe.has_method(&"rouse"):
-				foe.rouse.call_deferred()
+			_emerge(foe, WAVE_STAGGER * k)
+			k += 1
+
+
+func _emerge(foe: CharacterBody3D, delay: float) -> void:
+	var rig := foe.get_node(^"Heading/Rig") as Node3D
+	var lock := foe.get_node_or_null(^"LockPoint") as Node3D
+	var layer := foe.collision_layer
+	foe.ai_enabled = false
+	foe.collision_layer = 0
+	foe.remove_from_group(&"foes")
+	if lock != null:
+		lock.visible = false
+	rig.position.y = -2.0
+	rig.visible = false
+	var fx := get_node_or_null(^"/root/RetroFX")
+	if delay > 0.0:
+		await get_tree().create_timer(delay, false).timeout
+	if not is_instance_valid(foe):
+		return
+	rig.visible = true
+	if fx != null:
+		fx.dust(foe.global_position, 16, 0.8)
+	var tween := foe.create_tween()
+	tween.tween_property(rig, ^"position:y", 0.0, WAVE_RISE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await get_tree().create_timer(WAVE_RISE * 0.5, false).timeout
+	if fx != null and is_instance_valid(foe):
+		fx.dust(foe.global_position, 10, 0.6)
+	await tween.finished
+	if not is_instance_valid(foe) or foe.get_node("Combat").health <= 0.0:
+		return
+	rig.position.y = 0.0
+	foe.collision_layer = layer
+	foe.add_to_group(&"foes")
+	if lock != null:
+		lock.visible = true
+	foe.ai_enabled = active
+	if foe.has_method(&"hold_attacks"):
+		foe.hold_attacks(0.5)
+	if foe.has_method(&"rouse"):
+		foe.rouse()
 
 
 ## The Proving's waves, then the plate, the climb, the dock and the double.
@@ -497,12 +541,29 @@ func _keep_double() -> void:
 	if wanted and not is_instance_valid(double):
 		double = spawn_foe(&"double", DOUBLE_POST, 0.0)
 		if double != null:
+			double.set_meta(&"top_bar", true)
+			_light_double(double)
 			double.get_node("Combat").defeated.connect(_on_double_down)
 			if progress.get("double_done", false):
 				# Fallen already (a reload of the zone): it lies where it fell.
 				double.get_node("Combat").fall_to_death.call_deferred()
 	if is_instance_valid(double):
 		double.set("ai_enabled", fight and not progress.get("double_done", false))
+
+
+## The double carries its own red: a light over its head and one low at its feet that go with it,
+## so it stands out of the storm's dark wherever it fights.
+func _light_double(body: Node3D) -> void:
+	for spec: Array in [["DoubleCrown", Vector3(0, 2.6, 0.4), 5.0, 7.5], ["DoubleFeet", Vector3(0, 0.4, 0.8), 3.0, 4.5]]:
+		var light := OmniLight3D.new()
+		light.name = spec[0]
+		light.light_color = Color(1.0, 0.16, 0.1)
+		light.light_energy = spec[2]
+		light.omni_range = spec[3]
+		light.omni_attenuation = 1.1
+		light.shadow_enabled = false
+		body.add_child(light)
+		light.position = spec[1]
 
 
 func _on_double_down() -> void:

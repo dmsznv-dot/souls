@@ -218,6 +218,19 @@ func _test_lock_switch() -> void:
 	camera.lock_target = left.get_node("LockPoint")
 	await _ticks(2)
 	_check(camera.lock_target == right.get_node("LockPoint"), "when the locked foe falls the lock moves to the next one")
+	# A corpse whose marker still shows: the lock leaves it for the nearest living foe at once,
+	# and a lock is never taken on it again.
+	var third := _spawn("husk", Vector3(0.0, 0, -7.0))
+	third.ai_enabled = false
+	left.get_node("LockPoint").show()
+	await _ticks(2)
+	camera.lock_target = right.get_node("LockPoint")
+	var corpse := right.get_node("Combat")
+	corpse.set("health", 0.0)
+	await _ticks(2)
+	_check(camera.lock_target == left.get_node("LockPoint"), "the locked foe dies: the lock jumps to the nearest living one")
+	_check(not camera._lockable(right.get_node("LockPoint")) and camera.lock_target != right.get_node("LockPoint")
+			and camera._nearest_target() != right.get_node("LockPoint"), "a corpse is never locked on")
 
 
 func _test_bars() -> void:

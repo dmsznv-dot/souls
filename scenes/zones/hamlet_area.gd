@@ -1239,6 +1239,7 @@ func _spawn_boss() -> void:
 	var body := GUARD.instantiate() as CharacterBody3D
 	body.role = &"grown"
 	body.title = "THE GROWN-TOGETHER"
+	body.set_meta(&"top_bar", true)
 	body.player = player
 	body.ai_enabled = false
 	body.pursuit_speed = 2.1
