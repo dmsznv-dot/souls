@@ -82,7 +82,6 @@ const RU := {
 	"Models": "Модели",
 	# Pause.
 	"PAUSED": "ПАУЗА",
-	"FLASK": "ФЛЯГА",
 	"Rise": "Восстать",
 	"Controls": "Управление",
 	"Interface:  hidden": "Интерфейс:  скрыт",

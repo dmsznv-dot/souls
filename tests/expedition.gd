@@ -86,14 +86,14 @@ func _run() -> void:
 func _test_ruins(world: Node3D) -> void:
 	var hero := world.get_node("Player") as CharacterBody3D
 	var actors: Array = world.ruins.enemies()
-	_check(actors.size() == 8, "eight foes hold the ruins beyond the gate")
+	_check(actors.size() == 7, "seven foes hold the ruins beyond the gate")
 	var roles: Array[StringName] = []
 	for enemy in actors:
 		if not roles.has(enemy.role):
 			roles.append(enemy.role)
 		enemy.ai_enabled = false
-	_check(roles.size() == 6 and roles.has(&"husk") and roles.has(&"ghoul") and roles.has(&"brute"),
-		"six kinds of foe: spearman, shieldbearer, thrower, husk, crawler, brute")
+	_check(roles.size() == 5 and roles.has(&"husk") and roles.has(&"ghoul") and roles.has(&"brute") and not roles.has(&"thrower"),
+		"five kinds of foe, no thrower: by the ring only the crawler and the brute (%s)" % [roles])
 	await _ticks(6)
 	var shield: CharacterBody3D = actors[1]
 	hero.global_position = shield.global_position + Vector3.FORWARD * 1.6
@@ -105,8 +105,14 @@ func _test_ruins(world: Node3D) -> void:
 	var shield_combat := shield.get_node("Combat")
 	_check(shield_combat.health == shield_combat.max_health and shield_combat.stamina < 100.0,
 		"shieldbearer blocks a frontal strike")
-	var thrower: CharacterBody3D = actors[2]
+	# Bolts, from a thrower brought in for the test: the ruins keep none.
+	var thrower: CharacterBody3D = load("res://scenes/expedition/enemies/thrower.tscn").instantiate()
+	thrower.player = hero
+	thrower.ai_enabled = false
+	world.add_child(thrower)
+	thrower.global_position = shield.global_position + Vector3(0, 0, -9.0)
 	thrower.global_position.x = 0.0
+	await _ticks(3)
 	hero.global_position = thrower.global_position + Vector3.BACK * 4.8
 	thrower.get_node("Heading").rotation.y = PI
 	var thrower_combat := thrower.get_node("Combat")
@@ -144,7 +150,8 @@ func _test_ruins(world: Node3D) -> void:
 		settle += 1
 	_check(world.scene_file_path == BOSS_SCENE and world.outcome == &"victory",
 		"retry keeps the world and the Gatekeeper's defeat")
-	_check(world.ruins != old_area and world.ruins.remaining == 8
+	thrower.queue_free()
+	_check(world.ruins != old_area and world.ruins.remaining == 7
 			and world.ruins.enemies()[1].get_node("Combat").health == world.ruins.enemies()[1].get_node("Combat").max_health,
 		"retry restores every ruins foe")
 	_check(hero_combat.health == hero_combat.max_health and hero.can_fight
@@ -171,7 +178,7 @@ func _test_standalone_ruins() -> void:
 	await scene_changed
 	await _ticks(4)
 	var area := current_scene.get_node("Area")
-	_check(area.enemies().size() == 8 and area.enemies()[0].player == current_scene.get_node("Player"),
+	_check(area.enemies().size() == 7 and area.enemies()[0].player == current_scene.get_node("Player"),
 		"the ruins remain playable as a standalone scene")
 
 

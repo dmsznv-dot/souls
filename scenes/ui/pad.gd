@@ -19,6 +19,7 @@ const SWAPS := {
 	"E / A": {PC: "E", XBOX: "X", PS: "□"},
 	"T / Menu": {PC: "T", XBOX: "A", PS: "✕"},
 	"H / Select": {PC: "H", XBOX: "View", PS: "Create"},
+	"C / Y": {PC: "C", XBOX: "Y", PS: "△"},
 }
 
 var device: StringName = PC

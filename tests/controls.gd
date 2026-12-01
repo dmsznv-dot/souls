@@ -126,8 +126,15 @@ func _test_flask() -> void:
 		foe.process_mode = Node.PROCESS_MODE_DISABLED
 	await _ticks(10)
 	_check(hero.flasks == 1 and hero.flask_max == 1, "the flask holds one draught at first")
-	var label: Label = hero.get("_flask_label")
-	_check(label != null and label.is_inside_tree() and label.text.ends_with("×1"), "its count sits under the hero's bars (%s)" % (label.text if label else "none"))
+	var slot: CanvasLayer = hero.get("_flask_slot")
+	var corner: Vector2 = slot.slot.get_global_rect().position if slot != null else Vector2.ZERO
+	var screen := root.get_visible_rect().size
+	_check(slot != null and slot.count.text == "1" and corner.x < screen.x * 0.2 and corner.y > screen.y * 0.7,
+			"the flask sits in its square, bottom left, with its count (%s at %s)" % [slot.count.text if slot else "none", corner])
+	root.get_node("Pad")._use(&"ps")
+	_check(slot.button.text == "△", "beside it the button that drinks: △ on a PlayStation pad")
+	root.get_node("Pad")._use(&"pc")
+	_check(slot.button.text == "C", "C on the keyboard")
 	combat.health = combat.max_health * 0.3
 	_pad(JOY_BUTTON_Y)
 	await _ticks(3)
@@ -145,7 +152,7 @@ func _test_flask() -> void:
 	await _ticks(30)
 	_pad(JOY_BUTTON_A)
 	await _ticks(5)
-	_check(hero.flasks == 1 and label.text.ends_with("×1"), "rising fills it again")
+	_check(hero.flasks == 1 and slot.count.text == "1", "rising fills it again")
 
 
 func _test_flask_grows() -> void:

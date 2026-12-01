@@ -8,6 +8,7 @@ const StepUp = preload("res://scenes/characters/step_up.gd")
 const OrbitCamera = preload("res://scenes/player/orbit_camera.gd")
 const Combatant = preload("res://scenes/duel/combat/combatant.gd")
 const CommandBuffer = preload("res://scenes/player/command_buffer.gd")
+const FlaskSlot = preload("res://scenes/ui/flask_slot.gd")
 const COMBAT_PRESSES: Array[StringName] = [&"roll", &"parry", &"heavy_attack", &"light_attack", &"jump", &"use_item"]
 ## Walking pace while drinking, as a share of the stick's speed.
 const DRINK_PACE := 0.3
@@ -75,7 +76,7 @@ var can_fight: bool = true
 var flasks := 1
 var flask_max := 1
 signal flasks_changed(left: int, most: int)
-var _flask_label: Label
+var _flask_slot: CanvasLayer
 var sprinting: bool
 var commands := CommandBuffer.new()
 ## Driven horizontal velocity (what the stick, a roll or a lunge asks for). The combatant's
@@ -133,33 +134,16 @@ func refill_flasks(most: int = -1) -> void:
 	_show_flasks()
 
 
-## The flask's count under the hero's bars (the scene's Interface/HeroMeters when it has one).
+## The flask's slot, bottom left (scenes/ui/flask_slot.gd).
 func _add_flask_hud() -> void:
-	var scene := get_parent()
-	var meters := scene.get_node_or_null(^"Interface/HeroMeters") if scene != null else null
-	_flask_label = Label.new()
-	_flask_label.name = "Flasks"
-	_flask_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_flask_label.add_theme_font_size_override(&"font_size", 16)
-	_flask_label.add_theme_color_override(&"font_shadow_color", Color(0.035, 0.034, 0.044, 0.95))
-	_flask_label.add_theme_constant_override(&"shadow_offset_y", 2)
-	if meters != null:
-		meters.add_child(_flask_label)
-	else:
-		var layer := CanvasLayer.new()
-		layer.name = "FlaskHud"
-		layer.add_to_group(&"hud_overlay")
-		add_child(layer)
-		layer.add_child(_flask_label)
-		_flask_label.position = Vector2(24, 96)
+	_flask_slot = FlaskSlot.new()
+	add_child(_flask_slot)
 	_show_flasks()
 
 
 func _show_flasks() -> void:
-	if _flask_label == null:
-		return
-	_flask_label.text = tr("FLASK") + "  ×%d" % flasks
-	_flask_label.add_theme_color_override(&"font_color", Color(0.96, 0.74, 0.38) if flasks > 0 else Color(0.5, 0.46, 0.42))
+	if _flask_slot != null:
+		_flask_slot.set_left(flasks)
 
 
 func _unhandled_input(event: InputEvent) -> void:

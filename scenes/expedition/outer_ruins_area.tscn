@@ -4,7 +4,6 @@
 [ext_resource type="PackedScene" path="res://scenes/expedition/environment/outer_ruins_environment.tscn" id="2_environment"]
 [ext_resource type="PackedScene" path="res://scenes/expedition/enemies/spearman.tscn" id="3_spearman"]
 [ext_resource type="PackedScene" path="res://scenes/expedition/enemies/shieldbearer.tscn" id="4_shield"]
-[ext_resource type="PackedScene" path="res://scenes/expedition/enemies/thrower.tscn" id="5_thrower"]
 [ext_resource type="PackedScene" path="res://scenes/expedition/enemies/husk.tscn" id="6_husk"]
 [ext_resource type="PackedScene" path="res://scenes/expedition/enemies/ghoul.tscn" id="7_ghoul"]
 [ext_resource type="PackedScene" path="res://scenes/expedition/enemies/brute.tscn" id="8_brute"]
@@ -25,9 +24,6 @@ position = Vector3(0, 0.025, -4)
 
 [node name="Shieldbearer" parent="Enemies" instance=ExtResource("4_shield")]
 position = Vector3(-3.2, 0.025, -14)
-
-[node name="Thrower" parent="Enemies" instance=ExtResource("5_thrower")]
-position = Vector3(3.4, 0.025, -23)
 
 [node name="HuskWest" parent="Enemies" instance=ExtResource("6_husk")]
 position = Vector3(-2.6, 0.025, -8.5)
