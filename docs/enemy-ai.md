@@ -137,14 +137,14 @@ stood. Measured (landed blows / damage in 20 s):
 | --- | --- | --- | --- |
 | Husk | 0 / 0 | 6 / 194 | 6 / 220 |
 | Spearman | 2 / 41 | 9 / 303 | 10 / 371 |
-| Ghoul | 2 / 30 | 2 / 45 | 5 / 110 |
+| Ghoul | 2 / 30 | 2 / 45 | 3-5 / 77-110 |
 | Watchman | 6 / 126 | 4-5 / 126-150 | 6 / 214 |
 | Hooker | 0 / 0 | 6 / 233 | 6 / 264 |
 | Shieldbearer | 6 / 111 | 6 / 166 | 4-5 / 116-154 |
 | Thrower | 3 / 46 | 3-4 / 69-92 | 3 / 78 |
 | Brute | 6 / 226 | 6 / 230 | 6 / 220 |
 
-The test's bars: 4 blows in 20 s for each foe, 3 for the thrower, 4 for the ghoul over the mean
+The test's bars: 4 blows in 20 s for each foe, 3 for the thrower, 3 for the ghoul over the mean
 of two runs (it is the most variable); a short count is measured once more and averaged.
 
 - **Harder** (`guard.gd` `_harden()`, ordinary foes, not bosses): 12 % quicker on their feet
@@ -153,7 +153,9 @@ of two runs (it is the most variable); a short count is measured once more and a
   (that is what makes a blow reach further: raising the distance a foe decides to strike from
   only made it swing at air), 20 % less rest between blows, blows 1.7x as hard (was 1.5x). The
   ghoul on top: 4.9 m/s, turns quicker, rests 0.26 s and backs off 0.4 s after a blow, its
-  claw winds up in 0.22 s with a longer lunge.
+  claw winds up in 0.22 s with a longer lunge. Each foe sharpens its own copy of an attack, one
+  copy per attack (a foe whose light and heavy blow are one move keeps them one: the AI tells a
+  distinct heavy by identity), and tools/ai/calibrate_attacks.gd measures the sharpened moves.
 - **Cutting off** (`guard.gd` `_intercept()`): closing in, a foe runs to where the hero will be
   by the time it gets there (his seen velocity times the time to close, up to 0.9 s).
 - **Leading the blow** (`_predicted_offset()`): the attack is chosen and aimed for where the

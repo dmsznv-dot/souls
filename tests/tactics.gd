@@ -89,8 +89,11 @@ func _test_one_reaction() -> void:
 	var record: Array = spear._cues.get(key, [])
 	await _ticks(10)
 	var later: Array = spear._cues.get(key, [])
-	_check(not record.is_empty() and record == later and record[1] - record[0] >= 12 and record[1] - record[0] <= 17,
-		"a seen windup is recorded once, with one reaction time of 12-17 ticks")
+	# The profile's 12-17 ticks, shortened for ordinary foes (guard.gd FOE_REACTION): 9-12.
+	var least := roundi(12 * spear.FOE_REACTION)
+	var most := roundi(17 * spear.FOE_REACTION)
+	_check(not record.is_empty() and record == later and record[1] - record[0] >= least and record[1] - record[0] <= most,
+		"a seen windup is recorded once, with one reaction time of %d-%d ticks (%d)" % [least, most, record[1] - record[0] if not record.is_empty() else -1])
 	await _arena()
 	var blind := _spawn("spearman", Vector3(0, 0, -1.9), true)
 	blind.evade_chance = 1.0

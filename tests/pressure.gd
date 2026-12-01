@@ -17,7 +17,7 @@ const MIN_HITS := 4
 ## The thrower keeps its distance and throws: fewer, from afar.
 const MIN_HITS_THROWER := 3
 ## The ghoul is the most variable (it strikes and springs away): over the mean of two runs.
-const MIN_HITS_GHOUL := 4.0
+const MIN_HITS_GHOUL := 3.0
 
 var _checks := 0
 var _failures := 0

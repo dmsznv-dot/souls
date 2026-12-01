@@ -869,11 +869,18 @@ func _harden() -> void:
 		pursuit_speed *= FOE_SPEED
 		acceleration *= FOE_ACCELERATION
 	attack_rest *= FOE_REST
+	# One copy per attack: a foe whose light and heavy are the same move keeps them the same
+	# (the AI tells a distinct heavy by identity).
+	var copies := {}
 	for key: StringName in [&"light_attack", &"heavy_attack"]:
 		var attack: Resource = _combat.get(key)
 		if attack == null:
 			continue
+		if copies.has(attack):
+			_combat.set(key, copies[attack])
+			continue
 		var sharper: Resource = attack.duplicate()
+		copies[attack] = sharper
 		if sharper.get(&"leap") <= 0.0:
 			sharper.set(&"reach", float(sharper.get(&"reach")) + FOE_REACH)
 		sharper.set(&"lunge_speed", float(sharper.get(&"lunge_speed")) * FOE_LUNGE)
