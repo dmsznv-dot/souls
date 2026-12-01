@@ -24,6 +24,7 @@ const CONTROLS := [
 	["Jump", "F", "A", "✕"],
 	["Sprint (hold)", "Shift", "L3", "L3"],
 	["Lock on", "MMB", "R3", "R3"],
+	["Switch target", "Wheel ↑ / ↓", "Right stick < >", "Right stick < >"],
 	["Switch weapon", "Tab", "D-pad →", "D-pad →"],
 	["Interact", "E", "X", "□"],
 	["Flask", "C", "Y", "△"],

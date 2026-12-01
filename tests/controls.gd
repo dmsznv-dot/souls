@@ -18,9 +18,12 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_map()
 	_test_glyphs()
+	# The forest first: quitting while its zones still stream in on worker threads can abort the
+	# exit, so the run ends in the hamlet, built whole.
+	await _test_flask_grows()
 	await _test_pause_and_rise()
 	await _test_flask()
-	await _test_flask_grows()
+	await _ticks(30)
 	print("Controls: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 
@@ -84,15 +87,15 @@ func _test_pause_and_rise() -> void:
 	_check(menu.open and paused and menu.shown_device == root.get_node("Pad").device, "Start opens the pause, on the layout of the pad in hand (%s)" % menu.shown_device)
 	menu.show_device(&"ps")
 	var keys: Array = menu.get("_keys")
-	_check(keys[7].text == "✕" and keys[6].text == "○" and keys[12].text == "△" and keys[11].text == "□",
+	_check(keys[7].text == "✕" and keys[6].text == "○" and keys[13].text == "△" and keys[12].text == "□" and keys[10].text == "Right stick < >",
 			"jump ✕, roll ○, flask △, interact □")
 	_check(not menu.get("_rise_button").visible, "alive, there is nothing to rise from")
 	_pad(JOY_BUTTON_LEFT_SHOULDER)
 	await _frames(3)
-	_check(menu.shown_device == &"xbox" and keys[7].text == "A" and keys[12].text == "Y", "LB turns from PlayStation to the Xbox layout")
+	_check(menu.shown_device == &"xbox" and keys[7].text == "A" and keys[13].text == "Y", "LB turns from PlayStation to the Xbox layout")
 	_pad(JOY_BUTTON_LEFT_SHOULDER)
 	await _frames(3)
-	_check(menu.shown_device == &"pc" and keys[12].text == "C" and keys[11].text == "E", "and again to the keyboard")
+	_check(menu.shown_device == &"pc" and keys[13].text == "C" and keys[12].text == "E" and keys[10].text == "Wheel ↑ / ↓", "and again to the keyboard")
 	_pad(JOY_BUTTON_START)
 	await _frames(3)
 	_check(not menu.open and not paused, "Start resumes")
@@ -100,14 +103,14 @@ func _test_pause_and_rise() -> void:
 	var hero := current_scene.get_node("Player") as CharacterBody3D
 	var combat := hero.get_node("Combat")
 	combat.fall_to_death()
-	await _ticks(30)
+	await _until_fallen()
 	_check(current_scene.get("fallen"), "the hero has fallen")
 	_pad(JOY_BUTTON_A)
 	await _ticks(5)
 	_check(not current_scene.get("fallen") and combat.health == combat.max_health, "A / ✕ raises him")
 	# Another: from the pause, whose first entry is to rise.
 	combat.fall_to_death()
-	await _ticks(30)
+	await _until_fallen()
 	_pad(JOY_BUTTON_START)
 	await _frames(3)
 	var rise: Button = menu.get("_rise_button")
@@ -149,7 +152,7 @@ func _test_flask() -> void:
 	await _ticks(40)
 	_check(combat.action != &"drink" and combat.health == before, "an empty flask gives nothing")
 	combat.fall_to_death()
-	await _ticks(30)
+	await _until_fallen()
 	_pad(JOY_BUTTON_A)
 	await _ticks(5)
 	_check(hero.flasks == 1 and slot.count.text == "1", "rising fills it again")
@@ -181,6 +184,15 @@ func _pad(button: JoyButton) -> void:
 	var release := event.duplicate() as InputEventJoypadButton
 	release.pressed = false
 	Input.parse_input_event(release)
+
+
+## Waits for the scene's death screen (its own timing, slower under load).
+func _until_fallen() -> void:
+	for i in 600:
+		if current_scene.get("fallen"):
+			break
+		await physics_frame
+	await _ticks(5)
 
 
 ## Pushed input is dispatched on the next turn of the loop: wait a few frames for it.

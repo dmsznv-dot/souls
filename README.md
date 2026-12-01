@@ -38,7 +38,7 @@ The controller test arena and the shorter training duel are available in `scenes
 | Move | WASD | Left stick | Left stick |
 | Look | Mouse | Right stick | Right stick |
 | Lock or release target | Middle mouse button | R3 | R3 |
-| Switch locked target | Flick the mouse sideways | Flick the right stick | Flick the right stick |
+| Switch locked target | Mouse wheel: up to the right, down to the left | Flick the right stick sideways | Flick the right stick sideways |
 | Light attack | Left mouse button | RB | R1 |
 | Heavy attack | R | RT | R2 |
 | Block | Hold right mouse button | Hold LB | Hold L1 |

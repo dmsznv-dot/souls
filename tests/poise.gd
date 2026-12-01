@@ -190,6 +190,29 @@ func _test_lock_switch() -> void:
 	camera.lock_target = left.get_node("LockPoint")
 	await _ticks(2)
 	_check(camera.switch_target(1.0) and camera.lock_target == right.get_node("LockPoint"), "a flick to the right moves the lock to the foe on the right")
+	# The mouse wheel steps it: up to the right, down to the left.
+	camera._switch_cooldown = 0.0
+	camera.lock_target = left.get_node("LockPoint")
+	_wheel(MOUSE_BUTTON_WHEEL_UP)
+	await _ticks(2)
+	_check(camera.lock_target == right.get_node("LockPoint"), "the wheel up moves the lock to the right")
+	await _ticks(12)
+	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	await _ticks(2)
+	_check(camera.lock_target == left.get_node("LockPoint"), "the wheel down moves it back to the left")
+	# The right stick flicked sideways steps it too.
+	await _ticks(20)
+	var flick := InputEventJoypadMotion.new()
+	flick.axis = JOY_AXIS_RIGHT_X
+	flick.axis_value = 1.0
+	Input.parse_input_event(flick)
+	await _ticks(4)
+	var back := InputEventJoypadMotion.new()
+	back.axis = JOY_AXIS_RIGHT_X
+	back.axis_value = 0.0
+	Input.parse_input_event(back)
+	await _ticks(2)
+	_check(camera.lock_target == right.get_node("LockPoint"), "a flick of the right stick moves it right")
 	camera._switch_cooldown = 0.0
 	left.get_node("LockPoint").hide()
 	camera.lock_target = left.get_node("LockPoint")
@@ -259,3 +282,13 @@ func _check(passed: bool, description: String) -> bool:
 		_failures += 1
 		printerr("FAIL: ", description)
 	return passed
+
+
+func _wheel(button: MouseButton) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = true
+	root.push_input(event)
+	var release := event.duplicate() as InputEventMouseButton
+	release.pressed = false
+	root.push_input(release)

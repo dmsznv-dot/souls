@@ -23,11 +23,10 @@ var lock_target: Marker3D
 var _mouse_motion: Vector2
 var _using_mouse: bool = true
 var _lock_requested: bool
-## Sideways look input gathered while locked; a flick past the threshold switches target.
-var _switch_push: float
 var _switch_cooldown: float
 var _stick_centered := true
-const SWITCH_THRESHOLD := 0.22
+## A wheel notch steps the lock once; the next notch counts after this long.
+const WHEEL_COOLDOWN := 0.12
 var _occlusion_time: float
 var _camera_distance: float
 var _anchor_offset: Vector3
@@ -77,6 +76,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"lock_on") and (_using_mouse or event is InputEventJoypadButton):
 		_lock_requested = true
+	elif event is InputEventMouseButton and event.pressed \
+			and (event as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		# The wheel steps the lock: up to the next foe on the right, down to the left.
+		if is_instance_valid(lock_target) and _switch_cooldown == 0.0:
+			switch_target(1.0 if (event as InputEventMouseButton).button_index == MOUSE_BUTTON_WHEEL_UP else -1.0)
+			_switch_cooldown = WHEEL_COOLDOWN
+		get_viewport().set_input_as_handled()
 	elif _using_mouse and event is InputEventMouseMotion:
 		_mouse_motion += event.screen_relative
 
@@ -96,13 +102,11 @@ func update_orbit(delta: float) -> void:
 	_update_lock(delta)
 	_switch_cooldown = maxf(0.0, _switch_cooldown - delta)
 	if is_instance_valid(lock_target):
-		# Flick the mouse or the right stick sideways to move the lock to the next foe that way.
+		# Flick the right stick sideways to move the lock to the next foe that way (the mouse steps
+		# it with its wheel, see _unhandled_input: moving the mouse no longer switches by accident).
 		var stick_x := Input.get_axis(&"look_left", &"look_right")
-		_switch_push = _switch_push * exp(-8.0 * delta) + _mouse_motion.x * mouse_sensitivity
 		var flick := 0.0
-		if absf(_switch_push) > SWITCH_THRESHOLD:
-			flick = signf(_switch_push)
-		elif _stick_centered and absf(stick_x) > 0.8:
+		if _stick_centered and absf(stick_x) > 0.8:
 			flick = signf(stick_x)
 		_stick_centered = absf(stick_x) < 0.3
 		if flick != 0.0 and _switch_cooldown == 0.0:
@@ -178,7 +182,6 @@ func _update_lock(delta: float) -> void:
 
 ## Moves the lock to the nearest other target on that side of the screen (-1 left, 1 right).
 func switch_target(side: float) -> bool:
-	_switch_push = 0.0
 	_switch_cooldown = 0.25
 	if not is_instance_valid(lock_target):
 		return false

@@ -15,6 +15,7 @@ extends Node
 ## "in_world" or was adopted already with its own size.
 
 const ScreenPrompt = preload("res://scenes/ui/screen_prompt.gd")
+const HudStyle = preload("res://scenes/ui/hud_style.gd")
 const GRID := 8
 const LEAST := 16
 const SIZES := [&"font_size", &"normal_font_size", &"bold_font_size", &"italics_font_size", &"mono_font_size"]
@@ -47,6 +48,8 @@ static func snap(size: int) -> int:
 func _on_node_added(node: Node) -> void:
 	if node is Control:
 		_snap_sizes.call_deferred(node)
+		if HudStyle.is_bar(node) or HudStyle.is_place_label(node):
+			_hud.call_deferred(node)
 	elif node is Label3D:
 		_mirror.call_deferred(node)
 
@@ -60,6 +63,16 @@ func _snap_sizes(control: Control) -> void:
 			var snapped := snap(size)
 			if snapped != size:
 				control.add_theme_font_size_override(size_name, snapped)
+
+
+## The bars in the game's look, and no place name over the hero's (scenes/ui/hud_style.gd).
+func _hud(control: Control) -> void:
+	if not is_instance_valid(control):
+		return
+	if control is ProgressBar:
+		HudStyle.style(control)
+	else:
+		control.visible = false
 
 
 func _mirror(label: Label3D) -> void:

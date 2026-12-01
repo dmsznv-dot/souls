@@ -7,10 +7,8 @@ static func add_focus_bar(stamina: ProgressBar) -> ProgressBar:
 	var bar := stamina.duplicate() as ProgressBar
 	bar.name = "Focus"
 	bar.unique_name_in_owner = false
-	var fill := (stamina.get_theme_stylebox(&"fill") as StyleBoxFlat).duplicate() as StyleBoxFlat
-	fill.bg_color = Color(0.48, 0.45, 0.92)
-	bar.add_theme_stylebox_override(&"fill", fill)
-	bar.custom_minimum_size.y = 5
+	# Its look is set by name as it enters the tree (scenes/ui/hud_style.gd).
+	bar.custom_minimum_size.y = 8
 	bar.accessibility_name = "Focus"
 	stamina.add_sibling(bar)
 	return bar
