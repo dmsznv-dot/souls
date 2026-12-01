@@ -223,6 +223,9 @@ func _layout() -> void:
 ## Call between pieces of _layout() and _detail_nodes() (await it): while the zone streams in,
 ## it waits for the next frame once this frame's share of building is spent.
 func pace() -> void:
+	# Left the world mid-build (the scene changed): nothing to wait for; prepare() stops after.
+	if not is_inside_tree():
+		return
 	if _pacing and Time.get_ticks_usec() - _slice_start > 2500:
 		await get_tree().process_frame
 		_slice_start = Time.get_ticks_usec()

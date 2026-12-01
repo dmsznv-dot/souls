@@ -19,6 +19,10 @@ const GRAVE := Vector3(0.0, 0.0, -70.0)
 const HEADSTONE := GRAVE + Vector3(0.0, 0.0, -1.3)
 ## The bench beside the grave, facing back down the road (+Z).
 const BENCH := GRAVE + Vector3(1.35, 0.0, -1.05)
+## Where the cold light falls: before the grave, by the bench, where the hero comes up.
+const ARRIVAL_POOL := GRAVE + Vector3(0.8, 0.0, 0.9)
+## The headstone's own render layer, left out of the cold light's mask.
+const STONE_LAYER := 1 << 9
 const SEAT_TOP := 0.42
 const SIT_REACH := 1.8
 ## Beyond this distance from the grave the hero is held back (the fog has no other way out).
@@ -120,9 +124,12 @@ func _grave() -> void:
 	var wood_dark := material("wastes_wood", Color(0.26, 0.19, 0.13), 0.9)
 	# The mound before the stone, and the stone itself: rounded top, no name.
 	box(GRAVE + Vector3(0, 0.12, -0.1), Vector3(0.9, 0.24, 1.9), earth)
-	box(HEADSTONE + Vector3(0, 0.42, 0), Vector3(0.62, 0.84, 0.14), granite)
-	box(HEADSTONE + Vector3(0, 0.88, 0), Vector3(0.46, 0.1, 0.14), granite, 0.0, false)
-	box(HEADSTONE + Vector3(0, 0.03, 0.05), Vector3(0.8, 0.06, 0.3), granite, 0.0, false)
+	# The stone stays in the dark: it is drawn on its own layer, which the cold light leaves out.
+	for view: MeshInstance3D in [box(HEADSTONE + Vector3(0, 0.42, 0), Vector3(0.62, 0.84, 0.14), granite),
+			box(HEADSTONE + Vector3(0, 0.88, 0), Vector3(0.46, 0.1, 0.14), granite, 0.0, false),
+			box(HEADSTONE + Vector3(0, 0.03, 0.05), Vector3(0.8, 0.06, 0.3), granite, 0.0, false)]:
+		if view != null:
+			view.layers = STONE_LAYER
 	# The bench: a plank on two legs, along the road's line.
 	box(BENCH + Vector3(0, SEAT_TOP - 0.035, 0), Vector3(1.0, 0.07, 0.36), wood_dark)
 	for side: float in [-0.4, 0.4]:
@@ -145,8 +152,49 @@ func _grave() -> void:
 func _column() -> void:
 	_beam = _glow_quad("Beam", Vector2(7.0, 44.0), 0.95)
 	_beam_core = _glow_quad("BeamCore", Vector2(1.2, 44.0), 0.6)
-	var cold := lamp(GRAVE + Vector3(0, 4.2, -0.6), 1.2, 9.0, COLD, &"", "GraveLight")
-	cold.omni_attenuation = 1.1
+	# The light falls where the hero comes to: the ground before the grave and the bench, from
+	# straight above; the column stays over the grave, but the stone itself is left unlit.
+	var pool := SpotLight3D.new()
+	pool.name = "GraveLight"
+	pool.light_color = COLD
+	pool.light_energy = 2.4
+	pool.spot_range = 9.0
+	pool.spot_angle = 30.0
+	pool.spot_angle_attenuation = 1.6
+	pool.spot_attenuation = 0.6
+	pool.light_cull_mask = 0xFFFFF & ~STONE_LAYER
+	pool.shadow_enabled = false
+	_content.add_child(pool)
+	pool.position = ARRIVAL_POOL + Vector3(0, 5.5, 0)
+	pool.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
+	# And on the ground there, a soft round of the same light, so the place reads through the fog.
+	var round := QuadMesh.new()
+	round.size = Vector2(5.2, 5.2)
+	var shine := StandardMaterial3D.new()
+	shine.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shine.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shine.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	shine.albedo_color = Color(COLD, 0.4)
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	fade.add_point(0.55, Color(1, 1, 1, 0.45))
+	var texture := GradientTexture2D.new()
+	texture.gradient = fade
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	texture.width = 128
+	texture.height = 128
+	shine.albedo_texture = texture
+	var ground := MeshInstance3D.new()
+	ground.name = "LightPool"
+	ground.mesh = round
+	ground.material_override = shine
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_content.add_child(ground)
+	ground.position = ARRIVAL_POOL + Vector3(0, 0.03, 0)
+	ground.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
 
 
 func _glow_quad(node_name: String, size: Vector2, reach: float) -> MeshInstance3D:

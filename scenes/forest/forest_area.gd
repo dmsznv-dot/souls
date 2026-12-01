@@ -456,6 +456,75 @@ func _place_lights() -> void:
 		var torch := Props.torch(i)
 		lights.add_child(torch)
 		torch.position = world.point(torch_points[i].x, torch_points[i].z)
+	_dress_west_way(lights)
+
+
+## The way west to the Barrow Downs was dark from the clearing to the fence. Now a light every
+## 7.5 m, side to side: warm torches by the clearing, candle lanterns on stone posts midway in a
+## colder light, violet fire baskets by the fence like the ones in the downs; across from each,
+## the downs' signs: wooden crosses with candles at their feet, broken headstones, rubble.
+const WEST_WAY_STEP := 7.5
+const GRAVE_KIT := "res://assets/environment/graveyard-kit/%s.glb"
+const FireFx = preload("res://scenes/fx/fire_fx.gd")
+
+
+func _dress_west_way(lights: Node3D) -> void:
+	var from := World.CLEARING.x - World.CLEARING_RADIUS - 1.0
+	var to := World.MIN.x + 4.0
+	var z := World.WEST_Z
+	var signs := ["cross-wood", "gravestone-broken", "cross-wood", "debris", "gravestone-cross", "cross-wood"]
+	var x := from
+	var i := 0
+	while x > to:
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var t := inverse_lerp(from, to, x)
+		var off := World.SIDE_HALF + 0.7
+		var foot: Vector3 = world.point(x, z + side * off)
+		if t < 0.34:
+			var torch := Props.torch(100 + i)
+			lights.add_child(torch)
+			torch.position = foot
+		elif t < 0.7:
+			var post := _grave_kit("pillar-small", lights, foot, 1.6)
+			var lantern := _grave_kit("lantern-candle", lights, foot + Vector3(0, 1.05, 0), 1.6)
+			var lamp := OmniLight3D.new()
+			lamp.name = "LampWest%d" % i
+			lamp.light_color = Color(0.82, 0.66, 1.0)
+			lamp.light_energy = 1.1
+			lamp.omni_range = 5.0
+			lights.add_child(lamp)
+			lamp.position = foot + Vector3(0, 1.35, 0)
+			if post == null or lantern == null:
+				lamp.position = foot + Vector3(0, 0.6, 0)
+		else:
+			_grave_kit("fire-basket", lights, foot, 1.8)
+			var fire := FireFx.new()
+			fire.palette = &"violet"
+			fire.lit = true
+			lights.add_child(fire)
+			fire.position = foot + Vector3(0, 0.55, 0)
+		# Across the way, a sign of what lies ahead.
+		var across: Vector3 = world.point(x - 2.0, z - side * (off + 0.2))
+		var kind: String = signs[i % signs.size()]
+		var sign := _grave_kit(kind, lights, across - Vector3(0, 0.05, 0), 1.7)
+		if sign != null:
+			sign.rotation.y = side * 0.4 + float(i) * 0.7
+		if kind == "cross-wood":
+			_grave_kit("candle-multiple", lights, across + Vector3(0.35 * side, 0, 0.3), 0.8)
+		x -= WEST_WAY_STEP
+		i += 1
+
+
+func _grave_kit(kind: String, parent: Node3D, at: Vector3, scale: float) -> Node3D:
+	var scene := load(GRAVE_KIT % kind) as PackedScene
+	if scene == null:
+		return null
+	var piece := scene.instantiate() as Node3D
+	piece.name = "West_%s" % kind
+	parent.add_child(piece)
+	piece.position = at
+	piece.scale = Vector3.ONE * scale
+	return piece
 
 
 ## The far end of the eclipse: a ring of standing stones the player steps out of, dimly alight.
