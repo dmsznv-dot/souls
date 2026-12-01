@@ -23,6 +23,7 @@ func _run() -> void:
 	await _test_flask_grows()
 	await _test_pause_and_rise()
 	await _test_flask()
+	await _test_sprint_latch()
 	await _ticks(30)
 	print("Controls: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
@@ -158,6 +159,34 @@ func _test_flask() -> void:
 	_pad(JOY_BUTTON_A)
 	await _ticks(5)
 	_check(hero.flasks == 1 and slot.count.text == "1", "rising fills it again")
+
+
+## L3 is pressed once, not held: the hero runs on with the button let go, stops when the stick
+## comes back to the middle, and a second press stops him too.
+func _test_sprint_latch() -> void:
+	var hero := current_scene.get_node("Player") as CharacterBody3D
+	var combat := hero.get_node("Combat")
+	await _ticks(40)
+	combat.stamina = 100.0
+	Input.action_press(&"move_forward")
+	await _ticks(10)
+	_check(not hero.sprinting, "walking, no sprint")
+	_pad(JOY_BUTTON_LEFT_STICK)
+	await _ticks(30)
+	_check(hero.sprinting and not Input.is_action_pressed(&"sprint"), "one press of L3 and he sprints on with the button let go")
+	Input.action_release(&"move_forward")
+	await _ticks(40)
+	Input.action_press(&"move_forward")
+	await _ticks(10)
+	_check(not hero.sprinting, "the stick let go ends the sprint; pushing on again he only runs")
+	combat.stamina = 100.0
+	_pad(JOY_BUTTON_LEFT_STICK)
+	await _ticks(20)
+	var on: bool = hero.sprinting
+	_pad(JOY_BUTTON_LEFT_STICK)
+	await _ticks(10)
+	_check(on and not hero.sprinting, "a second press stops it")
+	Input.action_release(&"move_forward")
 
 
 func _test_flask_grows() -> void:

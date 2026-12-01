@@ -11,7 +11,7 @@ extends "res://scenes/zones/zone_area.gd"
 ## On the islet, before the hut, burns the third bonfire: a rest there makes it the place to
 ## rise, a short walk from the belfry and the last fight (scenes/forest/forest_area.gd rests at
 ## it). By it sits Fear on a stone, the hero's shape in cold blue (scenes/intro/fire_double.gd);
-## it says nothing yet. No foe waits on the islet.
+## come up to it and it talks, scared, then comes apart. No foe waits on the islet.
 
 signal story(text: String)
 
@@ -19,6 +19,15 @@ const FireDouble = preload("res://scenes/intro/fire_double.gd")
 ## The islet's bonfire, off the walk before the hut, and Fear's stone between it and the hut.
 const FIRE := Vector3(3.2, DECK_Y, -47.0)
 const FEAR_SEAT := Vector3(5.0, DECK_Y, -48.3)
+## Fear's lines (docs/story.md, "Voices"): [emotion, text]. Quiet and shaking, in a minor key;
+## ^страшно^ is frightened: red, underlined, trembling.
+const FEAR_LINES := [
+	[&"scared", "Знаешь..."],
+	[&"scared", "Мне очень ^страшно^."],
+	[&"scared", "Я даже не представляю, что там дальше... думать боюсь."],
+	[&"scared", "Может, останешься и просто посидишь тут?"],
+	[&"scared", "Тут так тихо и спокойно..."],
+]
 
 const WATER_Y := -3.35
 const DECK_Y := -3.0
@@ -136,7 +145,7 @@ func _fire_and_fear() -> void:
 	fear.name = "Fear"
 	_content.add_child(fear)
 	fear.setup(get_tree().current_scene if is_inside_tree() else self, player, to_global(FIRE), to_global(FEAR_SEAT),
-			&"fear", &"fear", [], &"fear_spoken")
+			&"fear", &"fear", FEAR_LINES, &"fear_spoken")
 	lamp(Vector3(4.0, DECK_Y + 1.9, -50.2), 2.6, 6.0, Color(1.0, 0.7, 0.4), &"lantern", "HutLamp")
 
 

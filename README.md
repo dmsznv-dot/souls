@@ -45,7 +45,7 @@ The controller test arena and the shorter training duel are available in `scenes
 | Parry | Q | LT | L2 |
 | Roll | Space | B | ○ |
 | Jump | F | A | ✕ |
-| Sprint | Hold Shift | Hold L3 | Hold L3 |
+| Sprint | Hold Shift | Press L3 (runs until the stick is let go, or press again) | Press L3 |
 | Switch weapon | Tab | D-pad right | D-pad right |
 | Interact (gates, bonfires, seats) | E | X | □ |
 | Drink from the flask | C | Y | △ |

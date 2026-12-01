@@ -8,7 +8,7 @@ extends Node3D
 ##
 ## Talked once per run: `spoken_meta` on the Engine remembers it across a death and a retry.
 ## Used by Apathy at the Thornwood bonfire (scenes/forest/forest_area.gd) and by Fear at the
-## crossing's fire (scenes/zones/crossing_area.gd), which has no lines yet and only sits.
+## crossing's fire (scenes/zones/crossing_area.gd). One given no lines only sits.
 
 const RIG := preload("res://scenes/characters/duelist_rig.tscn")
 const SitPose = preload("res://scenes/characters/sit_pose.gd")
@@ -55,6 +55,11 @@ func setup(host_node: Node, hero_body: CharacterBody3D, fire: Vector3, seat: Vec
 	speech = Speech.new()
 	speech.name = "Speech"
 	add_child(speech)
+	# A frightened word sets the view shuddering, softly.
+	speech.fright.connect(func() -> void:
+		var rig := hero.get_node_or_null(^"CameraRig") if hero != null else null
+		if rig != null and rig.has_method(&"add_trauma"):
+			rig.add_trauma(0.18))
 	_build_seat(seat)
 	if Engine.get_meta(spoken_meta, false):
 		phase = &"done"
@@ -67,7 +72,7 @@ func setup(host_node: Node, hero_body: CharacterBody3D, fire: Vector3, seat: Vec
 		held.visible = false
 	# The rig faces its -Z; the stone faces the fire.
 	_rig.position = Vector3(0, 0, 0.05)
-	# One with nothing to say yet (Fear) just sits.
+	# One with nothing to say just sits.
 	if not lines.is_empty():
 		_talk_prompt = _prompt("E / A   Говорить", seat + Vector3(0, 1.7, 0))
 

@@ -64,7 +64,34 @@ func _test_crossing() -> void:
 	_check(is_instance_valid(area.bonfire) and area.bonfire.position.distance_to(area.FIRE) < 0.1, "the third bonfire burns on the islet")
 	player.global_position = area.rest_transform().origin
 	await _ticks(20)
-	_check(_lines.is_empty() and not area.fear.can_talk(), "Fear says nothing yet")
+	_check(_lines.is_empty() and not area.fear.can_talk(), "from the fire, Fear does not speak up")
+	# Beside it: five quiet lines in its shaking minor voice, ^страшно^ red, underlined, trembling.
+	var fear: Node3D = area.fear
+	var to_fire: Vector3 = area.to_global(area.FIRE) - fear.seat_position()
+	player.global_position = fear.seat_position() + to_fire.normalized() * 1.1 + Vector3.UP * 0.1
+	await _ticks(4)
+	_check(fear.can_talk() and fear.busy(), "beside it, Fear can be spoken to (the fire's rest waits)")
+	var frights := [0]
+	fear.speech.fright.connect(func() -> void: frights[0] += 1)
+	var heard: Array[String] = []
+	var red := false
+	fear.talk()
+	var talk_deadline := Time.get_ticks_msec() + 90000
+	while Time.get_ticks_msec() < talk_deadline and fear.phase != &"done":
+		await process_frame
+		var shown: String = fear.speech.shown_text()
+		if shown != "" and (heard.is_empty() or heard[-1] != shown):
+			heard.append(shown)
+		if fear.speech.get("_label").text.contains("[color=#e23a32][u]"):
+			red = true
+	_check(heard.size() == 5 and heard[0] == "Знаешь..." and heard[1] == "Мне очень страшно." and heard[4].begins_with("Тут так тихо"),
+			"Fear says its five lines, the marks gone from the text (%s)" % [heard])
+	var parsed: Array = fear.speech._parse("Мне очень ^страшно^.")
+	_check(red and frights[0] == 1 and parsed[1][10] == 4 and parsed[1][0] == 0 and parsed[1][17] == 0,
+			"^страшно^ is frightened: red and underlined, with a shiver, the rest plain (%d)" % frights[0])
+	_check(fear.speech._has_bank(&"fear", &"scared") and fear.speech._has_bank(&"fear", &"tremble")
+			and ResourceLoader.exists("res://assets/audio/speech/fear/shiver.wav"), "in its own scared voice, trembling on the word")
+	_check(fear.phase == &"done" and _lines.is_empty(), "then it comes apart")
 	# It bars nothing: the walk on to the far bank is open.
 	var walk := area.to_global(Vector3(0, -2.95, -57.5))
 	var far_bank := area.to_global(Vector3(0, -2.95, -78.0))

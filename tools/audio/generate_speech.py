@@ -115,6 +115,51 @@ def sink() -> np.ndarray:
     return x / np.max(np.abs(x)) * 0.75
 
 
+## Fear (the crossing): a thin, shaking voice whose every syllable is a note of D natural minor
+## sliding down a minor second or a minor third, so its lines come out in a minor key, sighing.
+## Its syllables tremble (a quick shudder of loudness, 8-11 Hz) on top of the pitch tremor.
+## A separate seed keeps the older speakers' takes as they were.
+D_MINOR = [146.83, 164.81, 174.61, 196.0, 220.0, 233.08, 261.63, 293.66]
+FEAR = {
+    # Scared: quiet, breathy, mid-high, each syllable falling a half step.
+    "scared": dict(notes=D_MINOR[2:7], falls=(15 / 16, 5 / 6), seconds=(0.1, 0.14), breath=0.55, creak=0.06,
+                   jitter=0.018, tremor=0.035, tract=0.92, attack=0.2, shudder=0.45),
+    # Tremble: the ^frightened^ word: low A against B-flat (the minor second rubbing), drawn out,
+    # shaking hard.
+    "tremble": dict(notes=[220.0, 233.08, 196.0], falls=(15 / 16, 15 / 16), seconds=(0.2, 0.26), breath=0.6,
+                    creak=0.1, jitter=0.03, tremor=0.06, tract=0.9, attack=0.25, shudder=0.8),
+}
+
+
+def fear_syllable(fr: np.random.Generator, s: dict) -> np.ndarray:
+    f0 = float(fr.choice(s["notes"]))
+    fall = float(fr.choice(s["falls"]))
+    seconds = float(fr.uniform(*s["seconds"]))
+    a, b = fr.choice(VOWEL_SET, 2)
+    x = gv.voice(seconds, [(0, f0), (0.55, f0), (1, f0 * fall)], [(0, str(a)), (1, str(b))], tract=s["tract"],
+                 breath=s["breath"], creak=s["creak"], jitter=s["jitter"], shimmer=0.06, tremor=s["tremor"],
+                 amp=[(0, 0), (s["attack"], 1), (0.6, 0.85), (1, 0)])
+    t = np.arange(len(x)) / ga.SR
+    x = x * (1.0 - s["shudder"] * 0.5 * (1.0 + np.sin(2 * np.pi * fr.uniform(8.0, 11.0) * t)))
+    return gv.trim_and_finish(x, -5.0)
+
+
+def shiver(fr: np.random.Generator) -> np.ndarray:
+    """Under a frightened word: a cold minor-second cluster (A and B-flat, an octave apart too)
+    swelling and shuddering, a thin breath of noise over it, dying away."""
+    sr = ga.SR
+    n = int(sr * 1.4)
+    t = np.arange(n) / sr
+    tone = np.zeros(n)
+    for f, g in [(110.0, 0.6), (116.54, 0.55), (220.0, 0.25), (233.08, 0.22)]:
+        tone += g * np.sin(2 * np.pi * f * t + fr.uniform(0, 6.28))
+    shudder = 1.0 - 0.55 * 0.5 * (1.0 + np.sin(2 * np.pi * 9.5 * t))
+    hiss = np.convolve(fr.standard_normal(n), np.ones(12) / 12, mode="same") * 0.8
+    swell = np.minimum(t / 0.25, 1.0) * np.exp(-np.maximum(t - 0.25, 0.0) * 2.4)
+    x = (tone * 0.8 + hiss * 0.25) * shudder * swell
+    return x / np.max(np.abs(x)) * 0.7
+
+
 def main() -> None:
     for speaker, emotions in VOICES.items():
         for emotion, s in emotions.items():
@@ -124,6 +169,11 @@ def main() -> None:
                 ga.write("speech/%s/%s_%02d" % (speaker, emotion, take), x)
     ga.write("speech/anxiety/sting", sting())
     ga.write("speech/apathy/sink", sink())
+    fr = np.random.default_rng(5131)
+    for emotion, s in FEAR.items():
+        for take in range(1, TAKES + 1):
+            ga.write("speech/fear/%s_%02d" % (emotion, take), fear_syllable(fr, s))
+    ga.write("speech/fear/shiver", shiver(fr))
     print("speech blips written")
 
 

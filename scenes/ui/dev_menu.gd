@@ -22,7 +22,7 @@ const CONTROLS := [
 	["Parry", "Q", "LT", "L2"],
 	["Roll", "Space", "B", "○"],
 	["Jump", "F", "A", "✕"],
-	["Sprint (hold)", "Shift", "L3", "L3"],
+	["Sprint", "Shift (hold)", "L3 (press)", "L3 (press)"],
 	["Lock on", "MMB", "R3", "R3"],
 	["Switch target", "Wheel ↑ / ↓", "Right stick < >", "Right stick < >"],
 	["Switch weapon", "Tab", "D-pad →", "D-pad →"],

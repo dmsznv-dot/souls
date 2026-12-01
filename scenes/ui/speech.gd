@@ -16,15 +16,20 @@ extends CanvasLayer
 ##   brighter, said slowly in the speaker's "accent" voice, every letter voiced, with a jolt
 ##   (<speaker>/sting.wav) as it starts; the `accent` signal lets the scene shake the camera;
 ## - a word between tildes (~отдых~) is drawn out: pale blue, swaying slowly, revealed letter by
-##   letter in the speaker's "drawl" voice, a sinking sigh (<speaker>/sink.wav) under it.
+##   letter in the speaker's "drawl" voice, a sinking sigh (<speaker>/sink.wav) under it;
+## - a word between carets (^страшно^) is frightened: blood red and underlined, trembling fast,
+##   said slowly in the speaker's "tremble" voice, a cold shiver (<speaker>/shiver.wav) under it;
+##   the `fright` signal lets the scene shudder the camera.
 
 signal line_done
 signal accent
 signal drawl
+signal fright
 
 const BANK := "res://assets/audio/speech/%s/%s_%02d.wav"
 const STING := "res://assets/audio/speech/%s/sting.wav"
 const SINK := "res://assets/audio/speech/%s/sink.wav"
+const SHIVER := "res://assets/audio/speech/%s/shiver.wav"
 const TAKES := 12
 const SIZE := 24
 const ACCENT_SIZE := 40
@@ -38,6 +43,7 @@ const PACE := {
 	&"irritated": [0.04, 2, 0.08],
 	&"accent": [0.1, 1, 0.05],
 	&"drawl": [0.17, 1, 0.02],
+	&"tremble": [0.16, 1, 0.03],
 }
 ## speaker -> emotion -> pace, where a speaker talks at its own speed (Anxiety is tired: slow).
 const SPEAKER_PACE := {
@@ -53,9 +59,14 @@ const SPEAKER_PACE := {
 		&"weary": [0.1, 3, 0.02],
 		&"drawl": [0.19, 1, 0.015],
 	},
+	# Fear: hesitant, a syllable every other letter, the pitch barely moved (the notes are its own).
+	&"fear": {
+		&"scared": [0.07, 2, 0.015],
+		&"tremble": [0.17, 1, 0.01],
+	},
 }
 ## Letter styles within a line.
-enum Style { PLAIN, IRRITATED, STRESSED, DRAWN }
+enum Style { PLAIN, IRRITATED, STRESSED, DRAWN, FRIGHTENED }
 
 var speaking := false
 var _label: RichTextLabel
@@ -152,6 +163,10 @@ func say(speaker: StringName, emotion: StringName, text: String, hold: float = 2
 			voice = &"drawl" if _has_bank(speaker, &"drawl") else emotion
 			if last != Style.DRAWN:
 				_sink(speaker)
+		elif style == Style.FRIGHTENED:
+			voice = &"tremble" if _has_bank(speaker, &"tremble") else emotion
+			if last != Style.FRIGHTENED:
+				_shiver(speaker)
 		if style != last:
 			letters = 0
 		last = style
@@ -159,7 +174,7 @@ func say(speaker: StringName, emotion: StringName, text: String, hold: float = 2
 		var ch := plain[i]
 		if ch.strip_edges() != "" and not ch in ".,!?…—-:;\"'":
 			if letters % int(pace[1]) == 0:
-				_blip(speaker, voice, float(pace[2]), 4.0 if style == Style.STRESSED else (2.0 if style == Style.IRRITATED else (1.0 if style == Style.DRAWN else 0.0)))
+				_blip(speaker, voice, float(pace[2]), 4.0 if style == Style.STRESSED else (2.0 if style == Style.IRRITATED else (1.0 if style in [Style.DRAWN, Style.FRIGHTENED] else 0.0)))
 			letters += 1
 		var wait: float = pace[0]
 		if ch in ".!?…":
@@ -185,6 +200,7 @@ static func _parse(text: String) -> Array:
 	var marked := PackedByteArray()
 	var stressed := false
 	var drawn := false
+	var frightened := false
 	for ch in text:
 		if ch == "*":
 			stressed = not stressed
@@ -192,8 +208,11 @@ static func _parse(text: String) -> Array:
 		if ch == "~":
 			drawn = not drawn
 			continue
+		if ch == "^":
+			frightened = not frightened
+			continue
 		plain += ch
-		marked.append(1 if stressed else (2 if drawn else 0))
+		marked.append(1 if stressed else (2 if drawn else (3 if frightened else 0)))
 	var styles := PackedInt32Array()
 	styles.resize(plain.length())
 	var start := 0
@@ -216,6 +235,8 @@ static func _parse(text: String) -> Array:
 			styles[j] = Style.STRESSED
 		elif marked[j] == 2:
 			styles[j] = Style.DRAWN
+		elif marked[j] == 3:
+			styles[j] = Style.FRIGHTENED
 	return [plain, styles]
 
 
@@ -236,6 +257,8 @@ static func _bbcode(plain: String, styles: PackedInt32Array) -> String:
 				out += "[font_size=%d][color=#ffdcae][shake rate=26.0 level=12 connected=1]%s[/shake][/color][/font_size]" % [ACCENT_SIZE, run]
 			Style.DRAWN:
 				out += "[color=#9ec4ff][wave amp=26.0 freq=1.6 connected=1]%s[/wave][/color]" % run
+			Style.FRIGHTENED:
+				out += "[color=#e23a32][u][shake rate=44.0 level=7 connected=0]%s[/shake][/u][/color]" % run
 			_:
 				out += run
 		i = j
@@ -262,6 +285,15 @@ func _sink(speaker: StringName) -> void:
 		_sting.pitch_scale = 1.0
 		_sting.play()
 	drawl.emit()
+
+
+func _shiver(speaker: StringName) -> void:
+	var path := SHIVER % speaker
+	if ResourceLoader.exists(path):
+		_sting.stream = load(path)
+		_sting.pitch_scale = 1.0
+		_sting.play()
+	fright.emit()
 
 
 func _has_bank(speaker: StringName, emotion: StringName) -> bool:

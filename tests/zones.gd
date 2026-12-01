@@ -253,7 +253,7 @@ func _test_walk_on() -> void:
 	_check(area.crossing.prepared and is_instance_valid(area.crossing.bonfire), "the crossing has its own bonfire")
 	_check(area.crossing.enemies().is_empty(), "and no foe waits by it")
 	_check(is_instance_valid(area.crossing.fear) and area.crossing.fear.phase == &"waiting" and not area.crossing.fear.can_talk(),
-			"Fear sits by it and says nothing yet")
+			"Fear sits by it, waiting for the hero to come up to it")
 	hero.global_position = area.crossing.rest_transform().origin + Vector3(0, 0.3, 0)
 	await _ticks(10)
 	_check(area.can_rest(), "the hero can rest at the crossing's fire (%.1f m)" % hero.global_position.distance_to(area.crossing.bonfire.global_position))

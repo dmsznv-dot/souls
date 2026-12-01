@@ -92,6 +92,10 @@ var _skid_direction := Vector3.ZERO
 var _roll_landed: bool
 var _landing: float
 var _sprint_locked: bool
+## The stick button latches the sprint: one press, and the hero runs until the stick comes back
+## to the middle, the stamina runs dry or it is pressed again (Shift is still held).
+var _sprint_latched := false
+var _latched_for := 0.0
 var _attack_yaw: float
 ## Carried momentum runs out this long into the recovery, so the body settles instead of stopping dead.
 const CARRY_TAIL := 0.12
@@ -147,6 +151,9 @@ func _show_flasks() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.is_action_pressed(&"sprint") and not event.is_echo():
+		_sprint_latched = not (_sprint_latched or sprinting)
+		_latched_for = 0.0
 	if _combat == null or not can_fight or _combat.action == &"dead" or event.is_echo():
 		return
 	if event.is_action_pressed(&"switch_weapon"):
@@ -484,9 +491,15 @@ func _pose(target: Marker3D, delta: float) -> void:
 	_rig.apply_motion(_combat.clip(), phase, local_motion, delta)
 
 
-## 13 stamina/s; starts at 10 or more and stops at zero; once dry the button must be released.
+## 13 stamina/s; starts at 10 or more and stops at zero; once dry the button must be released
+## (a latch from the stick button lets go by itself).
 func _update_sprint(direction: Vector3, amount: float, delta: float) -> void:
-	var held := Input.is_action_pressed(&"sprint")
+	if _sprint_latched:
+		_latched_for += delta
+		# The stick let go (a moment's grace for a press made before moving), or a dry stop.
+		if (amount < 0.3 and _latched_for > 0.4) or _sprint_locked:
+			_sprint_latched = false
+	var held := _sprint_latched or Input.is_action_pressed(&"sprint")
 	if not held:
 		_sprint_locked = false
 	var free := can_fight and _combat != null and _combat.action == &"" and not _combat.blocking
