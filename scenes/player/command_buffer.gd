@@ -1,11 +1,12 @@
 extends RefCounted
 ## One-slot command buffer with absolute expiry in physics ticks. A press is captured on the
 ## nearest physics tick and stays valid while tick < capture + TTL: light/heavy 10 ticks, roll
-## 11, parry and jump 6. Expiry runs on regardless of hit-stop. A newer press replaces the
-## slot; presses captured on the same tick resolve Roll > Parry > Heavy > Light > Jump.
+## 11, parry and jump 6, the flask 8. Expiry runs on regardless of hit-stop. A newer press
+## replaces the slot; presses captured on the same tick resolve
+## Roll > Parry > Heavy > Light > Jump > Flask.
 
-const TTL := {&"roll": 11, &"parry": 6, &"heavy_attack": 10, &"light_attack": 10, &"jump": 6}
-const PRIORITY := {&"roll": 5, &"parry": 4, &"heavy_attack": 3, &"light_attack": 2, &"jump": 1}
+const TTL := {&"roll": 11, &"parry": 6, &"heavy_attack": 10, &"light_attack": 10, &"jump": 6, &"use_item": 8}
+const PRIORITY := {&"roll": 5, &"parry": 4, &"heavy_attack": 3, &"light_attack": 2, &"jump": 1, &"use_item": 0}
 
 var action: StringName = &""
 var capture_tick: int = -1

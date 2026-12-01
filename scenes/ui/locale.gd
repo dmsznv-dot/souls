@@ -6,6 +6,9 @@ extends RefCounted
 ## a line from pieces (or reveals it letter by letter) calls tr() on each piece.
 
 ## English -> Russian.
+const Pad = preload("res://scenes/ui/pad.gd")
+
+static var installed: Array[Translation] = []
 const RU := {
 	# Hero and boss bars, results.
 	"VITALITY  /  STAMINA": "ЗДОРОВЬЕ  /  ВЫНОСЛИВОСТЬ",
@@ -79,6 +82,38 @@ const RU := {
 	"Models": "Модели",
 	# Pause.
 	"PAUSED": "ПАУЗА",
+	"FLASK": "ФЛЯГА",
+	"Rise": "Восстать",
+	"Controls": "Управление",
+	"Interface:  hidden": "Интерфейс:  скрыт",
+	"Interface:  shown": "Интерфейс:  виден",
+	"God mode:  on": "Режим бога:  вкл",
+	"God mode:  off": "Режим бога:  выкл",
+	"Move": "Движение",
+	"Camera": "Камера",
+	"Light attack": "Лёгкий удар",
+	"Heavy attack": "Тяжёлый удар",
+	"Block": "Блок",
+	"Parry": "Парирование",
+	"Roll": "Перекат",
+	"Jump": "Прыжок",
+	"Sprint (hold)": "Бег (удерживать)",
+	"Lock on": "Захват цели",
+	"Switch weapon": "Сменить оружие",
+	"Interact": "Взаимодействие",
+	"Flask": "Фляга",
+	"Rise after death": "Восстать после смерти",
+	"Pause": "Пауза",
+	"Mouse": "Мышь",
+	"LMB": "ЛКМ",
+	"RMB": "ПКМ",
+	"MMB": "СКМ",
+	"Left stick": "Левый стик",
+	"Right stick": "Правый стик",
+	"D-pad →": "Крестовина →",
+	"LB / RB  device": "LB / RB  устройство",
+	"PC": "ПК",
+	"Space": "Пробел",
 	"Resume": "Продолжить",
 	"Main menu": "Главное меню",
 	"H interface  ·  G god mode  ·  Enter / Esc resume": "H интерфейс  ·  G бессмертие  ·  Enter / Esc продолжить",
@@ -149,15 +184,40 @@ const EN := {
 
 ## Registers both translations with the TranslationServer. A key missing from the current
 ## locale is looked up in the fallback locale (English), so each side also lists its own keys as
-## themselves: Russian text stays Russian under "ru".
+## themselves: Russian text stays Russian under "ru". Button names in the text follow the device
+## in use (scenes/ui/pad.gd).
 static func install() -> void:
+	uninstall()
 	for pair: Array in [["ru", RU, EN], ["en", EN, RU]]:
-		var translation := Translation.new()
+		var translation := GlyphTranslation.new()
 		translation.locale = pair[0]
 		var table: Dictionary = pair[1]
 		for key: String in table:
-			translation.add_message(key, table[key])
+			translation.table[key] = table[key]
 		var own: Dictionary = pair[2]
 		for key: String in own:
-			translation.add_message(key, key)
+			translation.table[key] = key
 		TranslationServer.add_translation(translation)
+		installed.append(translation)
+
+
+## Takes them out again: a translation written in script must not outlive the script engine (the
+## TranslationServer is torn down after it, and freeing one then aborts the exit).
+static func uninstall() -> void:
+	for translation: Translation in installed:
+		TranslationServer.remove_translation(translation)
+	installed.clear()
+
+
+## A table of messages whose button names are swapped for the device in use as they are read.
+class GlyphTranslation extends Translation:
+	var table: Dictionary = {}
+
+	func _get_message(src_message: StringName, _context: StringName) -> StringName:
+		var key := String(src_message)
+		if not table.has(key):
+			return &""
+		var text: String = table[key]
+		var pad: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null(^"Pad") if Engine.get_main_loop() is SceneTree else null
+		var device: StringName = pad.device if pad != null else &"pc"
+		return StringName(Pad.glyphs(text, device))

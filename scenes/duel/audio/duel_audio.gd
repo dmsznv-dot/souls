@@ -36,6 +36,7 @@ const POOLS := {
 	&"portal_enter": ["portal_enter"],
 	&"ambush": ["ambush"],
 	&"bonfire": ["bonfire"],
+	&"drink": ["drink"],
 }
 const STINGER_CUES: Array[StringName] = [&"victory", &"defeat"]
 const VOLUME_DB := -4.0

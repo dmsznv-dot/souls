@@ -136,7 +136,7 @@ func _update_music() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"restart_duel") and _forest_fallen:
+	if (event.is_action_pressed(&"restart_duel") or event.is_action_pressed(&"rise")) and _forest_fallen:
 		_rise_in_forest()
 		get_viewport().set_input_as_handled()
 		return
@@ -144,7 +144,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not _gate.is_open and _gate_prompt.global_position.distance_to(_hero.body.global_position + Vector3.UP * 1.45) < GATE_DISTANCE:
 			open_gate()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"restart_duel") and ruins_outcome == &"defeat":
+	elif (event.is_action_pressed(&"restart_duel") or event.is_action_pressed(&"rise")) and ruins_outcome == &"defeat":
 		respawn_in_ruins()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"restart_duel") and _gate.is_open:
@@ -180,6 +180,7 @@ func respawn_in_ruins() -> void:
 	player.get_node("Heading").rotation.y = 0.0
 	player.get_node("CameraRig").lock_target = null
 	_hero.revive()
+	$Player.refill_flasks()
 	player.can_fight = true
 	_show_notice("OUTER RUINS", 2.0)
 
@@ -433,11 +434,13 @@ func _rise_in_forest() -> void:
 	forest.reset_foes()
 	_place_player(forest.respawn_transform())
 	_hero.revive()
+	$Player.refill_flasks()
 	$Player.can_fight = true
 
 
 func _on_forest_rested() -> void:
 	_hero.revive()
+	$Player.refill_flasks(1 + forest.fires_kindled())
 	_audio.play_cue(&"bonfire", forest.respawn_transform().origin, 1.0)
 	if forest.kindled:
 		_show_notice("BONFIRE LIT", 2.6)

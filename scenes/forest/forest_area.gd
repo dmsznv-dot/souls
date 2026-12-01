@@ -968,6 +968,12 @@ func _play_score() -> void:
 	music.play_area(music.score_for(zone, fight), 1.2 if fight else 3.0)
 
 
+## Bonfires kindled so far: the clearing's and the crossing's. The flask holds one draught more
+## for each (scenes/player/player.gd).
+func fires_kindled() -> int:
+	return int(bonfire_lit) + int(crossing != null and crossing.fire_lit())
+
+
 ## Kindles the bonfire on first use; every rest brings the forest's foes back.
 func rest() -> void:
 	var fire := _near_fire()

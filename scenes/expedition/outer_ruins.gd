@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"restart_duel") and not _retry_pending:
+	if (event.is_action_pressed(&"restart_duel") or (event.is_action_pressed(&"rise") and outcome == &"defeat")) and not _retry_pending:
 		_retry_pending = true
 		get_tree().reload_current_scene.call_deferred()
 

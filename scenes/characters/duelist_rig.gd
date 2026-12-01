@@ -222,6 +222,12 @@ var _traits := {}
 var _rng := RandomNumberGenerator.new()
 ## World point the head turns to (the hero, for a foe that sees him); INF for none.
 var look_target := Vector3.INF
+## 0..1: the off hand raising a flask to the mouth (the hero drinking, scenes/player/player.gd).
+var drink := 0.0
+## The drinking arm at full lift (Euler offsets on the left shoulder and elbow, picked by eye).
+const DRINK_ARM := Vector3(1.2, 0.3, 0.4)
+const DRINK_ELBOW := Vector3(1.7, 0.0, 0.9)
+var _flask: MeshInstance3D
 var _look := Vector2.ZERO
 var _glance := Vector2.ZERO
 var _glance_timer := 2.0
@@ -1426,6 +1432,7 @@ func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: 
 		_steady_head(delta)
 	_reactions_upper(clip, phase)
 	_accents_upper(clip)
+	_drink_upper()
 	if clip == &"winded":
 		# Spent after a string: shoulders drop and the chest heaves.
 		var heave := 0.5 + 0.5 * sin(_body_clock * 11.0)
@@ -2383,3 +2390,40 @@ func _set_cape(pitch: float, bank: float) -> void:
 		bank += side * weather.wind * 12.0
 	skeleton.set_bone_pose_rotation(skeleton.find_bone("Cape"),
 			Basis.from_euler(Vector3(pitch,0,bank) * (PI/180)).get_rotation_quaternion())
+
+
+## The off arm brings the flask up, the head tips back to drink; a small glowing flask rides in
+## the hand while it is up.
+func _drink_upper() -> void:
+	if drink <= 0.001:
+		if is_instance_valid(_flask):
+			_flask.visible = false
+		return
+	var w := drink
+	_rotate_bone("ArmL", DRINK_ARM * w)
+	_rotate_bone("ElbowL", DRINK_ELBOW * w)
+	_rotate_bone("Head", Vector3(-0.25, 0.0, 0.0) * w * w)
+	if not is_instance_valid(_flask):
+		var hand := skeleton.find_bone("HandL")
+		if hand < 0:
+			return
+		var holder := BoneAttachment3D.new()
+		holder.name = "FlaskHold"
+		holder.bone_idx = hand
+		skeleton.add_child(holder)
+		_flask = MeshInstance3D.new()
+		_flask.name = "Flask"
+		var body := CylinderMesh.new()
+		body.top_radius = 0.025
+		body.bottom_radius = 0.045
+		body.height = 0.13
+		body.radial_segments = 6
+		body.rings = 1
+		_flask.mesh = body
+		var glass := StandardMaterial3D.new()
+		glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glass.albedo_color = Color(1.0, 0.66, 0.28)
+		_flask.material_override = glass
+		holder.add_child(_flask)
+		_flask.position = Vector3(0, 0.07, 0.02)
+	_flask.visible = w > 0.15

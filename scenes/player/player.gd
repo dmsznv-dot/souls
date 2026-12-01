@@ -8,7 +8,9 @@ const StepUp = preload("res://scenes/characters/step_up.gd")
 const OrbitCamera = preload("res://scenes/player/orbit_camera.gd")
 const Combatant = preload("res://scenes/duel/combat/combatant.gd")
 const CommandBuffer = preload("res://scenes/player/command_buffer.gd")
-const COMBAT_PRESSES: Array[StringName] = [&"roll", &"parry", &"heavy_attack", &"light_attack", &"jump"]
+const COMBAT_PRESSES: Array[StringName] = [&"roll", &"parry", &"heavy_attack", &"light_attack", &"jump", &"use_item"]
+## Walking pace while drinking, as a share of the stick's speed.
+const DRINK_PACE := 0.3
 const JUMP_SPEED: float = 4.4
 const JUMP_COST: float = 10.0
 const PARRY_COST: float = 12.0
@@ -68,6 +70,12 @@ const LOAD_CLASSES := [
 @export var weapons: Array[SoulsWeapon] = []
 
 var can_fight: bool = true
+## The healing flask: draughts left and how many a rest fills (one, and one more for every bonfire
+## kindled: scenes/forest/forest_area.gd fires_kindled()).
+var flasks := 1
+var flask_max := 1
+signal flasks_changed(left: int, most: int)
+var _flask_label: Label
 var sprinting: bool
 var commands := CommandBuffer.new()
 ## Driven horizontal velocity (what the stick, a roll or a lunge asks for). The combatant's
@@ -113,6 +121,45 @@ func _ready() -> void:
 				_rig.react(outcome, away, weight))
 	if _combat != null and not weapons.is_empty():
 		_combat.equip(weapons[0])
+	_add_flask_hud.call_deferred()
+
+
+## Fills the flask; most: the new number of draughts it holds (unchanged if negative).
+func refill_flasks(most: int = -1) -> void:
+	if most >= 0:
+		flask_max = most
+	flasks = flask_max
+	flasks_changed.emit(flasks, flask_max)
+	_show_flasks()
+
+
+## The flask's count under the hero's bars (the scene's Interface/HeroMeters when it has one).
+func _add_flask_hud() -> void:
+	var scene := get_parent()
+	var meters := scene.get_node_or_null(^"Interface/HeroMeters") if scene != null else null
+	_flask_label = Label.new()
+	_flask_label.name = "Flasks"
+	_flask_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flask_label.add_theme_font_size_override(&"font_size", 16)
+	_flask_label.add_theme_color_override(&"font_shadow_color", Color(0.035, 0.034, 0.044, 0.95))
+	_flask_label.add_theme_constant_override(&"shadow_offset_y", 2)
+	if meters != null:
+		meters.add_child(_flask_label)
+	else:
+		var layer := CanvasLayer.new()
+		layer.name = "FlaskHud"
+		layer.add_to_group(&"hud_overlay")
+		add_child(layer)
+		layer.add_child(_flask_label)
+		_flask_label.position = Vector2(24, 96)
+	_show_flasks()
+
+
+func _show_flasks() -> void:
+	if _flask_label == null:
+		return
+	_flask_label.text = tr("FLASK") + "  ×%d" % flasks
+	_flask_label.add_theme_color_override(&"font_color", Color(0.96, 0.74, 0.38) if flasks > 0 else Color(0.5, 0.46, 0.42))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -173,6 +220,8 @@ func _physics_process(delta: float) -> void:
 	var speed := _stick_speed(stick.length()) * float(load[1])
 	if sprinting:
 		speed = sprint_speed * float(load[1])
+	if _combat != null and _combat.action == &"drink":
+		speed *= DRINK_PACE
 	var goal := direction * speed
 	if is_instance_valid(target) and not sprinting:
 		goal = _strafe(goal, target)
@@ -264,7 +313,7 @@ func _strafe(goal: Vector3, target: Marker3D) -> Vector3:
 
 func _motion_owner() -> StringName:
 	match _combat.action:
-		&"", &"jump":
+		&"", &"jump", &"drink":
 			return &"locomotion"
 		&"roll":
 			return &"roll"
@@ -426,6 +475,12 @@ func _pose(target: Marker3D, delta: float) -> void:
 		_rig.on_floor = is_on_floor()
 	_rig.track_velocity(get_real_velocity(), delta, _combat.action != &"")
 	_rig.skid = move_toward(_rig.skid, 1.0 if _skid_time > 0.0 else 0.0, delta * 9.0)
+	if "drink" in _rig:
+		# The flask comes up to the mouth and goes down again over the draught.
+		var lift := 0.0
+		if _combat.action == &"drink":
+			lift = sin(PI * clampf(_combat.action_age / _combat.DRINK_DURATION, 0.0, 1.0))
+		_rig.drink = move_toward(_rig.drink, lift, delta * 6.0)
 	_rig.apply_motion(_combat.clip(), phase, local_motion, delta)
 
 
@@ -484,7 +539,8 @@ func _combat_step(direction: Vector3, tick: int, delta: float) -> void:
 	if not _affordable(command, direction):
 		if free:
 			# Permanently impossible from here (no stamina, overloaded, airborne): drop it.
-			_combat.emit_refusal(command)
+			if command != &"use_item":
+				_combat.emit_refusal(command)
 			commands.clear()
 		return
 	if cancel:
@@ -493,6 +549,11 @@ func _combat_step(direction: Vector3, tick: int, delta: float) -> void:
 		&"light_attack": _combat.start_light()
 		&"heavy_attack": _combat.start_heavy()
 		&"parry": _combat.start_parry()
+		&"use_item":
+			if _combat.start_drink():
+				flasks -= 1
+				flasks_changed.emit(flasks, flask_max)
+				_show_flasks()
 		&"jump":
 			var g := get_gravity().length()
 			var rise := JUMP_SPEED / (g * RISE_GRAVITY)
@@ -527,6 +588,8 @@ func _affordable(command: StringName, _direction: Vector3) -> bool:
 			return is_on_floor() and not overloaded() and _combat.can_afford(JUMP_COST)
 		&"roll":
 			return is_on_floor() and not overloaded() and _combat.can_afford(float(load_class()[6]))
+		&"use_item":
+			return is_on_floor() and flasks > 0
 	return false
 
 

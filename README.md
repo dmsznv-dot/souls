@@ -33,24 +33,26 @@ The controller test arena and the shorter training duel are available in `scenes
 3. In the Godot Project Manager, choose **Import** and select `project.godot` inside that folder, next to `scenes/`. Godot treats the folder containing `project.godot` as the project root and scans it for assets.
 4. Press **F5** to start the expedition. Its entry scene is `scenes/expedition/boss_court.tscn`.
 
-| Action | Keyboard and mouse | Xbox controller |
-| --- | --- | --- |
-| Move | WASD | Left stick |
-| Look | Mouse | Right stick |
-| Lock or release target | Middle mouse button | R3 |
-| Switch locked target | Flick the mouse sideways | Flick the right stick |
-| Light attack | Left mouse button | RB |
-| Heavy attack | R | RT |
-| Block | Hold right mouse button | Hold LB |
-| Parry | Q | LT |
-| Dodge | Space | B |
-| Sprint | Hold Shift | Hold L3 |
-| Switch weapon | Tab | D-pad right |
-| Jump | F | X |
-| Open the seal gate | E | A |
-| Retry current area | T | Menu |
+| Action | Keyboard and mouse | Xbox controller | PlayStation controller |
+| --- | --- | --- | --- |
+| Move | WASD | Left stick | Left stick |
+| Look | Mouse | Right stick | Right stick |
+| Lock or release target | Middle mouse button | R3 | R3 |
+| Switch locked target | Flick the mouse sideways | Flick the right stick | Flick the right stick |
+| Light attack | Left mouse button | RB | R1 |
+| Heavy attack | R | RT | R2 |
+| Block | Hold right mouse button | Hold LB | Hold L1 |
+| Parry | Q | LT | L2 |
+| Roll | Space | B | ○ |
+| Jump | F | A | ✕ |
+| Sprint | Hold Shift | Hold L3 | Hold L3 |
+| Switch weapon | Tab | D-pad right | D-pad right |
+| Interact (gates, bonfires, seats) | E | X | □ |
+| Drink from the flask | C | Y | △ |
+| Rise after a death | T | A | ✕ |
+| Pause and controls | Enter or Esc | Menu | Options |
 
-Press **Enter** (Start on a pad) for the pause menu: it hides the whole interface (bars, titles, hints, prompts, the lock marker) for clean screenshots, and turns on god mode (no health or stamina lost, every blow of the hero's kills); in the menu **H** and **G** toggle them. Press **Esc** to release the mouse cursor. Left-click the game window to capture it again. **F3** toggles the retro presentation. **F4** shows frame timing; any hitch is also written with the gameplay events of that frame to `user://hitches.log` (on macOS: `~/Library/Application Support/Godot/app_userdata/souls/hitches.log`). Physics interpolation is on, so movement stays smooth on 120 Hz displays.
+Press **Enter** or **Esc** (Menu / Options on a pad) for the pause menu. Beside it the controls are listed for the keyboard, an Xbox pad and a PlayStation pad, opened on the device you last touched; **LB / RB** or **Q / E** switch between them. On-screen prompts name the buttons of the device in use (the PlayStation shapes are drawn into the Tiny5 font). After a death the menu opens on **Rise**, and the death screen takes T, A or ✕. The menu also hides the whole interface for clean screenshots and turns on god mode (**H** and **G** while it is open). The flask heals 45 % of the hero's health over a short, slow draught that a blow can spill; it holds one draught, one more for each bonfire kindled, and fills at every rest and every rise. Left-click the game window to capture it again. **F3** toggles the retro presentation. **F4** shows frame timing; any hitch is also written with the gameplay events of that frame to `user://hitches.log` (on macOS: `~/Library/Application Support/Godot/app_userdata/souls/hitches.log`). Physics interpolation is on, so movement stays smooth on 120 Hz displays.
 
 Heavy attacks deal more posture damage. A frontal parry interrupts a melee attack and makes the first follow-up strike hit harder. The shieldbearer opens up during an attack. Cover can intercept the thrower's visible bolts. Press **F2** in the Ash Court to inspect attack arcs, phases, and queued input.
 

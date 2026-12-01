@@ -23,6 +23,21 @@ const SIZES := [&"font_size", &"normal_font_size", &"bold_font_size", &"italics_
 func _ready() -> void:
 	ThemeDB.fallback_font_size = LEAST
 	get_tree().node_added.connect(_on_node_added)
+	get_tree().root.size_changed.connect(_fit)
+	_fit()
+
+
+## Whole steps while the window holds the base size at least; below it (a small window, the
+## editor's Game tab) whole steps would leave a scale of 1 and crop the interface, so the scale
+## goes fractional until the window is large enough again.
+func _fit() -> void:
+	var window := get_tree().root
+	var base := window.content_scale_size
+	if base == Vector2i.ZERO:
+		base = Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width", 1152),
+				ProjectSettings.get_setting("display/window/size/viewport_height", 648))
+	var small := window.size.x < base.x or window.size.y < base.y
+	window.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL if small else Window.CONTENT_SCALE_STRETCH_INTEGER
 
 
 static func snap(size: int) -> int:

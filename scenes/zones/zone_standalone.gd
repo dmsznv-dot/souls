@@ -78,7 +78,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"restart_duel") and fallen:
+	if (event.is_action_pressed(&"restart_duel") or event.is_action_pressed(&"rise")) and fallen:
 		rise()
 		get_viewport().set_input_as_handled()
 
@@ -97,6 +97,7 @@ func rise() -> void:
 	_area.reset_foes()
 	_place_player(_area.respawn_transform())
 	_hero.revive()
+	$Player.refill_flasks()
 	$Player.can_fight = true
 
 

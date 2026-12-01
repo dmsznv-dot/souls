@@ -26,4 +26,8 @@ The ash paving, ruined aqueducts, eclipse shrine, garden walls, horizon and lant
 
 ## Audio
 
-All sound effects, ambience, music and foe voices in `assets/audio/` are original and synthesized from code by `tools/audio/generate_audio.py`, `tools/audio/generate_music.py` and `tools/audio/generate_voices.py`. No recorded samples or third-party audio are used.
+All sound effects, ambience, music and foe voices in `assets/audio/` are original and synthesized from code by `tools/audio/generate_audio.py`, `tools/audio/generate_music.py`, `tools/audio/generate_voices.py` and `tools/audio/generate_flask.py`. No recorded samples or third-party audio are used.
+
+## Fonts
+
+`assets/fonts/tiny5.ttf` is Tiny5, Copyright 2022-2024 The Tiny5 Project Authors (https://github.com/Gissio/font_tiny5), under the SIL Open Font License 1.1 (`assets/fonts/Tiny5-OFL.txt`; no Reserved Font Name is declared). This copy merges the latin, latin-ext, cyrillic and cyrillic-ext subsets into one file and adds four pixel glyphs drawn for this project on the font's grid: ✕ (U+2715), ○ (U+25CB), △ (U+25B3) and □ (U+25A1), for the PlayStation button names.

@@ -91,6 +91,11 @@ var lives := 0
 @export var steady: bool = false
 
 var health: float = 100.0
+## The flask: how long a draught takes, when it lands and how much of the health it gives back.
+const DRINK_DURATION := 1.15
+const DRINK_HEAL_AT := 0.6
+const DRINK_HEAL := 0.45
+var _drink_healed := false
 var stamina: float = 100.0
 var _dev: Node
 var posture: float = 100.0
@@ -218,6 +223,10 @@ func advance(delta: float) -> void:
 	var previous_age := action_age
 	if not _holding(delta):
 		action_age += delta
+	if action == &"drink" and not _drink_healed and action_age >= DRINK_HEAL_AT:
+		_drink_healed = true
+		health = minf(max_health, health + max_health * DRINK_HEAL)
+		_emit(&"drink", 0.6)
 	if attack != null and action_age >= attack.windup and previous_age < attack.windup + attack.active:
 		if previous_age < attack.windup:
 			if attack.damage_type == AttackData.DamageType.MAGIC:
@@ -410,6 +419,16 @@ func start_jump(duration: float) -> bool:
 	if action != &"" or not body.is_on_floor() or not _spend(10.0):
 		return false
 	_set_action(&"jump", duration)
+	return true
+
+
+## Drinks from the flask: a committed second or so, slowed to a walk; the draught lands at
+## DRINK_HEAL_AT, and a blow before that spills it.
+func start_drink() -> bool:
+	if action != &"" or not body.is_on_floor():
+		return false
+	_set_action(&"drink", DRINK_DURATION)
+	_drink_healed = false
 	return true
 
 
@@ -646,6 +665,9 @@ func interrupt_for_parry() -> void:
 
 
 func clip() -> StringName:
+	# Drinking is walked: the rig keeps its stride and raises the flask on top of it.
+	if action == &"drink":
+		return &"locomotion"
 	if action != &"":
 		return action
 	return &"block" if blocking else &"locomotion"
@@ -706,6 +728,8 @@ func movement_weight() -> float:
 		return 0.0
 	if action == &"jump":
 		return 0.72
+	if action == &"drink":
+		return 0.3
 	if attack != null:
 		var recovery_start := attack.windup + attack.active
 		return smoothstep(recovery_start + attack.recovery * 0.55, action_duration, action_age)

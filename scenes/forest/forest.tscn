@@ -124,6 +124,7 @@ theme_override_font_sizes/font_size = 20
 text = ""
 horizontal_alignment = 1
 [node name="Controls" type="PanelContainer" parent="Interface"]
+visible = false
 anchor_left = 0.5
 anchor_right = 0.5
 anchor_top = 1.0

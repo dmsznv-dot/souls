@@ -39,6 +39,10 @@ func _ready() -> void:
 	apply_all()
 
 
+func _exit_tree() -> void:
+	Locale.uninstall()
+
+
 ## The option's row: [key, label, choices].
 static func option(key: StringName) -> Array:
 	for row: Array in OPTIONS:
@@ -72,7 +76,10 @@ func apply_all() -> void:
 
 
 func apply(key: StringName) -> void:
-	var windowed := DisplayServer.get_name() != "headless"
+	# The window is ours only in a real window of our own: not headless, and not the editor's
+	# Game tab, which embeds the game and sizes it itself (setting a size or a mode there pins the
+	# embedded window: it no longer stretches with the tab and draws oddly).
+	var windowed := DisplayServer.get_name() != "headless" and not Engine.is_embedded_in_editor()
 	match key:
 		&"language":
 			TranslationServer.set_locale(value(key))

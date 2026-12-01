@@ -86,7 +86,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not _reset_requested and _gate_prompt.global_position.distance_to(_hero.body.global_position + Vector3.UP * 1.45) < GATE_DISTANCE:
 			_reset_requested = true
 			get_tree().change_scene_to_file.bind(post_victory_path).call_deferred()
-	elif event.is_action_pressed(&"restart_duel") and not _reset_requested:
+	elif (event.is_action_pressed(&"restart_duel") or (event.is_action_pressed(&"rise") and outcome == &"defeat")) and not _reset_requested:
 		_reset_requested = true
 		get_tree().reload_current_scene.call_deferred()
 	elif event.is_action_pressed(&"combat_debug"):

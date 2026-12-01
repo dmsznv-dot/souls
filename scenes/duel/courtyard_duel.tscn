@@ -163,6 +163,7 @@ show_percentage = false
 accessibility_name = "Watcher posture"
 
 [node name="Bindings" type="PanelContainer" parent="Interface"]
+visible = false
 anchor_left = 0.5
 anchor_right = 0.5
 anchor_top = 1.0
