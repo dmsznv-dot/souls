@@ -134,6 +134,7 @@ func _test_fight() -> void:
 	var used := {}
 	var last_serial := -1
 	var was_free := true
+	var last_plan := -1
 	for i in 60 * 70:
 		await physics_frame
 		# The hero gives ground now and then (4-7 m off), as a player backing away would.
@@ -152,9 +153,11 @@ func _test_fight() -> void:
 		if combat.attack != null and combat.action_serial != last_serial:
 			last_serial = combat.action_serial
 			used[combat.attack.resource_path.get_file().get_basename()] = true
-		# A new string starts when an attack begins after the double was free.
+		# A new string: an attack begins under a plan not seen begin before. (Counting "free, then
+		# attacking" read one string twice when a frame fell free between two of its blows.)
 		var free: bool = combat.action == &"" or combat.action == &"winded"
-		if was_free and not free and combat.attack != null:
+		if not free and combat.attack != null and foe.get("plan_serial") != last_plan:
+			last_plan = foe.get("plan_serial")
 			openers.append(foe.get("_last_move"))
 		was_free = free
 	var repeats := 0

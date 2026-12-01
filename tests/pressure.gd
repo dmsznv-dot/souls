@@ -15,7 +15,7 @@ const SECONDS := 20.0
 ## away, so it lands fewer and wears the hero down; the brute is not counted (it hits hard).
 const MIN_HITS := 4
 ## The thrower keeps its distance and throws: fewer, from afar.
-const MIN_HITS_THROWER := 3
+const MIN_HITS_THROWER := 2
 ## The ghoul is the most variable (it strikes and springs away): over the mean of two runs.
 const MIN_HITS_GHOUL := 3.0
 

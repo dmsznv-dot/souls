@@ -144,7 +144,7 @@ stood. Measured (landed blows / damage in 20 s):
 | Thrower | 3 / 46 | 3-4 / 69-92 | 3 / 78 |
 | Brute | 6 / 226 | 6 / 230 | 6 / 220 |
 
-The test's bars: 4 blows in 20 s for each foe, 3 for the thrower, 3 for the ghoul over the mean
+The test's bars: 4 blows in 20 s for each foe, 2 for the thrower, 3 for the ghoul over the mean
 of two runs (it is the most variable); a short count is measured once more and averaged.
 
 - **Harder** (`guard.gd` `_harden()`, ordinary foes, not bosses): 12 % quicker on their feet

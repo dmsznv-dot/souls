@@ -71,6 +71,8 @@ func _test_boss() -> void:
 	var hero := current_scene.get_node("Player") as CharacterBody3D
 	boss.ai_enabled = false
 	var moves: Array[StringName] = []
+	# The Gatekeeper draws on the global generator: fixed draws, so the count is the plan's.
+	seed(4040)
 	for i in 40:
 		boss._plan.clear()
 		boss._boss_plan([1.5, 4.0, 8.0][i % 3])

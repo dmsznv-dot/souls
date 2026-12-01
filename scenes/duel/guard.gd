@@ -122,6 +122,8 @@ var _unstick_time: float
 var _unstick_dir := Vector3.ZERO
 var _last_impact: float = 0.0
 var _last_move: StringName
+## Counts the double's strings as it plans them (a string is one opener and its follow-ups).
+var plan_serial := 0
 var _retreat: float
 var _backstep: float
 var _leap_target: Vector3
@@ -1097,6 +1099,7 @@ func _double_plan(distance: float) -> Array:
 		state.retreating = away.length() > 0.1 and hero_velocity.dot(away.normalized()) > 1.5
 	state.rolled = _tick - _hero_rolled_tick < 40
 	var plan: Array = _mind.plan(distance, state)
+	plan_serial += 1
 	_last_move = _mind.last_option
 	boss_move = _mind.last_option
 	return plan
