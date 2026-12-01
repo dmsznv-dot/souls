@@ -90,7 +90,7 @@ func _init() -> void:
 	entry_local = Vector3(0, 0, -2.0)
 	respawn_local = Vector3(0, 0, -2.0)
 	# Close enough to be built while the player walks the side way, not while at the bonfire.
-	load_distance = Vector2(48.0, 85.0)
+	load_distance = Vector2(70.0, 110.0)
 	_noise.seed = 31
 	_noise.frequency = 0.035
 	# The ash hooker keeps the cross path between the ridge and the hollow.

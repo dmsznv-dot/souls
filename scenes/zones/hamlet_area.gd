@@ -212,7 +212,7 @@ func _init() -> void:
 	bounds = AABB(Vector3(-HALF_WIDTH - 1.0, -30.0, -DEPTH - 2.0), Vector3(HALF_WIDTH * 2.0 + 2.0, 50.0, DEPTH + 4.0))
 	entry_local = Vector3(0, 0, -2.0)
 	respawn_local = Vector3(0, 0, -2.0)
-	load_distance = Vector2(48.0, 85.0)
+	load_distance = Vector2(70.0, 110.0)
 	# The town's dead that do not hide: in the yard, the streets, the houses, on a roof.
 	var ash := Color(0.33, 0.3, 0.27)
 	foes_spec = [

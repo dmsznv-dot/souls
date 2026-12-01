@@ -75,11 +75,14 @@ func prepare(hero: CharacterBody3D, streamed: bool) -> void:
 	_content = Node3D.new()
 	_content.name = "Content"
 	add_child(_content)
+	# The zone's colliders are gathered on a body outside the world and the body goes in once,
+	# whole (before the navigation is baked from it): a body in the world rebuilds its compound
+	# shape on every shape added, which grew to tens of milliseconds a slice in the barrows'
+	# hundreds of stones.
 	_geometry = StaticBody3D.new()
 	_geometry.name = "Geometry"
 	_geometry.collision_layer = 1
 	_geometry.collision_mask = 0
-	_content.add_child(_geometry)
 	_visual = Node3D.new()
 	_visual.name = "Visual"
 	_content.add_child(_visual)
@@ -111,6 +114,10 @@ func prepare(hero: CharacterBody3D, streamed: bool) -> void:
 		await get_tree().process_frame
 		if not is_inside_tree():
 			return
+	Marks.mark(self, StringName(zone_id + ":colliders"))
+	await _attach_colliders(streamed)
+	if not is_inside_tree():
+		return
 	_navigation = NavigationRegion3D.new()
 	_navigation.name = "Navigation"
 	_content.add_child(_navigation)
@@ -132,6 +139,39 @@ func prepare(hero: CharacterBody3D, streamed: bool) -> void:
 	deactivate()
 
 
+## The colliders go into the world: the body with its first COLLIDER_BATCH shapes, the rest on
+## bodies of their own under it, one body a frame while streaming (a body's compound shape is
+## built as it enters, and a few hundred shapes at once cost tens of milliseconds). The
+## navigation is baked from the body and everything under it.
+const COLLIDER_BATCH := 120
+
+
+func _attach_colliders(streamed: bool) -> void:
+	var shapes := _geometry.get_children().filter(func(node: Node) -> bool: return node is CollisionShape3D)
+	var batches: Array[StaticBody3D] = []
+	for start in range(COLLIDER_BATCH, shapes.size(), COLLIDER_BATCH):
+		var batch := StaticBody3D.new()
+		batch.name = "Colliders%d" % batches.size()
+		batch.collision_layer = _geometry.collision_layer
+		batch.collision_mask = 0
+		for shape: Node in shapes.slice(start, start + COLLIDER_BATCH):
+			_geometry.remove_child(shape)
+			batch.add_child(shape)
+		batches.append(batch)
+	_content.add_child(_geometry)
+	for batch in batches:
+		if streamed:
+			await get_tree().process_frame
+			if not is_inside_tree():
+				for left in batches:
+					if is_instance_valid(left) and not left.is_inside_tree():
+						left.free()
+				return
+		_geometry.add_child(batch)
+	if streamed:
+		await get_tree().process_frame
+
+
 ## Frees everything prepare() built: geometry, lights, foes, props, sounds, navigation. The zone
 ## keeps its place, bounds and transforms, so it still answers contains() and respawn
 ## transforms, and prepare() builds it again when the player comes back.
@@ -141,18 +181,39 @@ func unload() -> void:
 	deactivate()
 	prepared = false
 	active = false
+	if is_instance_valid(_geometry) and not _geometry.is_inside_tree():
+		_geometry.free()
 	props.clear()
 	_loops.clear()
 	_ambient.clear()
 	_materials.clear()
 	remove_meta(&"navigation_ready")
 	if is_instance_valid(_content):
-		_content.queue_free()
+		_free_paced(_content, _geometry)
 	_content = null
 	_geometry = null
 	_visual = null
 	_enemies = null
 	_navigation = null
+
+
+## Leaves the world a piece a frame: the collider bodies one by one (each removal rebuilds the
+## physics broadphase around it), then the rest. Hidden and stilled at once.
+func _free_paced(content: Node3D, geometry: StaticBody3D) -> void:
+	content.visible = false
+	content.process_mode = Node.PROCESS_MODE_DISABLED
+	if is_instance_valid(geometry) and geometry.is_inside_tree() and is_inside_tree():
+		var tree := get_tree()
+		for batch in geometry.get_children().filter(func(node: Node) -> bool: return node is StaticBody3D):
+			batch.queue_free()
+			await tree.process_frame
+			# Gone with the scene: the rest goes with it.
+			if not is_instance_valid(content) or not is_inside_tree():
+				break
+		if is_instance_valid(geometry):
+			geometry.queue_free()
+	if is_instance_valid(content):
+		content.queue_free()
 
 
 func _layout() -> void:

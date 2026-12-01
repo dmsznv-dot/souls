@@ -28,6 +28,7 @@ const Props = preload("res://scenes/forest/forest_props.gd")
 const NoirLighting = preload("res://scenes/fx/noir_lighting.gd")
 const Combatant = preload("res://scenes/duel/combat/combatant.gd")
 const ScreenPrompt = preload("res://scenes/ui/screen_prompt.gd")
+const ShaderWarmup = preload("res://scenes/fx/shader_warmup.gd")
 const FireDouble = preload("res://scenes/intro/fire_double.gd")
 ## Apathy, sitting by the bonfire at the fork (docs/story.md, "Voices"): [emotion, text]. Slow,
 ## thick, tired; ~отдых~ is drawn out.
@@ -261,13 +262,22 @@ func zone_areas() -> Array:
 ## gap between the two distances, so walking to and fro does not rebuild them). A zone the
 ## player is in, or the belfry while it is the place to rise, always stays.
 func _stream_zones() -> void:
+	# One zone builds at a time, the nearest that is wanted first.
+	var next: Node3D = null
+	var nearest := INF
+	if not _zone_building():
+		for area: Node3D in zone_areas():
+			var away: float = area.global_position.distance_to(player.global_position)
+			if not area.prepared and away < area.load_distance.x and away < nearest:
+				next = area
+				nearest = away
+	if next != null:
+		_prepare_zone(next)
 	for area: Node3D in zone_areas():
 		var distance: float = area.global_position.distance_to(player.global_position)
 		var name := StringName(area.zone_id)
 		var keep: bool = zone == name or (area == belfry and checkpoint == &"belfry")
-		if not area.prepared and distance < area.load_distance.x:
-			_prepare_zone(area)
-		elif area.prepared and distance > area.load_distance.y and not keep:
+		if area.prepared and distance > area.load_distance.y and not keep:
 			Marks.mark(self, StringName(String(name) + ":unload"))
 			area.unload()
 		if _side_gates.has(area):
@@ -283,11 +293,27 @@ func _prepare_zone(area: Node3D) -> void:
 		return
 	if _side_gates.has(area):
 		_side_gates[area].disabled = true
+	# Drawn once, unseen, from its way in, while the player is still far off: its shaders are
+	# compiled now (by the bonfire) and not the first time it comes into view.
+	if not OS.get_cmdline_user_args().has("--no-warmup"):
+		Marks.mark(self, StringName(String(area.zone_id) + ":look_around"))
+		await ShaderWarmup.look_around(area, area.to_global(area.entry_local), 1)
+		if not is_instance_valid(area) or not area.prepared:
+			return
+	if _side_gates.has(area):
+		_side_gates[area].disabled = true
 	# The player may already be inside (or the forest asleep): match its state now.
 	if active and zone == StringName(area.zone_id):
 		area.activate()
 	else:
 		area.deactivate()
+
+
+func _zone_building() -> bool:
+	for area: Node3D in zone_areas():
+		if area.get("_building"):
+			return true
+	return false
 
 
 ## Every foe scene the forest and its zones spawn, for loading ahead on worker threads.

@@ -40,10 +40,13 @@ func _test_side_way() -> void:
 	var space := hero.get_world_3d().direct_space_state
 	var clearing: Vector3 = area.to_global(world.point(world.CLEARING.x, world.CLEARING.z)) + Vector3(0, 0.3, 0)
 	hero.global_position = clearing
-	await _ticks(30)
-	_check(not area.barrows.prepared, "standing at the bonfire does not build the downs")
+	await _ticks(2)
 	var gate_shut: bool = not area._side_gates[area.barrows].disabled
-	_check(gate_shut, "the way west is shut while the downs are not built")
+	_check(not area.barrows.prepared and gate_shut, "the way west is shut while the downs are not built")
+	# By the bonfire both side zones build, one after the other, so a turn either way meets a
+	# zone already there (docs/performance.md).
+	await _until(func() -> bool: return area.barrows.prepared and area.hamlet.prepared, 3000)
+	_check(area.barrows.prepared and area.hamlet.prepared, "standing at the bonfire builds both side zones, one after the other")
 	# Walk the side way: the corridor is level and clear of trees.
 	var mid: Vector3 = area.to_global(world.point(-34.0, world.WEST_Z)) + Vector3(0, 1.0, 0)
 	var ray := PhysicsRayQueryParameters3D.create(clearing + Vector3(-14, 0.7, world.WEST_Z - world.CLEARING.z), mid, 1)
@@ -60,7 +63,7 @@ func _test_side_way() -> void:
 	hero.global_position = clearing
 	await _ticks(40)
 	_check(area.barrows.prepared, "back at the bonfire the downs stay built")
-	hero.global_position = area.to_global(world.point(world.road_x(-150.0), -150.0)) + Vector3(0, 0.3, 0)
+	hero.global_position = area.to_global(world.point(world.road_x(-100.0), -100.0)) + Vector3(0, 0.3, 0)
 	await _until(func() -> bool: return not area.barrows.prepared)
 	_check(not area.barrows.prepared, "further back along the road they are freed")
 
@@ -228,7 +231,7 @@ func _test_east_way() -> void:
 	var hero := current_scene.get_node("Player") as CharacterBody3D
 	var world = area.world
 	hero.global_position = area.to_global(world.point(40.0, world.EAST_Z)) + Vector3(0, 1.0, 0)
-	await _until(func() -> bool: return area.hamlet.prepared)
+	await _until(func() -> bool: return area.hamlet.prepared, 3000)
 	_check(area.hamlet.prepared and area._side_gates[area.hamlet].disabled, "walking the east way builds the Ashen Hamlet")
 	hero.global_position = area.hamlet.entrance_transform().origin + Vector3(0, 0.3, 0)
 	await _ticks(20)
