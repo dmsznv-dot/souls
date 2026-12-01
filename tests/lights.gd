@@ -19,6 +19,7 @@ func _run() -> void:
 	while not area.built:
 		await physics_frame
 	area.progress["west_done"] = true
+	area.progress["gate_set"] = true
 	var hero: Node3D = current_scene.get_node("Player")
 	var zone: Node3D = area.get("barrows")
 	hero.global_position = zone.entrance_transform().origin + Vector3(0, 0.5, 0)

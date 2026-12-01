@@ -1,6 +1,6 @@
 extends "res://scenes/zones/zone_area.gd"
 ## The Flooded Crossing, past the bonfire clearing. A wet slope between trunks runs down to a
-## mud bank; a plank walk on piles crosses dark water to an islet with the warden's hut, its
+## mud bank; a plank walk on piles crosses dark water to an islet with a hut, its
 ## lantern swinging on a pole; a second walk reaches the far bank and stone steps climb to the
 ## belfry's gorge. West of the islet a shallow ford loops round to the far bank (about 22 m).
 ## Deep water is death: the hero rises at the last fire. The fight is on the islet's open
@@ -8,27 +8,17 @@ extends "res://scenes/zones/zone_area.gd"
 ##
 ## Local space: entry at the top of the slope, the route runs toward -Z, the walk deck at -3 m.
 ##
-## By the hut on the islet the crossing's warden sits on a bench and waits (no foe, and he
-## bars no way: he only speaks). While the Grown-Together lives (progress "boss_done", from the
-## hamlet) he tells the hero the bell up past the roots will not answer; once it has fallen he
-## sends him on to it (the belfry's bell square, scenes/zones/belfry_area.gd).
+## On the islet, before the hut, burns the third bonfire: a rest there makes it the place to
+## rise, a short walk from the belfry and the last fight (scenes/forest/forest_area.gd rests at
+## it). By it sits Fear on a stone, the hero's shape in cold blue (scenes/intro/fire_double.gd);
+## it says nothing yet. No foe waits on the islet.
 
 signal story(text: String)
 
-const SitPose = preload("res://scenes/characters/sit_pose.gd")
-const RIG := preload("res://scenes/characters/duelist_rig.tscn")
-## The warden's bench against the hut's north wall, facing the walk the hero comes by.
-const WARDEN_SEAT := Vector3(5.0, DECK_Y, -50.45)
-const WARDEN_HEARS := 3.6
-const WARDEN_PAUSE := 14.0
-const WARDEN_BEFORE := [
-	"WARDEN: There's a bell up past the roots. It won't ring for you. Not while the thing in the hamlet's square still breathes.",
-	"WARDEN: East, past the gate the stone opened. Kill what grew together. Then come back.",
-]
-const WARDEN_AFTER := [
-	"WARDEN: So it's done. The bell will answer now. Up past the roots. I'll wait here.",
-	"WARDEN: You don't have to. Nobody has to.",
-]
+const FireDouble = preload("res://scenes/intro/fire_double.gd")
+## The islet's bonfire, off the walk before the hut, and Fear's stone between it and the hut.
+const FIRE := Vector3(3.2, DECK_Y, -47.0)
+const FEAR_SEAT := Vector3(5.0, DECK_Y, -48.3)
 
 const WATER_Y := -3.35
 const DECK_Y := -3.0
@@ -44,11 +34,8 @@ const STELE := Vector3(-2.3, EXIT.y, -93.0)
 var _splash_timer := 0.0
 var _lantern_pivot: Node3D
 var _clock := 0.0
-var warden: Node3D
-var _warden_rig: Node3D
-var _warden_said := -INF
-var _warden_line := 0
-var _way_open := false
+var bonfire: Node3D
+var fear: Node3D
 
 
 func _init() -> void:
@@ -58,10 +45,7 @@ func _init() -> void:
 	bounds = AABB(Vector3(-20, -10, -98.5), Vector3(40, 20, 99.5))
 	entry_local = Vector3(0, 0, -1.5)
 	respawn_local = Vector3(0, 0, -1.5)
-	foes_spec = [
-		[&"spearman", Vector3(3.2, DECK_Y, -48.5), PI * 0.5],
-		[&"ghoul", Vector3(-2.5, DECK_Y, -47.0), 0.0, Color(0.22, 0.32, 0.2)],
-	]
+	foes_spec = []
 
 
 func _layout() -> void:
@@ -116,7 +100,7 @@ func _layout() -> void:
 		_tree(Vector3(side * 10.0, DECK_Y, -20.0), 13 + int(side))
 		await pace()
 	await pace()
-	_warden_seat()
+	_fire_and_fear()
 	await pace()
 	# Bounds: thicket along both sides and behind the banks.
 	box(Vector3(-16.0, -1.0, -50), Vector3(1.0, 12.0, 100), null)
@@ -134,45 +118,47 @@ func _layout() -> void:
 	loop_sound("res://assets/audio/ambience/water.ogg", Vector3(-8, WATER_Y + 0.5, -68), -9.0, 10.0)
 
 
-## The second flight, the rock with its standing stones, the ring over it and the warden.
-## The warden on his bench by the hut, his hook in his hands, a lamp on a hook.
-func _warden_seat() -> void:
-	# The bench by the hut and the warden on it, his hook against the wall, a lamp on a hook.
-	box(WARDEN_SEAT + Vector3(0, 0.29, 0.05), Vector3(1.4, 0.07, 0.4), wood())
-	for side: float in [-0.55, 0.55]:
-		box(WARDEN_SEAT + Vector3(side, 0.13, 0.05), Vector3(0.08, 0.26, 0.34), wood())
-	warden = Node3D.new()
-	warden.name = "Warden"
-	_content.add_child(warden)
-	warden.position = WARDEN_SEAT + Vector3(0, 0.0, 0.18)
-	_warden_rig = RIG.instantiate()
-	_warden_rig.set("guard_variant", true)
-	_warden_rig.set("weapon", load("res://scenes/combat/weapons/ash_hook.tres"))
-	warden.add_child(_warden_rig)
-	warden.rotation.y = PI
-	lamp(WARDEN_SEAT + Vector3(-1.0, 1.9, 0.25), 2.6, 6.0, Color(1.0, 0.7, 0.4), &"lantern", "WardenLamp")
+## The third bonfire and Fear by it, a lamp on a hook on the hut's wall.
+func _fire_and_fear() -> void:
+	bonfire = Props.bonfire(false)
+	_content.add_child(bonfire)
+	bonfire.position = FIRE
+	var light := bonfire.get_node("Fire/BonfireLight") as OmniLight3D
+	light.omni_attenuation = 1.15
+	var flicker := preload("res://scenes/fx/fire_light.gd").new()
+	flicker.name = "Flicker"
+	flicker.profile = &"bonfire"
+	light.add_child(flicker)
+	flicker.set_base_energy(11.5)
+	flicker.ignition = 1.0 if fire_lit() else 0.14
+	light.omni_range = 11.5 if fire_lit() else 6.0
+	fear = FireDouble.new()
+	fear.name = "Fear"
+	_content.add_child(fear)
+	fear.setup(get_tree().current_scene if is_inside_tree() else self, player, to_global(FIRE), to_global(FEAR_SEAT),
+			&"fear", &"fear", [], &"fear_spoken")
+	lamp(Vector3(4.0, DECK_Y + 1.9, -50.2), 2.6, 6.0, Color(1.0, 0.7, 0.4), &"lantern", "HutLamp")
 
 
-## The warden sits and waits: his head follows the hero near him, and he speaks (one line,
-## then a pause), of the bell before the Grown-Together falls and after.
-func _tend_warden(delta: float) -> void:
-	if not is_instance_valid(warden):
+func fire_lit() -> bool:
+	return progress.get("crossing_fire", false)
+
+
+## The first rest catches the fire; every rest after only rests.
+func kindle() -> void:
+	if fire_lit() or not is_instance_valid(bonfire):
+		progress["crossing_fire"] = true
 		return
-	if progress.get("boss_done", false) and not _way_open:
-		_way_open = true
-		_warden_line = 0
-	var here := to_local(player.global_position)
-	var to_hero := here - warden.position
-	# He sits and waits; his head follows the hero when near.
-	if to_hero.length() < 40.0 and _warden_rig.has_method(&"apply_motion"):
-		_warden_rig.set("look_target", player.global_position + Vector3(0, 1.5, 0) if to_hero.length() < 9.0 else Vector3.INF)
-		_warden_rig.apply_motion(&"locomotion", 0.0, Vector2.ZERO, delta)
-		SitPose.apply(_warden_rig.get("skeleton"), 0.4, 0.22)
-	if to_hero.length() < WARDEN_HEARS and _clock - _warden_said > WARDEN_PAUSE:
-		var lines: Array = WARDEN_AFTER if _way_open else WARDEN_BEFORE
-		story.emit(lines[_warden_line % lines.size()])
-		_warden_line += 1
-		_warden_said = _clock
+	progress["crossing_fire"] = true
+	var light := bonfire.get_node("Fire/BonfireLight") as OmniLight3D
+	var tween := create_tween()
+	tween.tween_property(light.get_node("Flicker"), ^"ignition", 1.0, 1.2).set_trans(Tween.TRANS_SINE)
+	tween.parallel().tween_property(light, ^"omni_range", 11.5, 1.2)
+
+
+## Where the hero rises after resting here: beside the fire, on the walk's side.
+func rest_transform() -> Transform3D:
+	return global_transform * Transform3D(Basis.IDENTITY, FIRE + Vector3(-2.0, 0.05, 1.2))
 
 
 func _tree(at: Vector3, seed: int) -> void:
@@ -191,7 +177,7 @@ func _tree(at: Vector3, seed: int) -> void:
 	trunk.position = at + Vector3(0, 2.3, 0)
 
 
-## The warden's hut: plank walls, a door toward the fighting ground, a warm window and a
+## The hut on the islet: plank walls, a door toward the fighting ground, a warm window and a
 ## lantern on a pole that swings with the wind.
 func _hut(at: Vector3) -> void:
 	# Walls as collision; boards, gable roof and porch come from the detail pass.
@@ -509,7 +495,6 @@ func _physics_process(delta: float) -> void:
 		_lantern_pivot.rotation = Vector3(sin(_clock * 1.9) * push, 0, sin(_clock * 1.3 + 0.7) * push * 0.6)
 	if not active or not prepared or not is_instance_valid(player):
 		return
-	_tend_warden(delta)
 	var here := to_local(player.global_position)
 	var combat := player.get_node_or_null(^"Combat")
 	if here.y < DROWN_Y and combat != null and combat.health > 0.0 and not _in_ford(here):

@@ -166,7 +166,6 @@ func open_gate() -> void:
 	_audio.play_cue(&"gate_open", _gate_prompt.global_position)
 	$Player/CameraRig.add_trauma(0.45)
 	RetroFX.flash(0.18, Color(1.0, 0.5, 0.2))
-	_show_notice("The seal burns away", 2.4)
 
 
 func respawn_in_ruins() -> void:
@@ -235,7 +234,6 @@ func _spawn_ruins() -> void:
 		enemy.get_node("Combat").feedback.connect(_on_feedback)
 	area.cleared.connect(_ruins_finish.bind(&"victory"))
 	area.portal_entered.connect(_enter_forest)
-	area.enemy_defeated.connect(func(_enemy: Node) -> void: _show_notice(tr("%d LEFT") % area.remaining, 1.2))
 	Weather.bind_area(self)
 	if not area.is_set_up:
 		await area.set_up
@@ -313,7 +311,6 @@ func _start_forest() -> void:
 	forest.foe_spawned.connect(func(foe: CharacterBody3D) -> void: foe.get_node("Combat").feedback.connect(_on_feedback))
 	forest.rested.connect(_on_forest_rested)
 	forest.zone_changed.connect(func(_zone: StringName, title: String) -> void: _show_notice(title, 2.2))
-	forest.story.connect(func(text: String) -> void: _show_notice(text, 3.2))
 	forest.ambushed.connect(func(at: Vector3) -> void: _audio.play_cue(&"ambush", at, 1.0))
 	await forest.setup($Player, true)
 	get_node(^"/root/Perf").mark(&"forest:torches")
@@ -326,7 +323,6 @@ func _open_eclipse() -> void:
 		return
 	ruins.open_portal()
 	_audio.play_cue(&"portal_open", ruins.portal.to_global(ruins.portal.CENTER))
-	_show_notice("The eclipse ring stirs", 2.6)
 
 
 ## Ready to receive the player: ground, collision and the spawn exist (navigation may still be
@@ -442,6 +438,6 @@ func _rise_in_forest() -> void:
 
 func _on_forest_rested() -> void:
 	_hero.revive()
-	_audio.play_cue(&"bonfire", forest.bonfire_transform().origin, 1.0)
-	_show_notice("BONFIRE LIT" if not has_meta(&"rested_once") else "Rested  ·  The forest stirs again", 2.6)
-	set_meta(&"rested_once", true)
+	_audio.play_cue(&"bonfire", forest.respawn_transform().origin, 1.0)
+	if forest.kindled:
+		_show_notice("BONFIRE LIT", 2.6)

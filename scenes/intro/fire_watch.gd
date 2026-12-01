@@ -23,10 +23,10 @@ const GATE_HEIGHT := 24.0
 const SHOTS := [
 	{"name": "сквозь огонь", "eye": Vector3(5.4, 0.8, 1.1), "look": Vector3(0.0, 0.95, 0.0), "fov": 27.0, "fore": &"embers"},
 	{"name": "через плечо", "eye": Vector3(-0.95, 1.62, 0.5), "look": Vector3(1.9, 0.55, 0.0), "fov": 58.0, "fore": &"shoulder"},
-	{"name": "из-за колонны", "eye": Vector3(-3.0, 1.45, 9.0), "look": Vector3(0.5, 1.0, 0.0), "fov": 16.0, "fore": &"pillar"},
+	{"name": "из-за колонны", "eye": Vector3(-2.4, 1.45, 5.0), "look": Vector3(0.5, 1.0, 0.0), "fov": 16.0, "fore": &"pillar"},
 	{"name": "сверху", "eye": Vector3(1.0, 7.5, 1.2), "look": Vector3(0.95, 0.3, 0.0), "fov": 42.0, "fore": &"beam"},
 	{"name": "профиль", "eye": Vector3(0.5, 0.9, -3.6), "look": Vector3(0.45, 0.85, 0.0), "fov": 33.0, "fore": &"rubble"},
-	{"name": "панорама", "eye": Vector3(-0.7, 3.6, 7.0), "look": Vector3(0.9, 0.3, 0.0), "fov": 100.0, "fore": &"fisheye", "wide": true},
+	{"name": "панорама", "eye": Vector3(-0.7, 3.6, 5.0), "look": Vector3(0.9, 0.3, 0.0), "fov": 100.0, "fore": &"fisheye", "wide": true},
 	{"name": "подглядывание", "eye": Vector3(-6.0, 0.75, -2.6), "look": Vector3(0.2, 1.05, 0.0), "fov": 22.0, "fore": &"gap"},
 ]
 
@@ -40,6 +40,7 @@ signal stood_up
 var court: Node3D
 var hero: CharacterBody3D
 var seated := false
+var _health_at_sit := 0.0
 var shot := 0
 var _seat: Transform3D
 var _toward: Vector3
@@ -79,6 +80,8 @@ func sit() -> void:
 		return
 	seated = true
 	shot = 0
+	var combat := hero.get_node_or_null(^"Combat")
+	_health_at_sit = combat.health if combat != null else 0.0
 	hero.set("can_fight", false)
 	hero.set_physics_process(false)
 	hero.velocity = Vector3.ZERO
@@ -186,6 +189,11 @@ func _place(t: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	if not seated:
+		return
+	# A blow gets him up at once.
+	var combat := hero.get_node_or_null(^"Combat")
+	if combat != null and combat.health < _health_at_sit:
+		stand()
 		return
 	_clock += delta
 	var rig: Node3D = hero.get_node_or_null(^"Heading/Rig")

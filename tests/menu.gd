@@ -17,6 +17,7 @@ func _run() -> void:
 	await scene_changed
 	var area := current_scene.get_node("Area")
 	area.progress["west_done"] = true
+	area.progress["gate_set"] = true
 	while not area.prepared:
 		await physics_frame
 	await _ticks(10)

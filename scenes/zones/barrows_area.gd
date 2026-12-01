@@ -47,6 +47,7 @@ const RISEN_CAP := 11
 ## the great crypt at the far end, and the fire baskets that burn violet as the dead stir.
 const GY := "res://assets/environment/graveyard-kit/%s.glb"
 const FireFx = preload("res://scenes/fx/fire_fx.gd")
+const SoulStone = preload("res://scenes/zones/soul_stone.gd")
 const KIT_SCALE := 2.0
 const STONE_TINT := Color(0.34, 0.33, 0.33)
 const DARK_TINT := Color(0.24, 0.22, 0.22)
@@ -73,6 +74,7 @@ var _gate_body: CollisionShape3D
 var _gate_panel: Node3D
 var _prompt: Label3D
 var _turning := false
+var _soul: Node3D
 ## The graveyard's placements, made once (main thread) and read by the colliders and by the
 ## detail builders: [kit path, transform, collider size (zero: none), tint].
 var _plan: Array = []
@@ -284,7 +286,7 @@ func _detail_nodes() -> void:
 	ambient(Detail.fireflies(point(CIRCLE.x, CIRCLE.y) + Vector3(0, 1.2, 0), Vector3(10.0, 0.8, 10.0), 8))
 	_prompt = Label3D.new()
 	_prompt.name = "StonePrompt"
-	_prompt.text = "E / A   Turn the marked stone"
+	_prompt.text = "E / A   Забрать камень душ"
 	_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_prompt.no_depth_test = true
 	_prompt.modulate = Color(0.86, 0.8, 1.0)
@@ -381,7 +383,7 @@ func _panel(material: Material, a: Vector3, b: Vector3, tall: float, torn: bool)
 
 
 ## The stone circle on its rise: twelve standing stones with gaps between them, and at the
-## centre the marked stone the player turns.
+## centre a stele with the soul stone floating over it: a violet ring of light, turning slowly.
 func _circle() -> void:
 	var d: Detail = Detail.new(612)
 	var center := point(CIRCLE.x, CIRCLE.y)
@@ -400,15 +402,20 @@ func _circle() -> void:
 					Basis(Vector3.UP, -(angle + TAU / 24.0) + PI * 0.5))
 	d.attach(_visual, "CircleStones")
 	_stone = Node3D.new()
-	_stone.name = "MarkedStone"
+	_stone.name = "Stele"
 	_content.add_child(_stone)
 	_stone.position = center
-	var marked: Detail = Detail.new(613)
-	marked.block(marked.opaque, Vector3(0, 0.8, 0), Vector3(1.1, 1.6, 0.35), Color(0.3, 0.29, 0.3))
-	marked.block(marked.glow, Vector3(0, 1.0, 0.18), Vector3(0.12, 0.6, 0.02), Color(0.55, 0.42, 0.95))
-	marked.block(marked.glow, Vector3(0, 1.0, 0.18), Vector3(0.4, 0.1, 0.02), Color(0.55, 0.42, 0.95))
-	marked.attach(_stone, "Stone")
-	box(center + Vector3(0, 0.8, 0), Vector3(1.1, 1.6, 0.5), null)
+	var stele: Detail = Detail.new(613)
+	stele.block(stele.opaque, Vector3(0, 0.65, 0), Vector3(0.62, 1.3, 0.62), Color(0.3, 0.29, 0.3))
+	stele.block(stele.opaque, Vector3(0, 1.36, 0), Vector3(0.82, 0.12, 0.82), Color(0.26, 0.25, 0.27))
+	stele.block(stele.opaque, Vector3(0, 0.06, 0), Vector3(0.95, 0.12, 0.95), Color(0.24, 0.23, 0.25))
+	stele.attach(_stone, "Stone")
+	box(center + Vector3(0, 0.7, 0), Vector3(0.82, 1.4, 0.82), null)
+	_soul = SoulStone.ring(0.42)
+	_soul.name = "SoulStone"
+	_stone.add_child(_soul)
+	_soul.position = Vector3(0, 2.15, 0)
+	_soul.visible = not progress.get("west_done", false)
 	_apply_progress()
 
 
@@ -718,7 +725,9 @@ func _trees() -> void:
 func _physics_process(_delta: float) -> void:
 	if not active or not prepared or not is_instance_valid(player) or _prompt == null:
 		return
-	_prompt.visible = can_turn_stone()
+	_prompt.visible = can_take_stone()
+	if is_instance_valid(_soul) and _soul.visible and not _turning:
+		SoulStone.hover(_soul, Time.get_ticks_msec() / 1000.0, 2.15)
 	var here := to_local(player.global_position)
 	for entry: Array in _fires:
 		var fire: Node3D = entry[0]
@@ -726,8 +735,8 @@ func _physics_process(_delta: float) -> void:
 			fire.kindle()
 
 
-## The stone can be turned once, close to it, when no foe near the circle is still fighting.
-func can_turn_stone() -> bool:
+## The soul stone can be taken once, close to it, when no foe near the circle is still fighting.
+func can_take_stone() -> bool:
 	if progress.get("west_done", false) or _turning or not is_instance_valid(player):
 		return false
 	var center := to_global(point(CIRCLE.x, CIRCLE.y))
@@ -740,25 +749,30 @@ func can_turn_stone() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if active and event.is_action_pressed(&"interact") and can_turn_stone():
-		turn_stone()
+	if active and event.is_action_pressed(&"interact") and can_take_stone():
+		take_stone()
 		get_viewport().set_input_as_handled()
 
 
-## The western event: the stone grinds round a quarter turn; far off a gate answers.
-func turn_stone() -> void:
+## The western event: the hero takes the soul stone. The ring rises off the stele, shrinks and
+## comes to him; the violet fires of the downs wake. He carries it (scenes/zones/soul_stone.gd)
+## to the socket by the hamlet's gate.
+func take_stone() -> void:
 	if progress.get("west_done", false):
 		return
 	_turning = true
 	progress["west_done"] = true
 	var tween := create_tween()
-	tween.tween_property(_stone, ^"rotation:y", PI * 0.5, 1.2).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(_soul, ^"position:y", 2.6, 0.5).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(_soul, ^"global_position", player.global_position + Vector3.UP * 1.1, 0.45).set_trans(Tween.TRANS_SINE)
+	tween.parallel().tween_property(_soul, ^"scale", Vector3.ONE * 0.15, 0.45)
 	tween.tween_callback(func() -> void:
 		_turning = false
+		_soul.visible = false
+		_soul.scale = Vector3.ONE
 		_apply_progress()
 		for entry: Array in _fires:
-			(entry[0] as Node).kindle()
-		story.emit("Far to the east, a gate answers"))
+			(entry[0] as Node).kindle())
 	var voice := AudioStreamPlayer3D.new()
 	voice.stream = load("res://assets/audio/sfx/bell_echo.wav")
 	voice.bus = &"SFX"
@@ -771,8 +785,8 @@ func turn_stone() -> void:
 ## What the story flags change here: the stone turned, the latched gate open.
 func _apply_progress() -> void:
 	var done: bool = progress.get("west_done", false)
-	if is_instance_valid(_stone) and done and not _turning:
-		_stone.rotation.y = PI * 0.5
+	if is_instance_valid(_soul) and not _turning:
+		_soul.visible = not done
 	if is_instance_valid(_gate_body):
 		_gate_body.disabled = done
 	if is_instance_valid(_gate_panel):

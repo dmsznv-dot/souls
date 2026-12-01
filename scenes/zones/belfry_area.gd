@@ -23,6 +23,8 @@ const ARENA_Y := 9.0
 ## The Proving: centre and half size.
 const ARENA := Vector3(0.0, ARENA_Y, -37.0)
 const ARENA_HALF := 12.0
+## The physics layer of the stair head's hold (see _proving): only the waves' foes collide with it.
+const WAVE_HOLD := 1 << 12
 const PARAPET := 1.2
 ## The lift: a square plate at the Proving's centre, carried up to the Summit's floor.
 const LIFT_HALF := 2.5
@@ -63,7 +65,6 @@ var _red_fires: Array[Node3D] = []
 var _haze: CPUParticles3D
 var _prompt: Label3D
 var _clock := 0.0
-var _said_quiet := -100.0
 
 
 func _init() -> void:
@@ -122,6 +123,19 @@ func _proving(rock: Material) -> void:
 		# The near side leaves the stair's width open.
 		box(Vector3(side * (ARENA_HALF + 2.0) * 0.5, ARENA_Y + PARAPET * 0.5, near), Vector3(ARENA_HALF - 2.0, PARAPET, 0.6), rock)
 	box(Vector3(0, ARENA_Y + PARAPET * 0.5, far), Vector3(ARENA_HALF * 2.0, PARAPET, 0.6), rock)
+	# Across the stair's head, a wall only the waves' foes meet: the hero walks through it, they
+	# stay on the Proving and fight there.
+	var hold := StaticBody3D.new()
+	hold.name = "WaveHold"
+	hold.collision_layer = WAVE_HOLD
+	hold.collision_mask = 0
+	_content.add_child(hold)
+	var hold_shape := CollisionShape3D.new()
+	var hold_box := BoxShape3D.new()
+	hold_box.size = Vector3(4.4, 3.0, 0.6)
+	hold_shape.shape = hold_box
+	hold.add_child(hold_shape)
+	hold.position = Vector3(0, ARENA_Y + 1.5, near - 0.3)
 	# Warm braziers at the corners against a cold wash from above: the fight reads in both.
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 		var at := ARENA + Vector3(corner.x * (ARENA_HALF - 1.6), 0, corner.y * (ARENA_HALF - 1.6))
@@ -389,22 +403,22 @@ func _spawn_wave(index: int) -> void:
 		# Facing the platform's centre.
 		var foe := spawn_foe(spec[0], at, atan2(float(spec[1]), float(spec[2])))
 		if foe != null:
+			# The whole Proving is theirs: no post to walk back to while the hero is on it, eyes on
+			# all of it, and the stair's head holds them.
+			foe.leash = 60.0
+			foe.notice_distance = 30.0
+			foe.collision_mask |= WAVE_HOLD
 			var fx := get_node_or_null(^"/root/RetroFX")
 			if fx != null:
 				fx.dust(foe.global_position, 12)
 			if foe.has_method(&"rouse"):
 				foe.rouse.call_deferred()
-	story.emit(["THEY COME", "MORE COME", "THE LAST OF THEM"][index])
 
 
 ## The Proving's waves, then the plate, the climb, the dock and the double.
 func _tend_ascent(delta: float) -> void:
 	var won: bool = progress.get("proving_done", false)
-	if not progress.get("boss_done", false):
-		if on_proving() and _clock - _said_quiet > 10.0:
-			_said_quiet = _clock
-			story.emit("The platform is still. Nothing here answers yet.")
-	elif not won:
+	if progress.get("boss_done", false) and not won:
 		if wave < 0 and on_proving():
 			_spawn_wave(0)
 		elif wave >= 0 and wave_left() == 0:
@@ -412,7 +426,6 @@ func _tend_ascent(delta: float) -> void:
 				_spawn_wave(wave + 1)
 			else:
 				progress["proving_done"] = true
-				story.emit("The plate at the centre wakes")
 	if progress.get("proving_done", false) and lift_state == &"idle":
 		lift_state = &"ready"
 	match lift_state:
@@ -451,7 +464,6 @@ func _rise() -> void:
 	var weather := get_node_or_null(^"/root/Weather")
 	if weather != null:
 		weather.set_preset(&"ruins")
-	story.emit("The plate rises into the storm")
 
 
 func _dock() -> void:
@@ -486,9 +498,6 @@ func _keep_double() -> void:
 		double = spawn_foe(&"double", DOUBLE_POST, 0.0)
 		if double != null:
 			double.get_node("Combat").defeated.connect(_on_double_down)
-			if double.has_signal(&"phase_changed"):
-				double.phase_changed.connect(func(next: int) -> void:
-					story.emit(["", "", "HE TAKES UP WHAT HE CARRIED", "WHAT IS LEFT OF HIM"][clampi(next, 0, 3)]))
 			if progress.get("double_done", false):
 				# Fallen already (a reload of the zone): it lies where it fell.
 				double.get_node("Combat").fall_to_death.call_deferred()
@@ -500,7 +509,6 @@ func _on_double_down() -> void:
 	progress["double_done"] = true
 	fight = false
 	boss_fight.emit(false)
-	story.emit("THE ONE WHO WENT FALLS")
 
 
 func can_touch() -> bool:
@@ -517,7 +525,6 @@ func touch() -> void:
 		return
 	tolling = true
 	player.set("can_fight", false)
-	story.emit("Cold. Like touching your own hand.")
 	var fx := get_node_or_null(^"/root/RetroFX")
 	get_tree().create_timer(1.6, false).timeout.connect(func() -> void:
 		if fx != null:

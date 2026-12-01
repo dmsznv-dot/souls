@@ -29,6 +29,7 @@ func _run() -> void:
 	while not area.built:
 		await physics_frame
 	area.progress["west_done"] = true
+	area.progress["gate_set"] = true
 	hero = current_scene.get_node("Player") as CharacterBody3D
 	hero.set_physics_process(false)
 	var hero_combat := hero.get_node("Combat")

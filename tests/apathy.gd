@@ -66,6 +66,11 @@ func _run() -> void:
 			still += 1
 	_check(apathy.bones.size() >= 12 and near >= apathy.bones.size() * 0.8 and still == apathy.bones.size(),
 			"it came apart into a still heap of %d pieces by its stone (%d near)" % [apathy.bones.size(), near])
+	for i in 600:
+		if _gone(apathy.bones):
+			break
+		await _frames(1)
+	_check(_gone(apathy.bones), "then the heap is gone (within ten seconds)")
 	# Sit and watch.
 	hero.global_position = seat + (fire - seat).normalized() * 0.9 + Vector3.UP * 0.1
 	await _frames(3)
@@ -106,3 +111,11 @@ func _check(passed: bool, description: String) -> bool:
 		_failures += 1
 		printerr("FAIL: ", description)
 	return passed
+
+
+## Whether every piece of a heap has been freed (a freed object is not passed to a typed lambda).
+func _gone(pieces: Array) -> bool:
+	for piece in pieces:
+		if is_instance_valid(piece):
+			return false
+	return true

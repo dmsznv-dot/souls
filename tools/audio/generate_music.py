@@ -96,6 +96,88 @@ def tremolo(note: int, seconds: float) -> np.ndarray:
     return bowed(note, seconds) * cut
 
 
+# ---------------------------------------------------------------- the boss kit
+
+def kick() -> np.ndarray:
+    """A metal kick: a sine that drops from about 160 to 48 Hz, a beater click, driven hard."""
+    seconds = 0.45
+    length = int(seconds * SR)
+    t = t_axis(seconds)
+    sweep = 48 + 112 * np.exp(-t / 0.035)
+    body = np.sin(2 * np.pi * np.cumsum(sweep) / SR) * exp_decay(length, 0.16)
+    click = hp(noise(length), 2500) * exp_decay(length, 0.004) * 0.5
+    return np.tanh((body + click) * 1.6)
+
+
+def snare() -> np.ndarray:
+    """A cracking snare: a pitched shell, bright wires and a crack on top."""
+    seconds = 0.45
+    length = int(seconds * SR)
+    t = t_axis(seconds)
+    shell = np.sin(2 * np.pi * np.cumsum(185 + 60 * np.exp(-t / 0.02)) / SR) * exp_decay(length, 0.07)
+    wires = bp(noise(length), 1800, 8000) * exp_decay(length, 0.11)
+    crack = hp(noise(length), 4000) * exp_decay(length, 0.012)
+    return np.tanh((shell * 0.8 + wires * 0.9 + crack * 0.5) * 1.4)
+
+
+def tom(note: int) -> np.ndarray:
+    seconds = 0.8
+    length = int(seconds * SR)
+    t = t_axis(seconds)
+    sweep = midi(note) * (1 + 0.5 * np.exp(-t / 0.03))
+    body = np.sin(2 * np.pi * np.cumsum(sweep) / SR) * exp_decay(length, 0.28)
+    return body + lp(noise(length), 1200) * exp_decay(length, 0.02) * 0.4
+
+
+def crash(seconds: float = 2.4) -> np.ndarray:
+    """A crash: hissing noise rung through a few square partials, long and dirty."""
+    length = int(seconds * SR)
+    t = t_axis(seconds)
+    metal = sum(np.sign(np.sin(2 * np.pi * f * t + rng.uniform(0, 6))) for f in (540, 811, 1123, 1517, 2210)) * 0.12
+    out = hp(noise(length) + metal, 3200) * exp_decay(length, 0.75)
+    out[: int(0.004 * SR)] *= np.linspace(0, 1, int(0.004 * SR))
+    return out * 0.6
+
+
+def hat(open_hat: bool = False) -> np.ndarray:
+    seconds = 0.35 if open_hat else 0.08
+    length = int(seconds * SR)
+    return hp(noise(length), 7000) * exp_decay(length, 0.12 if open_hat else 0.025)
+
+
+def riff(note: int, seconds: float, mute: bool = True) -> np.ndarray:
+    """A down-tuned guitar of saws: root, fifth and the octave under, driven into fuzz; palm
+    muted it chugs, let ring it snarls."""
+    f = midi(note)
+    t = t_axis(seconds + 0.06)
+    raw = sum(saw(f * r * 2 ** (c / 1200), seconds + 0.06, rng.uniform()) for r, c in ((1.0, -6), (1.0, 7), (1.5, 0), (0.5, 3)))
+    tone = np.tanh(lp(raw, 2200) * 4.5)
+    tone = lp(tone, 3400) + bp(tone, 120, 400) * 0.6
+    env = np.exp(-t / 0.09) if mute else env_adsr(len(t), 0.004, 0.1, 0.7, 0.06)
+    return tone * env
+
+
+def kit_bar(buffer: np.ndarray, at: float, beat: float, kicks=(), snares=(), hats=(), toms=(), crashes=(),
+            gain: float = 1.0) -> None:
+    """One bar of the kit; every list is in beats from the bar's start (toms: (beat, note))."""
+    for b in kicks:
+        place_wrapped(buffer, kick(), at + b * beat, 0.9 * gain)
+    for b in snares:
+        place_wrapped(buffer, snare(), at + b * beat, 0.62 * gain)
+    for b in hats:
+        place_wrapped(buffer, hat(), at + b * beat, 0.13 * gain)
+    for b, note in toms:
+        place_wrapped(buffer, tom(note), at + b * beat, 0.55 * gain)
+    for b in crashes:
+        place_wrapped(buffer, crash(), at + b * beat, 0.32 * gain)
+
+
+def fill(beat: float, start: float = 2.0) -> list:
+    """Toms falling from high to floor over the bar's last two beats."""
+    notes = [n("A2"), n("A2"), n("F2"), n("F2"), n("D2"), n("D2"), n("A1"), n("A1")]
+    return [(start + k * 0.25, notes[k]) for k in range(8)]
+
+
 # ---------------------------------------------------------------- helpers
 
 SHAPES = {
@@ -324,8 +406,10 @@ def hamlet_combat() -> None:
 
 
 def grown_combat() -> None:
-    """The Grown-Together: C Phrygian at 84, heavy and close. Timpani and frame drums, low brass
-    grinding C against D-flat, a chanted choir; the second phase adds bells a tritone apart."""
+    """The Grown-Together: C Phrygian at 84, heavy and close. A doom kit (kick, cracking snare on
+    three, crashes, tom falls) and a fuzzed riff chugging C, D-flat and the tritone under timpani,
+    low brass grinding C against D-flat and a chanted choir; the second phase adds double kicks,
+    bells a tritone apart and a choir cluster a semitone wide."""
     bpm, bars = 84, 16
     beat = 60 / bpm
     length_s = bars * 4 * beat
@@ -347,6 +431,16 @@ def grown_combat() -> None:
                 place_wrapped(rhythm, war_snare(0.2), at + 2 * beat + r * beat / 4, 0.18 + r * 0.03)
         for k in range(2):
             place_wrapped(rhythm, brass(root - 12, 2 * beat * 0.85, 0.4), at + k * 2 * beat, 0.2)
+        kit_bar(rhythm, at, beat, kicks=(0, 0.75, 1.5, 2.5, 2.75), snares=(2,) if bar % 4 != 3 else (),
+                hats=[k * 0.5 for k in range(8)], crashes=(0,) if bar % 2 == 0 else (),
+                toms=fill(beat) if bar % 4 == 3 else ())
+        for k, step in enumerate([0, 0, 1, 0, 0, 6, 0, 1]):
+            place_wrapped(rhythm, riff(root + step, beat * 0.45, k != 0), at + k * beat / 2, 0.22)
+        for k in range(16):
+            place_wrapped(phase, kick(), at + k * beat / 4, 0.45 if k % 4 else 0.7)
+        if bar % 2 == 0:
+            for v in (root + 24, root + 25, root + 30):
+                place_wrapped(phase, choir_voice(v, 8 * beat + 0.6), at, 0.12)
         buzz += [at + q * beat for q in range(4)]
         place_wrapped(phase, bell(n("C3"), 3.5), at, 0.22)
         place_wrapped(phase, bell(n("F#3"), 3.0), at + 2 * beat, 0.16)
@@ -602,7 +696,10 @@ def abyss_combat() -> None:
     strings saw sixteenths between the root, the flat second and the tritone; timpani hit off the
     beat; a distorted tritone drone; a heartbeat on every bar. Brass and organ scream a line that
     leans on C against B and falls by tritones, with high strings in tremolo over it. The second
-    phase adds a choir holding B, C and F together and bells a tritone apart."""
+    phase adds a choir holding B, C and F together and bells a tritone apart. Under all of it a
+    kit: four bars of blast (kick and snare trading eighths, a crash on every bar), four of
+    double kicks in sixteenths with the snare on two and four, and a fuzzed riff in sixteenths;
+    the second phase doubles the crashes and throws tom falls in."""
     bpm, bars = 152, 24
     beat = 60 / bpm
     length_s = bars * 4 * beat
@@ -624,6 +721,20 @@ def abyss_combat() -> None:
             place_wrapped(rhythm, timpani(root - 12, 0.8), at + hit * beat, strength)
         for hit, low in ((0, True), (0.5, False), (1, True), (2, True), (2.5, False), (3, True), (3.25, False), (3.75, False)):
             place_wrapped(rhythm, frame_drum(low), at + hit * beat, 0.62 if low else 0.34)
+        if bar % 8 < 4:
+            kit_bar(rhythm, at, beat, kicks=[k * 0.5 for k in range(8)], snares=[k * 0.5 + 0.25 for k in range(8)],
+                    crashes=(0,), gain=0.85)
+        else:
+            kit_bar(rhythm, at, beat, kicks=[k * 0.25 for k in range(16)], snares=(1, 3),
+                    hats=[k * 0.5 for k in range(8)], crashes=(0,) if bar % 2 == 0 else (), gain=0.8)
+        for k in range(16):
+            place_wrapped(rhythm, riff(root + 12 + steps[k % 8] - 12, beat * 0.22, True), at + k * beat / 4,
+                          0.2 if k % 4 == 0 else 0.14)
+        place_wrapped(phase, crash(), at, 0.3)
+        place_wrapped(phase, crash(), at + 2 * beat, 0.2)
+        if bar % 2 == 1:
+            for b, note in fill(beat, 2.0):
+                place_wrapped(phase, tom(note), at + b * beat, 0.5)
         # A heartbeat under it all.
         place_wrapped(rhythm, low_drum(), at, 0.5)
         place_wrapped(rhythm, low_drum(), at + 0.3 * beat, 0.36)
@@ -661,11 +772,72 @@ def abyss_combat() -> None:
     write("music/abyss_combat_phase", rms_normalize(loop_reverb(phase, seconds=3.6, wet=0.5, tone=3600), -22), True)
 
 
+def gate_combat() -> None:
+    """The Gatekeeper's theme: D minor with Phrygian E flat at 126, a 16th-note ostinato, timpani
+    and war snare under a synth-brass melody, driven by a kit (kick on the off-beats, snare on two
+    and four, crashes and tom falls) and a fuzzed riff on the root and its flat second. Phase two
+    adds a chanting choir, bells, double kicks and a brass cluster a semitone wide. (Moved here
+    from generate_audio.py so it shares the boss kit.)"""
+    bpm, bars = 126, 16
+    beat = 60 / bpm
+    length_s = bars * 4 * beat
+    length = int(length_s * SR)
+    harmony = ["Dm", "Dm", "Eb", "Eb", "Dm", "C", "Bb", "Eb", "Dm", "Dm", "Gm", "Gm", "Eb", "Eb", "A", "A"]
+    chords = {"Dm": ["D3", "F3", "A3"], "Eb": ["Eb3", "G3", "Bb3"], "C": ["C3", "E3", "G3"],
+              "Bb": ["Bb2", "D3", "F3"], "Gm": ["G2", "Bb2", "D3"], "A": ["A2", "C#3", "E3"]}
+    rhythm = np.zeros(length)
+    extra = np.zeros(length)
+    for bar, chord in enumerate(harmony):
+        at = bar * 4 * beat
+        root = n(chords[chord][0]) - 12
+        for k in range(16):
+            step = [0, 0, 0, 1, 0, 0, -2, 0][k % 8]
+            note = root + {1: 1, -2: -2}.get(step, 0)
+            place_wrapped(rhythm, arp_pluck(note, beat * 0.3), at + k * beat / 4, 0.32 if k % 4 == 0 else 0.2)
+        place_wrapped(rhythm, timpani(root + 12, 1.2), at, 0.9)
+        place_wrapped(rhythm, timpani(root + 12, 0.8), at + 2 * beat, 0.6)
+        for hit in (1, 3):
+            place_wrapped(rhythm, war_snare(), at + hit * beat, 0.45)
+        place_wrapped(rhythm, war_snare(0.15), at + 3.75 * beat, 0.2)
+        kit_bar(rhythm, at, beat, kicks=(0, 0.75, 1.5, 2, 2.75), snares=(1, 3) if bar % 4 != 3 else (1,),
+                hats=[k * 0.5 for k in range(8)], crashes=(0,) if bar % 4 == 0 else (),
+                toms=fill(beat, 2.0) if bar % 4 == 3 else ())
+        for k in range(8):
+            step = [0, 0, 0, 1, 0, 0, -2, 0][k]
+            place_wrapped(rhythm, riff(root + 12 + step, beat * 0.45, k % 4 != 0), at + k * beat / 2, 0.2)
+        for k in range(16):
+            place_wrapped(extra, kick(), at + k * beat / 4, 0.4 if k % 4 else 0.62)
+        place_wrapped(extra, brass(root + 13, 4 * beat * 0.9, 0.7), at, 0.07)
+        if bar % 2 == 0:
+            for v in chords[chord]:
+                place_wrapped(rhythm, pad_voice(n(v), 8 * beat + 0.6, 1500, 10), at, 0.12)
+                place_wrapped(extra, choir_voice(n(v) + 12, 8 * beat + 0.8), at, 0.2)
+            place_wrapped(extra, clang(midi(root + 24), 2.5, 0.6, 1.2), at, 0.25)
+    tune = [("A4", 2), ("D5", 1), ("F5", 1), ("E5", 1.5), ("D5", .5), ("C5", 1), ("D5", 1),
+            ("Eb5", 2), ("G5", 1), ("Bb5", 1), ("G5", 1), ("F5", 1), ("Eb5", 1), ("D5", 1),
+            ("D5", 2), ("A4", 1), ("D5", 1), ("E5", 1.5), ("D5", .5), ("C5", 2),
+            ("D5", 2), ("F5", 1), ("Bb5", 1), ("G5", 2), ("F5", 1), ("Eb5", 1),
+            ("A5", 2), ("G5", .5), ("F5", .5), ("E5", 1), ("F5", 1), ("E5", 1), ("D5", 2),
+            ("G5", 1.5), ("A5", .5), ("Bb5", 1), ("A5", 1), ("G5", 2), ("D5", 2),
+            ("Eb5", 1), ("F5", 1), ("G5", 1), ("Bb5", 1), ("Bb5", 2), ("G5", 2),
+            ("C#5", 1), ("E5", 1), ("A5", 1), ("G5", 1), ("F5", 1), ("E5", 1), ("D5", 1), ("C#5", 1)]
+    lead = np.zeros(length)
+    at = 0.0
+    for name, beats in tune:
+        place_wrapped(lead, brass(n(name) - 12, beats * beat * 0.92), at, 0.36)
+        at += beats * beat
+    assert abs(at - length_s) < 1e-6, (at, length_s)
+    write("music/court_combat_rhythm", rms_normalize(loop_reverb(rhythm, seconds=1.8, wet=0.25, tone=4000), -20), True)
+    write("music/court_combat_lead", rms_normalize(tape(loop_reverb(lead, seconds=2.4, wet=0.35, tone=5000), 0.0015), -22), True)
+    write("music/court_combat_phase", rms_normalize(loop_reverb(extra, seconds=3.5, wet=0.5, tone=4000), -23), True)
+
+
 def warden_combat() -> None:
     """A second theme for the Gatekeeper: E Phrygian dominant at 112, a march that limps in
-    3 + 3 + 2. Frame drums and timpani, a harpsichord in eighths, low brass on the root and a
-    buzzing drone; organ and brass carry a line that bends between F and G-sharp. The second
-    phase brings in a choir."""
+    3 + 3 + 2. A kit stamping the limp (doubled kicks on each group, snares between), a fuzzed
+    riff on the root with the flat second and the tritone, frame drums and timpani, a
+    harpsichord in eighths, low brass and a buzzing drone; organ and brass carry a line that bends
+    between F and G-sharp. The second phase brings in a choir, double kicks and a semitone cluster."""
     bpm, bars = 112, 16
     beat = 60 / bpm
     length_s = bars * 4 * beat
@@ -689,6 +861,14 @@ def warden_combat() -> None:
         place_wrapped(rhythm, war_snare(), at + 3.5 * beat, 0.3)
         for k in range(2):
             place_wrapped(rhythm, brass(root - 12, 2 * beat * 0.85, 0.5), at + k * 2 * beat, 0.16)
+        kit_bar(rhythm, at, beat, kicks=(0, 0.25, 1.5, 1.75, 3, 3.25), snares=(1, 2.5) if bar % 4 != 3 else (1,),
+                hats=[k * 0.5 for k in range(8)], crashes=(0,) if bar % 4 == 0 else (),
+                toms=fill(beat, 2.0) if bar % 4 == 3 else ())
+        for k, step in zip((0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5), [0, 0, 0, 1, 0, 0, 6, 0]):
+            place_wrapped(rhythm, riff(root + step, beat * 0.45, k not in (0, 1.5, 3)), at + k * beat, 0.2)
+        for k in range(16):
+            place_wrapped(phase, kick(), at + k * beat / 4, 0.4 if k % 4 else 0.65)
+        place_wrapped(phase, choir_voice(root + 25, 4 * beat + 0.4), at, 0.08)
         buzz += [at + q * beat for q in range(4)]
         if bar % 2 == 0:
             for v in SHAPES[chord]:
@@ -793,6 +973,6 @@ def pad_voice_slow(note: int, seconds: float) -> np.ndarray:
 if __name__ == "__main__":
     only = sys.argv[1:]
     for step in [barrows, grave_combat, hamlet, hamlet_combat, grown_combat, crossing, belfry, older_areas,
-                 dread_combat, siege_combat, abyss_combat, warden_combat, embers, hollow]:
+                 dread_combat, siege_combat, abyss_combat, gate_combat, warden_combat, embers, hollow]:
         if not only or step.__name__ in only:
             step()

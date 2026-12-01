@@ -484,54 +484,6 @@ def arp_pluck(note: int, seconds: float) -> np.ndarray:
     return lp(raw, 2400) * np.exp(-t / 0.09)
 
 
-def court_combat() -> None:
-    """The Gatekeeper's theme: D minor with Phrygian E flat, a 16th-note ostinato, timpani and
-    war snare under a synth-brass melody; phase two adds a chanting choir and bells."""
-    bpm, bars = 126, 16
-    beat = 60 / bpm
-    length_s = bars * 4 * beat
-    length = int(length_s * SR)
-    harmony = ["Dm", "Dm", "Eb", "Eb", "Dm", "C", "Bb", "Eb", "Dm", "Dm", "Gm", "Gm", "Eb", "Eb", "A", "A"]
-    chords = {"Dm": ["D3", "F3", "A3"], "Eb": ["Eb3", "G3", "Bb3"], "C": ["C3", "E3", "G3"],
-              "Bb": ["Bb2", "D3", "F3"], "Gm": ["G2", "Bb2", "D3"], "A": ["A2", "C#3", "E3"]}
-    rhythm = np.zeros(length)
-    extra = np.zeros(length)
-    for bar, chord in enumerate(harmony):
-        at = bar * 4 * beat
-        root = n(chords[chord][0]) - 12
-        for k in range(16):
-            step = [0, 0, 0, 1, 0, 0, -2, 0][k % 8]
-            note = root + {1: 1, -2: -2}.get(step, 0)
-            place_wrapped(rhythm, arp_pluck(note, beat * 0.3), at + k * beat / 4, 0.32 if k % 4 == 0 else 0.2)
-        place_wrapped(rhythm, timpani(root + 12, 1.2), at, 0.9)
-        place_wrapped(rhythm, timpani(root + 12, 0.8), at + 2 * beat, 0.6)
-        for hit in (1, 3):
-            place_wrapped(rhythm, war_snare(), at + hit * beat, 0.45)
-        place_wrapped(rhythm, war_snare(0.15), at + 3.75 * beat, 0.2)
-        if bar % 2 == 0:
-            for v in chords[chord]:
-                place_wrapped(rhythm, pad_voice(n(v), 8 * beat + 0.6, 1500, 10), at, 0.12)
-                place_wrapped(extra, choir_voice(n(v) + 12, 8 * beat + 0.8), at, 0.2)
-            place_wrapped(extra, clang(midi(root + 24), 2.5, 0.6, 1.2), at, 0.25)
-    tune = [("A4", 2), ("D5", 1), ("F5", 1), ("E5", 1.5), ("D5", .5), ("C5", 1), ("D5", 1),
-            ("Eb5", 2), ("G5", 1), ("Bb5", 1), ("G5", 1), ("F5", 1), ("Eb5", 1), ("D5", 1),
-            ("D5", 2), ("A4", 1), ("D5", 1), ("E5", 1.5), ("D5", .5), ("C5", 2),
-            ("D5", 2), ("F5", 1), ("Bb5", 1), ("G5", 2), ("F5", 1), ("Eb5", 1),
-            ("A5", 2), ("G5", .5), ("F5", .5), ("E5", 1), ("F5", 1), ("E5", 1), ("D5", 2),
-            ("G5", 1.5), ("A5", .5), ("Bb5", 1), ("A5", 1), ("G5", 2), ("D5", 2),
-            ("Eb5", 1), ("F5", 1), ("G5", 1), ("Bb5", 1), ("Bb5", 2), ("G5", 2),
-            ("C#5", 1), ("E5", 1), ("A5", 1), ("G5", 1), ("F5", 1), ("E5", 1), ("D5", 1), ("C#5", 1)]
-    lead = np.zeros(length)
-    at = 0.0
-    for name, beats in tune:
-        place_wrapped(lead, brass(n(name) - 12, beats * beat * 0.92), at, 0.36)
-        at += beats * beat
-    assert abs(at - length_s) < 1e-6, (at, length_s)
-    write("music/court_combat_rhythm", rms_normalize(loop_reverb(rhythm, seconds=1.8, wet=0.25, tone=4000), -20), True)
-    write("music/court_combat_lead", rms_normalize(tape(loop_reverb(lead, seconds=2.4, wet=0.35, tone=5000), 0.0015), -22), True)
-    write("music/court_combat_phase", rms_normalize(loop_reverb(extra, seconds=3.5, wet=0.5, tone=4000), -23), True)
-
-
 def ruins_combat() -> None:
     """Ruins fight: D Dorian dungeon synth at 132 BPM, a 16th-note arpeggiator, frame drum and
     taiko under a buzzing hurdy-gurdy, and a new organ melody; a choir layer for the brute."""
@@ -1057,7 +1009,6 @@ if __name__ == "__main__":
     stingers()
     ambience()
     special_sfx()
-    court_combat()
     ruins_combat()
     notice_stinger()
     weather_audio()

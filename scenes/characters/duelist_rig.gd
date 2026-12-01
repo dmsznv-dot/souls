@@ -309,6 +309,12 @@ func _ready() -> void:
 		trim = _material("7a766e", 0.2)
 		iron = _material("55585d", 0.3)
 		linen = _material("8c8881")
+	if shade == &"fear":
+		# Fear: the hero's shape gone cold, deep night blue with a pale frost on the metal.
+		cloth = _material("27355a")
+		trim = _material("7f9bd0", 0.4)
+		iron = _material("4b5b7c", 0.5)
+		linen = _material("a3b6da")
 	if shade == &"double":
 		cloth = _material("23212a")
 		trim = _material("7d7468", 0.4)

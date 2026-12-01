@@ -70,6 +70,8 @@ const MOON_ENERGY := 1.45
 
 var world: World
 var bonfire_lit := false
+## Whether the last rest caught a fire for the first time.
+var kindled := false
 ## True once setup has finished building (a streamed forest takes a few seconds).
 var built := false
 var compositions
@@ -85,7 +87,7 @@ var progress: Dictionary = {}
 var _side_gates: Dictionary = {}
 ## Where the player is: &"forest", &"crossing" or &"belfry".
 var zone: StringName = &"forest"
-## Where a fallen hero rises: the forest edge, the bonfire, or the belfry's mouth.
+## Where a fallen hero rises: the forest edge, the clearing's bonfire, or the crossing's.
 var checkpoint: StringName = &"entrance"
 ## Breakable props along the road (crates, barrels, the niche grate).
 var props: Array = []
@@ -277,7 +279,7 @@ func _stream_zones() -> void:
 	for area: Node3D in zone_areas():
 		var distance: float = area.global_position.distance_to(player.global_position)
 		var name := StringName(area.zone_id)
-		var keep: bool = zone == name or (area == belfry and checkpoint == &"belfry")
+		var keep: bool = zone == name or (area == crossing and checkpoint == &"crossing")
 		if area.prepared and distance > area.load_distance.y and not keep:
 			Marks.mark(self, StringName(String(name) + ":unload"))
 			area.unload()
@@ -460,6 +462,29 @@ func _place_lights() -> void:
 	_dress_west_way(lights)
 
 
+## While the hero carries the soul stone (taken in the downs, not yet set by the hamlet's gate) a
+## small one turns at his side.
+const SoulStone = preload("res://scenes/zones/soul_stone.gd")
+var _carried: Node3D
+
+
+func _carry_soul_stone() -> void:
+	var carrying: bool = progress.get("west_done", false) and not progress.get("gate_set", false)
+	if carrying and not is_instance_valid(_carried):
+		_carried = SoulStone.ring(0.11)
+		_carried.name = "CarriedSoulStone"
+		(_carried.get_node("SoulLight") as OmniLight3D).light_energy = 0.5
+		(_carried.get_node("SoulLight") as OmniLight3D).omni_range = 2.0
+		player.add_child(_carried)
+	elif not carrying and is_instance_valid(_carried):
+		_carried.queue_free()
+		_carried = null
+	if is_instance_valid(_carried):
+		var t := Time.get_ticks_msec() / 1000.0
+		_carried.position = Vector3(cos(t * 1.1) * 0.55, 1.25 + sin(t * 1.7) * 0.06, sin(t * 1.1) * 0.55)
+		_carried.rotation.y = t * 1.5
+
+
 ## The way west to the Barrow Downs was dark from the clearing to the fence. Now a light every
 ## 7.5 m, side to side: warm torches by the clearing, candle lanterns on stone posts midway in a
 ## colder light, violet fire baskets by the fence like the ones in the downs; across from each,
@@ -598,8 +623,8 @@ func bonfire_transform() -> Transform3D:
 
 
 func respawn_transform() -> Transform3D:
-	if checkpoint == &"belfry" and belfry != null:
-		return belfry.respawn_transform()
+	if checkpoint == &"crossing" and crossing != null:
+		return crossing.rest_transform()
 	return bonfire_transform() if bonfire_lit else entrance_transform()
 
 
@@ -793,8 +818,10 @@ func _physics_process(_delta: float) -> void:
 		return
 	if Engine.get_physics_frames() % 15 == 0:
 		_stream_zones()
+	_carry_soul_stone()
 	_track_zone()
 	if zone != &"forest":
+		_update_prompt()
 		return
 	# Drizzle reaches the road in the open stretches; under the crowns it barely does.
 	var weather := get_node_or_null(^"/root/Weather")
@@ -844,26 +871,56 @@ func _leap_out(foe: CharacterBody3D) -> void:
 # ---------------------------------------------------------------- bonfire
 
 func _update_prompt() -> void:
-	var near := player.global_position.distance_to(_bonfire.global_position) < REST_DISTANCE + 0.6
-	_prompt.text = "E / A   Rest at the bonfire" if bonfire_lit else "E / A   Kindle the bonfire"
-	_prompt.visible = near and not _threatened() and not _apathy_busy()
+	var fire := _near_fire()
+	if fire == null:
+		_prompt.visible = false
+		return
+	var lit: bool = bonfire_lit if fire == _bonfire else crossing.fire_lit()
+	_prompt.text = "E / A   Rest at the bonfire" if lit else "E / A   Kindle the bonfire"
+	_prompt.global_position = fire.global_position + Vector3(0, 1.7, 0)
+	_prompt.visible = not _threatened(fire) and not _double_busy(fire)
 
 
 func can_rest() -> bool:
-	return active and built and player != null and player.global_position.distance_to(_bonfire.global_position) < REST_DISTANCE + 0.6 \
-			and not _threatened() and not _apathy_busy()
+	if not active or not built or player == null:
+		return false
+	var fire := _near_fire()
+	return fire != null and not _threatened(fire) and not _double_busy(fire)
 
 
-## Apathy has the button by the fire while it can be spoken to or sat by.
+## The fire the hero stands at: the clearing's, or the crossing's once that is built.
+func _near_fire() -> Node3D:
+	if player == null:
+		return null
+	if player.global_position.distance_to(_bonfire.global_position) < REST_DISTANCE + 0.6:
+		return _bonfire
+	if crossing != null and crossing.prepared and is_instance_valid(crossing.bonfire) \
+			and player.global_position.distance_to(crossing.bonfire.global_position) < REST_DISTANCE + 0.6:
+		return crossing.bonfire
+	return null
+
+
+## The double by a fire has the button while it can be spoken to or sat by.
+func _double_busy(fire: Node3D) -> bool:
+	var double: Node = apathy if fire == _bonfire else (crossing.fear if crossing != null else null)
+	return double != null and is_instance_valid(double) and double.busy()
+
+
 func _apathy_busy() -> bool:
-	return apathy != null and is_instance_valid(apathy) and apathy.busy()
+	return _double_busy(_bonfire)
 
 
 ## As in Souls games: no rest while a hunting foe is close to the fire.
-func _threatened() -> bool:
+func _threatened(fire: Node3D = null) -> bool:
+	var at: Vector3 = (fire if fire != null else _bonfire).global_position
 	for foe in enemies():
-		if foe.visible and foe.is_engaged() and foe.global_position.distance_to(_bonfire.global_position) < 18.0:
+		if foe.visible and foe.is_engaged() and foe.global_position.distance_to(at) < 18.0:
 			return true
+	for area in zone_areas():
+		if area.prepared and area.active:
+			for foe in area.enemies():
+				if foe.visible and foe.is_engaged() and foe.global_position.distance_to(at) < 18.0:
+					return true
 	return false
 
 
@@ -895,9 +952,6 @@ func _track_zone() -> void:
 	if weather != null:
 		weather.local_rain = 0.0
 		weather.set_preset(preset)
-	if zone == &"belfry":
-		# The safe side of the belfry's mouth becomes the place to rise.
-		checkpoint = &"belfry"
 	_play_score()
 	zone_changed.emit(zone, zone_title())
 
@@ -906,23 +960,27 @@ func _track_zone() -> void:
 func _play_score() -> void:
 	var music := get_node_or_null(^"/root/Music")
 	# Only while the Thornwood's music plays (not from the ruins, before the portal).
-	if music == null or not (music.area in music.ZONE_SCORES.values() or music.area in [&"grown", &"court"]):
+	if music == null or not (music.area in music.ZONE_SCORES.values() or music.area in [&"grown", &"summit"]):
 		return
-	var fight: bool = hamlet != null and hamlet.prepared and hamlet.fight
 	var bell: bool = belfry != null and belfry.prepared and belfry.fight
-	if bell:
-		# The double fights to the Gatekeeper's theme: the court where the road began.
-		music.play_area(&"court", 1.2)
-		return
+	var fight: bool = (hamlet != null and hamlet.prepared and hamlet.fight) or bell
+	# The double at the summit has the most hostile theme of all (the summit's, from score_for).
 	music.play_area(music.score_for(zone, fight), 1.2 if fight else 3.0)
 
 
 ## Kindles the bonfire on first use; every rest brings the forest's foes back.
 func rest() -> void:
-	checkpoint = &"bonfire"
-	if not bonfire_lit:
-		bonfire_lit = true
-		kindle()
+	var fire := _near_fire()
+	if fire != null and fire != _bonfire:
+		checkpoint = &"crossing"
+		kindled = not crossing.fire_lit()
+		crossing.kindle()
+	else:
+		checkpoint = &"bonfire"
+		kindled = not bonfire_lit
+		if not bonfire_lit:
+			bonfire_lit = true
+			kindle()
 	reset_foes()
 	rested.emit()
 

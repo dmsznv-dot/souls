@@ -78,6 +78,7 @@ func _test_scores(music: Node) -> void:
 	await scene_changed
 	var hamlet := current_scene.get_node("Area")
 	hamlet.progress["west_done"] = true
+	hamlet.progress["gate_set"] = true
 	while not hamlet.prepared:
 		await physics_frame
 	await _ticks(5)

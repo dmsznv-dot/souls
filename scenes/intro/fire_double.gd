@@ -7,7 +7,8 @@ extends Node3D
 ## around the fire (scenes/intro/fire_watch.gd) until he gets up.
 ##
 ## Talked once per run: `spoken_meta` on the Engine remembers it across a death and a retry.
-## Used by Apathy at the Thornwood bonfire (scenes/forest/forest_area.gd).
+## Used by Apathy at the Thornwood bonfire (scenes/forest/forest_area.gd) and by Fear at the
+## crossing's fire (scenes/zones/crossing_area.gd), which has no lines yet and only sits.
 
 const RIG := preload("res://scenes/characters/duelist_rig.tscn")
 const SitPose = preload("res://scenes/characters/sit_pose.gd")
@@ -16,7 +17,9 @@ const FireWatch = preload("res://scenes/intro/fire_watch.gd")
 const BoneCollapse = preload("res://scenes/intro/bone_collapse.gd")
 
 const TALK_REACH := 2.0
-const SIT_REACH := 1.5
+const SIT_REACH := 1.8
+## The free stone shows its prompt from this far, so it can be found.
+const SIT_SEEN := 10.0
 ## Silence after each line has faded.
 const LINE_GAP := 1.2
 
@@ -64,7 +67,9 @@ func setup(host_node: Node, hero_body: CharacterBody3D, fire: Vector3, seat: Vec
 		held.visible = false
 	# The rig faces its -Z; the stone faces the fire.
 	_rig.position = Vector3(0, 0, 0.05)
-	_talk_prompt = _prompt("E / A   Говорить", seat + Vector3(0, 1.7, 0))
+	# One with nothing to say yet (Fear) just sits.
+	if not lines.is_empty():
+		_talk_prompt = _prompt("E / A   Говорить", seat + Vector3(0, 1.7, 0))
 
 
 func _build_seat(at: Vector3) -> void:
@@ -118,7 +123,7 @@ func _reach(to: float) -> bool:
 
 
 func can_talk() -> bool:
-	return phase == &"waiting" and is_instance_valid(_rig) and not speech.speaking and _reach(TALK_REACH)
+	return phase == &"waiting" and not lines.is_empty() and is_instance_valid(_rig) and not speech.speaking and _reach(TALK_REACH)
 
 
 func can_sit() -> bool:
@@ -138,7 +143,7 @@ func _physics_process(delta: float) -> void:
 			_rig.set("look_target", hero.global_position + Vector3(0, 1.5, 0))
 	if is_instance_valid(_talk_prompt):
 		_talk_prompt.visible = can_talk()
-	_sit_prompt.visible = can_sit()
+	_sit_prompt.visible = phase == &"done" and not watch.seated and _reach(SIT_SEEN)
 
 
 func _unhandled_input(event: InputEvent) -> void:

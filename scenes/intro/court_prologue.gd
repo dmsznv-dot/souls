@@ -26,9 +26,11 @@ const RIG := preload("res://scenes/characters/duelist_rig.tscn")
 
 ## The only layer the opening camera draws: the hero's body in the black.
 const HERO_LAYER := 1 << 18
-const BONFIRE := Vector3(0.0, 0.0, -0.6)
-const HERO_LIES := Vector3(0.0, 0.0, 2.1)
-const ANXIETY_SEAT := Vector3(1.75, 0.0, -1.3)
+## Off the Gatekeeper's ring (about 4.8 m round the court's middle): left of it and behind, seen
+## from the gate, so the fight never runs through the fire.
+const BONFIRE := Vector3(-5.0, 0.0, 4.4)
+const HERO_LIES := Vector3(-5.0, 0.0, 7.1)
+const ANXIETY_SEAT := Vector3(-3.25, 0.0, 3.7)
 ## The approach: from this far off to this near, over this long.
 const FAR := 70.0
 const NEAR := 3.0
@@ -48,7 +50,9 @@ const ANXIETY_LINES := [
 	[&"anxiety", &"calm", "..."],
 	[&"anxiety", &"resigned", "А знаешь что, дело твоё..."],
 ]
-const SIT_REACH := 1.5
+const SIT_REACH := 1.8
+## The free stone shows its prompt from this far, so it can be found.
+const SIT_SEEN := 10.0
 ## Silence between Anxiety's lines, after each has faded.
 const LINE_GAP := 0.9
 const TALK_REACH := 2.6
@@ -264,7 +268,7 @@ func _physics_process(delta: float) -> void:
 			_tend_anxiety(delta)
 		&"done":
 			if is_instance_valid(_sit_prompt):
-				_sit_prompt.visible = can_sit()
+				_sit_prompt.visible = _seat_free() and hero.global_position.distance_to(_seat.global_position) < SIT_SEEN
 	if is_instance_valid(_anxiety_rig) and phase in [&"intro", &"dissolve", &"rise", &"bonfire", &"talk"]:
 		_anxiety_rig.apply_motion(&"locomotion", 0.0, Vector2.ZERO, delta)
 		SitPose.apply(_anxiety_rig.get("skeleton"), 0.37, 0.35)
@@ -342,8 +346,13 @@ func _seat_anxiety() -> void:
 	_anxiety_rig.set("weapon", null)
 	anxiety.add_child(_anxiety_rig)
 	_anxiety_rig.position = Vector3(0, 0, 0.1)
+	# Empty-handed, as every double by a fire.
+	var held: Node3D = _anxiety_rig.get("_weapon_root")
+	if held != null:
+		held.visible = false
 	var to_fire := BONFIRE - ANXIETY_SEAT
-	anxiety.rotation.y = atan2(-to_fire.x, -to_fire.z) + PI
+	# The rig faces its -Z: turned so that -Z points at the fire.
+	anxiety.rotation.y = atan2(-to_fire.x, -to_fire.z)
 	_prompt = Label3D.new()
 	_prompt.text = "E / A   Говорить"
 	_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -398,10 +407,17 @@ func _build_seat() -> void:
 	watch.setup(court, hero, _seat.global_transform, court.to_global(BONFIRE))
 
 
-## After the Gatekeeper: near the stone, not already sitting.
+## Once Anxiety is gone: near the stone, not already sitting, and not while the Gatekeeper hunts
+## the hero or once the hero has fallen: before the fight, after it, and after every retry.
 func can_sit() -> bool:
-	return phase == &"done" and court.get("outcome") == &"victory" and not watch.seated \
-			and hero.is_physics_processing() and hero.global_position.distance_to(_seat.global_position) < SIT_REACH
+	return _seat_free() and hero.global_position.distance_to(_seat.global_position) < SIT_REACH
+
+
+func _seat_free() -> bool:
+	var guard: Node = court.get_node_or_null(^"Guard")
+	var hunted: bool = guard != null and guard.has_method(&"is_engaged") and guard.is_engaged()
+	return phase == &"done" and court.get("outcome") != &"defeat" and not hunted and not watch.seated \
+			and hero.is_physics_processing()
 
 
 func sit() -> void:

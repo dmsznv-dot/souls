@@ -57,26 +57,19 @@ func _test_crossing() -> void:
 	while not area.active:
 		await physics_frame
 	area.story.connect(func(text: String) -> void: _lines.append(text))
-	for foe: Node in area.enemies():
-		foe.process_mode = Node.PROCESS_MODE_DISABLED
 	var player: CharacterBody3D = current_scene.get_node("Player")
-	_check(is_instance_valid(area.warden) and area.warden.position.distance_to(area.WARDEN_SEAT) < 0.4,
-			"the warden sits by the hut between the walks")
-	_check(area.enemies().all(func(f: Node) -> bool: return f.name != "Warden"), "he is no foe")
-	player.global_position = area.to_global(area.WARDEN_SEAT + Vector3(0, 0.05, 2.0))
+	_check(area.enemies().is_empty(), "no foe waits on the islet")
+	_check(is_instance_valid(area.fear) and area.fear.seat_position().distance_to(area.to_global(area.FEAR_SEAT)) < 0.4,
+			"Fear sits on a stone by the crossing's fire")
+	_check(is_instance_valid(area.bonfire) and area.bonfire.position.distance_to(area.FIRE) < 0.1, "the third bonfire burns on the islet")
+	player.global_position = area.rest_transform().origin
 	await _ticks(20)
-	_check(_lines.any(func(t: String) -> bool: return t.begins_with("WARDEN:") and t.contains("won't ring")), "before the Grown-Together falls he says the bell won't ring")
-	# He bars nothing: the walk on to the far bank is open.
+	_check(_lines.is_empty() and not area.fear.can_talk(), "Fear says nothing yet")
+	# It bars nothing: the walk on to the far bank is open.
 	var walk := area.to_global(Vector3(0, -2.95, -57.5))
 	var far_bank := area.to_global(Vector3(0, -2.95, -78.0))
 	var through := await _hold_toward(player, walk, 8.0, 1.0) and await _hold_toward(player, far_bank, 12.0, 1.2)
-	_check(through, "the hero can walk on past him to the far bank")
-	_lines.clear()
-	area.progress["boss_done"] = true
-	player.global_position = area.to_global(area.WARDEN_SEAT + Vector3(0, 0.05, 2.0))
-	area.set("_warden_said", -INF)
-	await _ticks(20)
-	_check(_lines.any(func(t: String) -> bool: return t.contains("bell will answer")), "after it he sends the hero on to the bell")
+	_check(through, "the hero can walk on past it to the far bank")
 
 
 func _test_belfry() -> void:
@@ -104,6 +97,17 @@ func _test_belfry() -> void:
 	player.global_position = area.to_global(area.ARENA + Vector3(0, 0.05, 6.0))
 	await _ticks(10)
 	_check(area.wave == 0 and area.wave_left() >= 4, "with it fallen, the first wave comes (%d foes)" % area.wave_left())
+	# The waves keep to the Proving: lured to the stair, they stop at its head and do not go home.
+	player.global_position = area.to_global(area.ARENA + Vector3(0, -1.6, area.ARENA_HALF + 4.5))
+	await _ticks(300)
+	var kept := 0
+	for foe: Node in area.enemies():
+		var here: Vector3 = area.to_local(foe.global_position) - area.ARENA
+		if here.y > -0.6 and absf(here.z) < area.ARENA_HALF + 0.2 and foe.mode != foe.Mode.RETURN:
+			kept += 1
+	_check(kept == area.enemies().size(), "with the hero down the stair, the wave stays up on the Proving (%d of %d)" % [kept, area.enemies().size()])
+	player.global_position = area.to_global(area.ARENA + Vector3(0, 0.05, 6.0))
+	await _ticks(10)
 	var waves_seen := 0
 	for round in 3:
 		if area.wave_left() > 0:
@@ -194,7 +198,7 @@ func _test_wastes() -> void:
 	var near: float = area.beam_clarity()
 	_check(far < 0.1 and mid > far and near > 0.85, "the cold light is dim through the fog and clearer on the way (%.2f, %.2f, %.2f)" % [far, mid, near])
 	_check(reached, "the road leads to the grave and the bench beside it")
-	_check(_lines.has("Fog. Somewhere ahead, a light."), "the arrival is spoken (%s)" % [_lines])
+	_check(_lines.is_empty(), "no captions over the Wastes (%s)" % [_lines])
 	_check(area.can_sit(), "at the bench the hero can sit")
 	area.sit_down()
 	await _ticks(60 * 3)

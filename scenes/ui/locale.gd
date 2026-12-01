@@ -19,7 +19,6 @@ const RU := {
 	"T / Menu   Rise again": "T / Menu   Подняться снова",
 	"T / Menu   Rise at the bonfire": "T / Menu   Подняться у костра",
 	"T / Menu   Rise at the forest's edge": "T / Menu   Подняться на опушке",
-	"%d LEFT": "ОСТАЛОСЬ: %d",
 	"OUTER RUINS   /   %d LEFT": "ВНЕШНИЕ РУИНЫ   /   ОСТАЛОСЬ: %d",
 	"THE ASH GATEKEEPER  ·  %s": "ПЕПЕЛЬНЫЙ ПРИВРАТНИК  ·  %s",
 	# Key bindings.
@@ -45,16 +44,11 @@ const RU := {
 	"BONFIRE LIT": "КОСТЁР РАЗОЖЖЁН",
 	"Critical": "Критический удар",
 	"Exhausted": "Выдохся",
-	"Gate unsealed · Approach the gate and press E / A": "Печать снята · Подойди к воротам и нажми E / A",
 	"Guard broken": "Защита пробита",
 	"Not enough focus": "Не хватает сосредоточения",
 	"Out of stamina": "Нет выносливости",
 	"Parried  ·  Counter now": "Парировано  ·  Контратакуй",
 	"Posture broken  ·  Strike now": "Стойка сломлена  ·  Бей",
-	"The Gatekeeper readies his blade": "Привратник поднимает клинок",
-	"The eclipse ring stirs": "Кольцо затмения пробуждается",
-	"The seal burns away": "Печать сгорает",
-	"Rested  ·  The forest stirs again": "Отдых  ·  Лес снова шевелится",
 	# Zones.
 	"THE THORNWOOD": "ТЕРНОВНИК",
 	"THE ASCENT": "ПОДЪЁМ",
@@ -72,19 +66,7 @@ const RU := {
 	"THORN CRAWLER": "ТЕРНОВЫЙ ПОЛЗУН",
 	"TORCH WATCHMAN": "ДОЗОРНЫЙ С ФАКЕЛОМ",
 	# The road.
-	"THEY COME": "ОНИ ИДУТ",
-	"MORE COME": "ИХ БОЛЬШЕ",
-	"THE LAST OF THEM": "ПОСЛЕДНИЕ",
-	"HE TAKES UP WHAT HE CARRIED": "ОН БЕРЁТ ТО, ЧТО НЁС",
-	"WHAT IS LEFT OF HIM": "ТО, ЧТО ОТ НЕГО ОСТАЛОСЬ",
-	"THE ONE WHO WENT FALLS": "ТОТ, КТО УШЁЛ, ПАДАЕТ",
-	"THE GROWN-TOGETHER FALLS": "СРОСШИЙСЯ ПАДАЕТ",
-	"Cold. Like touching your own hand.": "Холодно. Будто касаешься своей же руки.",
 	"Far to the east, a gate answers": "Далеко на востоке отзываются ворота",
-	"The plate at the centre wakes": "Плита в центре пробуждается",
-	"The plate rises into the storm": "Плита поднимается в бурю",
-	"The platform is still. Nothing here answers yet.": "Плита неподвижна. Здесь пока ничто не отзывается.",
-	"Fog. Somewhere ahead, a light.": "Туман. Где-то впереди свет.",
 	"WARDEN: There's a bell up past the roots. It won't ring for you. Not while the thing in the hamlet's square still breathes.":
 		"СМОТРИТЕЛЬ: Наверху, за корнями, есть колокол. Для тебя он не зазвонит. Пока то, что на площади посада, ещё дышит.",
 	"WARDEN: East, past the gate the stone opened. Kill what grew together. Then come back.":
@@ -124,6 +106,8 @@ const EN := {
 	"Кстати, тебе надо забрать кое-что с кладбища. Дорогу найдёшь по надгробиям. Потом он будет ждать тебя в городе.":
 		"By the way, there's something you need to take from the graveyard. The headstones will show you the way. After that, he'll be waiting for you in the town.",
 	"E / A   Говорить": "E / A   Talk",
+	"E / A   Забрать камень душ": "E / A   Take the soul stone",
+	"E / A   Вставить камень душ": "E / A   Set the soul stone",
 	"E / A   Сесть": "E / A   Sit",
 	# The film camera.
 	"< >  Ракурс     H / Select  Скрыть надписи     E / A  Встать": "< >  Angle     H / Select  Hide text     E / A  Stand up",

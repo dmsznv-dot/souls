@@ -1,12 +1,16 @@
 extends RefCounted
 ## A seated double comes apart like the skeleton it is (docs/story.md, "Prologue"): every piece
 ## of the rig's body leaves its bone and falls as a loose body of its own, the legs giving first,
-## the skull last, tipping away from the fire; after a few seconds the heap is still for good.
-## Used by Anxiety in the court and Apathy at the Thornwood bonfire.
+## the skull last, tipping away from the fire. The heap lies a few seconds, then piece by piece
+## shrinks into the ground and is gone: nothing of it stays, nothing is left hanging in the air.
+## Used by every double by a fire (Anxiety in the court, Apathy in the Thornwood, Fear).
 
 ## The fallen pieces' own physics layer: they lie on the ground and on each other, nothing else
 ## touches them.
 const LAYER := 1 << 11
+## When the heap starts to go (seconds after the collapse), and how long a piece takes.
+const VANISH_AFTER := 4.6
+const VANISH_TIME := 0.9
 
 
 ## Breaks the rig into pieces under host and frees the rig. away: the way they tip (flat);
@@ -69,9 +73,8 @@ static func scatter(rig: Node3D, host: Node, middle: Vector3, away: Vector3, see
 				piece.freeze = false
 				piece.linear_velocity = push
 				piece.angular_velocity = spin)
-		tree.create_timer(5.0, false, true).timeout.connect(func() -> void:
-			if is_instance_valid(piece):
-				piece.freeze = true)
+		tree.create_timer(VANISH_AFTER + rng.randf_range(0.0, 0.7), false, true).timeout.connect(func() -> void:
+			_vanish(piece))
 	rig.queue_free()
 	return bones
 
@@ -85,3 +88,22 @@ static func clear_seat(bones: Array, seat: Node3D, seat_top: float) -> void:
 			var out: Vector3 = piece.global_position - seat.global_position
 			out.y = 0.0
 			piece.global_position = seat.global_position + out.normalized() * 0.55 + Vector3.UP * 0.05
+
+
+## A piece shrinks and sinks a hand into the ground, then is freed.
+static func _vanish(piece: RigidBody3D) -> void:
+	if not is_instance_valid(piece) or not piece.is_inside_tree():
+		return
+	piece.freeze = true
+	piece.collision_layer = 0
+	piece.collision_mask = 0
+	# The tree's own tween: a host that stops processing (a paused or disabled zone) does not
+	# leave the heap stuck half-gone.
+	var tween := piece.get_tree().create_tween()
+	tween.set_parallel(true)
+	# The mesh shrinks, not the body: a physics body is never scaled.
+	for view in piece.get_children():
+		if view is MeshInstance3D:
+			tween.tween_property(view, ^"scale", (view as Node3D).scale * 0.02, VANISH_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tween.tween_property(piece, ^"global_position", piece.global_position + Vector3.DOWN * 0.12, VANISH_TIME)
+	tween.chain().tween_callback(piece.queue_free)

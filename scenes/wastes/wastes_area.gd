@@ -31,7 +31,6 @@ const REACH := 105.0
 const BEAM_FAR := 75.0
 const BEAM_NEAR := 10.0
 const COLD := Color(0.66, 0.82, 1.0)
-const ARRIVAL_LINE := "Fog. Somewhere ahead, a light."
 const START_SCENE := "res://scenes/expedition/boss_court.tscn"
 const TITLES := [
 	["NIGHT GRAVE", 48],
@@ -50,7 +49,6 @@ const TITLES := [
 ]
 
 var seated := false
-var _said := false
 var _prompt: Label3D
 var _beam: MeshInstance3D
 var _beam_core: MeshInstance3D
@@ -276,9 +274,6 @@ func _physics_process(delta: float) -> void:
 		var here := to_local(player.global_position)
 		var flat := Vector2(here.x - GRAVE.x, here.z - GRAVE.z).normalized() * REACH
 		player.global_position = to_global(Vector3(GRAVE.x + flat.x, here.y, GRAVE.z + flat.y))
-	if not _said and _clock > 1.5:
-		_said = true
-		story.emit(ARRIVAL_LINE)
 	var clear := beam_clarity()
 	var breathe := 0.92 + 0.08 * sin(_clock * 0.6)
 	if is_instance_valid(_beam):

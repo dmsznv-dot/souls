@@ -104,8 +104,8 @@ func rise() -> void:
 func _on_rested() -> void:
 	_hero.revive()
 	_audio.play_cue(&"bonfire", _area.bonfire_transform().origin, 1.0)
-	_set_notice("BONFIRE LIT" if not has_meta(&"rested_once") else "Rested  ·  The forest stirs again", 2.6)
-	set_meta(&"rested_once", true)
+	if _area.kindled:
+		_set_notice("BONFIRE LIT", 2.6)
 
 
 func _play_feedback(cue: StringName, at: Vector3, strength: float = 0.5) -> void:

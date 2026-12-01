@@ -110,7 +110,6 @@ func _finish(result: StringName) -> void:
 	_audio.play_cue(result, fallen.body.global_position)
 	if result == &"victory" and _gate_prompt != null:
 		_gate_prompt.show()
-		_show_notice("Gate unsealed · Approach the gate and press E / A", 4.0)
 		return
 	_result_title.text = "WATCHER DEFEATED" if result == &"victory" else "YOU FELL"
 	get_tree().create_timer(0.52).timeout.connect(_result.show)
@@ -119,7 +118,6 @@ func _finish(result: StringName) -> void:
 func _on_boss_phase(phase: int) -> void:
 	Music.set_combat_phase(phase)
 	$Interface/GuardMeters/Caption.text = tr("THE ASH GATEKEEPER  ·  %s") % ("II" if phase == 2 else "I")
-	_show_notice("The Gatekeeper readies his blade", 1.8)
 
 
 func _on_feedback(cue: StringName, location: Vector3, strength: float = 0.5) -> void:

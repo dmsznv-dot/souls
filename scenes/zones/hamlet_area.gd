@@ -381,15 +381,19 @@ func _detail_nodes() -> void:
 		_content.add_child(leaf)
 		leaf.position = Vector3(side * GATE_HALF, 0, GATE_Z)
 		var d: Detail = Detail.new(700 + int(side))
-		var wood := Color(0.2, 0.15, 0.11)
+		# Weathered planks and iron bands that catch the light (they read as one black sheet before).
+		var wood := Color(0.46, 0.35, 0.24)
 		for k in 5:
-			d.block(d.opaque, Vector3(-side * (0.25 + k * 0.5), 1.55, 0), Vector3(0.45, 3.1, 0.12), d._jitter(wood, 0.1))
+			d.block(d.opaque, Vector3(-side * (0.25 + k * 0.5), 1.55, 0), Vector3(0.45, 3.1, 0.12), d._jitter(wood, 0.14))
 		for y: float in [0.6, 2.5]:
-			d.block(d.opaque, Vector3(-side * GATE_HALF * 0.5, y, 0.08), Vector3(GATE_HALF, 0.16, 0.06), Color(0.12, 0.12, 0.13))
+			d.block(d.opaque, Vector3(-side * GATE_HALF * 0.5, y, 0.08), Vector3(GATE_HALF, 0.16, 0.06), Color(0.36, 0.36, 0.38))
+		for k in 4:
+			d.block(d.opaque, Vector3(-side * (0.5 + k * 0.55), 1.55, 0.1), Vector3(0.06, 0.06, 0.03), Color(0.5, 0.5, 0.52))
 		# The east's mark, answering the west's stone.
 		d.block(d.glow, Vector3(-side * GATE_HALF * 0.5, 2.0, 0.1), Vector3(0.1, 0.5, 0.02), Color(0.55, 0.42, 0.95))
 		d.attach(leaf, "Leaf")
 		_gate_leaves.append(leaf)
+	_build_socket()
 	# Door leaves for the houses whose doors open from inside (emergence points).
 	for key in _doors:
 		var spec: Dictionary = _doors[key]
@@ -1083,6 +1087,8 @@ func _physics_process(delta: float) -> void:
 	if not prepared:
 		return
 	_apply_progress()
+	if is_instance_valid(_socket_prompt):
+		_socket_prompt.visible = active and can_set_stone()
 	_watch_fight(delta)
 	if active:
 		_watch_cliff()
@@ -1103,17 +1109,112 @@ func _physics_process(delta: float) -> void:
 		leaf.rotation.y = lerp_angle(leaf.rotation.y, target, 0.12)
 
 
-## The gate: shut until the west's stone has been turned, then open for good.
+## The gate: shut until the soul stone is set in its socket, then it swings open, slowly (about
+## four seconds), and stays open.
 func _apply_progress() -> void:
-	var open: bool = progress.get("west_done", false)
+	var open: bool = progress.get("gate_set", false)
 	if is_instance_valid(_gate_body):
 		_gate_body.disabled = open
+	var step := 1.0 - exp(-0.9 * get_physics_process_delta_time())
 	for i in _gate_leaves.size():
 		var leaf := _gate_leaves[i]
 		if is_instance_valid(leaf):
 			var side := -1.0 if i == 0 else 1.0
 			var target := side * -1.7 if open else 0.0
-			leaf.rotation.y = lerp_angle(leaf.rotation.y, target, 0.08) if prepared else target
+			leaf.rotation.y = lerp_angle(leaf.rotation.y, target, step) if prepared and _opening else target
+	if is_instance_valid(_socket_stone):
+		_socket_stone.visible = open
+
+
+# ---------------------------------------------------------------- the socket
+
+## Outside the gate, on a stone post by its right tower: a round hollow, faintly lit violet.
+## The hero who carries the soul stone sets it there and the gate opens.
+const SOCKET := Vector3(GATE_HALF + 1.5, 0.0, GATE_Z + 1.5)
+const SOCKET_REACH := 2.2
+const SoulStone = preload("res://scenes/zones/soul_stone.gd")
+var _socket_stone: Node3D
+var _socket_prompt: Label3D
+var _opening := false
+
+
+func _build_socket() -> void:
+	var post := Node3D.new()
+	post.name = "Socket"
+	_content.add_child(post)
+	post.position = SOCKET
+	var d: Detail = Detail.new(733)
+	d.block(d.opaque, Vector3(0, 0.6, 0), Vector3(0.8, 1.2, 0.6), Color(0.33, 0.32, 0.33))
+	d.block(d.opaque, Vector3(0, 1.26, 0), Vector3(0.9, 0.12, 0.7), Color(0.28, 0.27, 0.29))
+	d.attach(post, "Post")
+	box(SOCKET + Vector3(0, 0.6, 0), Vector3(0.8, 1.2, 0.6), null)
+	# The hollow on its front face: a dark disc in a faint violet rim.
+	var hollow := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.24
+	disc.bottom_radius = 0.24
+	disc.height = 0.04
+	hollow.mesh = disc
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.05, 0.04, 0.07)
+	hollow.material_override = dark
+	post.add_child(hollow)
+	hollow.position = Vector3(0, 0.78, 0.31)
+	hollow.rotation.x = PI * 0.5
+	var rim := SoulStone.ring(0.3)
+	rim.name = "Rim"
+	post.add_child(rim)
+	rim.position = Vector3(0, 0.78, 0.3)
+	rim.rotation.x = PI * 0.5
+	(rim.get_node("SoulLight") as OmniLight3D).light_energy = 0.35
+	(rim.get_node("SoulLight") as OmniLight3D).omni_range = 2.2
+	((rim.get_node("Band") as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = Color(SoulStone.VIOLET, 1.0).darkened(0.55)
+	rim.get_node("Halo").visible = false
+	# The stone once set: a full ring, bright.
+	_socket_stone = SoulStone.ring(0.24)
+	_socket_stone.name = "SetStone"
+	post.add_child(_socket_stone)
+	_socket_stone.position = Vector3(0, 0.78, 0.33)
+	_socket_stone.rotation.x = PI * 0.5
+	_socket_stone.visible = progress.get("gate_set", false)
+	_socket_prompt = Label3D.new()
+	_socket_prompt.name = "SocketPrompt"
+	_socket_prompt.text = "E / A   Вставить камень душ"
+	_socket_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_socket_prompt.no_depth_test = true
+	_socket_prompt.visible = false
+	_content.add_child(_socket_prompt)
+	_socket_prompt.position = SOCKET + Vector3(0, 1.8, 0)
+
+
+func can_set_stone() -> bool:
+	if not prepared or not is_instance_valid(player) or progress.get("gate_set", false) or not progress.get("west_done", false):
+		return false
+	return player.global_position.distance_to(to_global(SOCKET)) < SOCKET_REACH
+
+
+func set_stone() -> void:
+	if not can_set_stone():
+		return
+	progress["gate_set"] = true
+	_opening = true
+	if is_instance_valid(_socket_stone):
+		_socket_stone.visible = true
+		_socket_stone.scale = Vector3.ONE * 0.2
+		create_tween().tween_property(_socket_stone, ^"scale", Vector3.ONE, 0.6).set_trans(Tween.TRANS_BACK)
+	var voice := AudioStreamPlayer3D.new()
+	voice.stream = load("res://assets/audio/sfx/gate_open.wav")
+	voice.bus = &"SFX"
+	voice.unit_size = 10.0
+	_content.add_child(voice)
+	voice.position = Vector3(0, 1.6, GATE_Z)
+	voice.play()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if active and event.is_action_pressed(&"interact") and can_set_stone():
+		get_viewport().set_input_as_handled()
+		set_stone()
 
 
 func reset_foes(paced: bool = false) -> void:
@@ -1225,7 +1326,6 @@ func _on_boss_down() -> void:
 	progress["boss_done"] = true
 	fight = false
 	boss_fight.emit(false)
-	story.emit("THE GROWN-TOGETHER FALLS")
 
 
 ## The zone wakes its foes; the boss stays in its pile until the square's fight begins.

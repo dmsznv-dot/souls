@@ -132,15 +132,15 @@ func _test_stone_and_progress() -> void:
 	area.emergence.state["woken"][&"circle"] = true
 	hero.global_position = area.to_global(area.point(0.0, -96.4)) + Vector3(0, 0.2, 0)
 	await _ticks(10)
-	_check(area.can_turn_stone(), "at the circle, with no fight near, the marked stone can be turned")
+	_check(area.can_take_stone() and area._soul.visible, "at the circle, with no fight near, the soul stone floats over its stele and can be taken")
 	_check(not area._gate_body.disabled, "the latched gate is shut before")
-	area.turn_stone()
+	area.take_stone()
 	await _ticks(90)
-	_check(area.progress.get("west_done", false) and area._gate_body.disabled and stories.size() == 1,
-		"turning it opens the gate and the east answers once")
-	area.turn_stone()
-	await _ticks(90)
-	_check(stories.size() == 1 and not area.can_turn_stone(), "it does not turn twice")
+	_check(area.progress.get("west_done", false) and area._gate_body.disabled and not area._soul.visible and stories.is_empty(),
+		"taking it opens the latched gate; the ring is gone from the stele; no caption")
+	area.take_stone()
+	await _ticks(30)
+	_check(not area.can_take_stone(), "it cannot be taken twice")
 	# Spent graves and the story survive the zone being freed and built again.
 	var point: Dictionary = area.emergence.points[0]
 	area.emergence.state["spent"][point.id] = true
@@ -148,7 +148,7 @@ func _test_stone_and_progress() -> void:
 	await _ticks(3)
 	await area.prepare(hero, false)
 	var again: Dictionary = area.emergence.points[0]
-	_check(area._gate_body.disabled and absf(area._stone.rotation.y - PI * 0.5) < 0.01, "built again, the gate is open and the stone turned")
+	_check(area._gate_body.disabled and not area._soul.visible, "built again, the gate is open and the stele empty")
 	_check(again.state == area.emergence.State.SPENT, "a spent grave stays spent until a rest")
 	area.reset_foes()
 	await _ticks(2)
@@ -166,10 +166,21 @@ func _test_hamlet_gate_and_routes() -> void:
 	await _ticks(30)
 	var space := (area as Node3D).get_world_3d().direct_space_state
 	var through := PhysicsRayQueryParameters3D.create(area.to_global(Vector3(0, 1.2, -11.0)), area.to_global(Vector3(0, 1.2, -17.0)), 1)
-	_check(not space.intersect_ray(through).is_empty() and not area._gate_body.disabled, "before the west's event the town gate is shut")
+	_check(not space.intersect_ray(through).is_empty() and not area._gate_body.disabled, "before the soul stone is set the town gate is shut")
+	var hero_here := current_scene.get_node("Player") as CharacterBody3D
+	hero_here.global_position = area.to_global(area.SOCKET + Vector3(0, 0.2, 1.2))
+	await _ticks(3)
+	_check(not area.can_set_stone(), "without the soul stone the socket takes nothing")
 	area.progress["west_done"] = true
-	await _ticks(60)
-	_check(space.intersect_ray(through).is_empty(), "after it the gate stands open")
+	await _ticks(3)
+	_check(area.can_set_stone(), "carrying the stone, by the socket, it can be set")
+	area.set_stone()
+	await _ticks(20)
+	var leaf: Node3D = area._gate_leaves[0]
+	var early := absf(leaf.rotation.y)
+	await _ticks(300)
+	_check(area.progress.get("gate_set", false) and early < 1.0 and absf(leaf.rotation.y) > 1.5 and space.intersect_ray(through).is_empty(),
+			"set in the socket, the gate swings open slowly (%.2f rad after 0.3 s) and stands open" % early)
 	var map: RID = (area.get_node("Content/Navigation") as NavigationRegion3D).get_navigation_map()
 	var start: Vector3 = area.to_global(Vector3(0, 0, -3))
 	var forecourt: Vector3 = area.to_global(Vector3(4, 0, -70))
@@ -191,6 +202,7 @@ func _test_hamlet_doors() -> void:
 	await scene_changed
 	var area := current_scene.get_node("Area")
 	area.progress["west_done"] = true
+	area.progress["gate_set"] = true
 	await _until(func() -> bool: return area.prepared)
 	var hero := current_scene.get_node("Player") as CharacterBody3D
 	var combat := hero.get_node("Combat")
@@ -246,6 +258,7 @@ func _test_boss() -> void:
 	await scene_changed
 	var area := current_scene.get_node("Area")
 	area.progress["west_done"] = true
+	area.progress["gate_set"] = true
 	await _until(func() -> bool: return area.prepared)
 	var hero := current_scene.get_node("Player") as CharacterBody3D
 	var hero_combat := hero.get_node("Combat")
@@ -324,13 +337,15 @@ func _test_boss() -> void:
 	# The victory, once, and it is remembered.
 	var stories := []
 	area.story.connect(func(text: String) -> void: stories.append(text))
+	var ends := []
+	area.boss_fight.connect(func(on: bool) -> void: ends.append(on))
 	hero.global_position = area.to_global(Vector3(4, 0.1, -78))
 	await _ticks(20)
 	combat.health = 0.0
 	combat.defeated.emit()
 	combat.defeated.emit()
 	await _ticks(5)
-	_check(area.progress.get("boss_done", false) and stories.size() == 1 and not area.fight, "its fall is recorded once")
+	_check(area.progress.get("boss_done", false) and stories.is_empty() and ends.count(false) == 1 and not area.fight, "its fall is recorded once, with no caption (%s, %s)" % [stories, ends])
 	area.unload()
 	await _ticks(3)
 	await area.prepare(hero, false)

@@ -102,8 +102,19 @@ func _run() -> void:
 			moving += 1
 	_check(prologue.bones.size() >= 12 and heap >= prologue.bones.size() * 0.8 and sunk == 0 and moving == 0,
 			"Anxiety fell apart into a still heap of %d pieces by the stone (%d near, %d sunk, %d moving)" % [prologue.bones.size(), heap, sunk, moving])
+	for i in 600:
+		if _gone(prologue.bones):
+			break
+		await physics_frame
+	_check(_gone(prologue.bones),
+			"then the heap shrinks into the ground and is gone: nothing lies or hangs there")
 	# Once the Gatekeeper is down: sit on the stone, a film camera, cuts and lenses; get up again.
 	court._finish(&"victory")
+	# The free stone shows its prompt from well off, not only at arm's length.
+	hero.global_position = seat.global_position + Vector3(4.0, 0.05, 3.0)
+	for i in 3:
+		await physics_frame
+	_check(prologue.get("_sit_prompt").visible and not prologue.can_sit(), "five metres off, the stone's prompt already shows")
 	hero.global_position = seat.global_position + (court.to_global(prologue.BONFIRE) - seat.global_position).normalized() * 0.9 + Vector3.UP * 0.05
 	await physics_frame
 	await physics_frame
@@ -170,3 +181,11 @@ func _check(passed: bool, description: String) -> bool:
 		_failures += 1
 		printerr("FAIL: ", description)
 	return passed
+
+
+## Whether every piece of a heap has been freed (a freed object is not passed to a typed lambda).
+func _gone(pieces: Array) -> bool:
+	for piece in pieces:
+		if is_instance_valid(piece):
+			return false
+	return true

@@ -248,14 +248,25 @@ func _test_walk_on() -> void:
 	_check(area.crossing.prepared and area.belfry.prepared, "and coming back builds them again")
 	hero.global_position = area.belfry.to_global(area.belfry.entry_local) + Vector3(0, 0.2, 0)
 	await _ticks(5)
-	_check(area.zone == &"belfry" and area.checkpoint == &"belfry", "the belfry's mouth becomes the place to rise (%s, %s, %s)" % [area.zone, area.checkpoint, area.belfry.to_local(hero.global_position)])
-	_check(area.respawn_transform().origin.distance_to(area.belfry.respawn_transform().origin) < 0.01, "and the hero would rise there")
+	_check(area.zone == &"belfry" and area.checkpoint != &"crossing", "walking on into the belfry moves no place to rise (%s, %s)" % [area.zone, area.checkpoint])
+	# The third bonfire, on the crossing's islet: a rest there makes it the place to rise.
+	_check(area.crossing.prepared and is_instance_valid(area.crossing.bonfire), "the crossing has its own bonfire")
+	_check(area.crossing.enemies().is_empty(), "and no foe waits by it")
+	_check(is_instance_valid(area.crossing.fear) and area.crossing.fear.phase == &"waiting" and not area.crossing.fear.can_talk(),
+			"Fear sits by it and says nothing yet")
+	hero.global_position = area.crossing.rest_transform().origin + Vector3(0, 0.3, 0)
+	await _ticks(10)
+	_check(area.can_rest(), "the hero can rest at the crossing's fire (%.1f m)" % hero.global_position.distance_to(area.crossing.bonfire.global_position))
+	area.rest()
+	_check(area.checkpoint == &"crossing" and area.crossing.fire_lit() and area.kindled, "resting there lights it and makes it the place to rise")
+	_check(area.respawn_transform().origin.distance_to(area.crossing.rest_transform().origin) < 0.01, "and the hero would rise there")
 
 
 ## Zone foes keep their posts: placed before they enter the tree, so the leash is centred where
 ## they stand and not at the zone's origin (which sent them walking home instead of fighting).
 func _test_zone_foes_fight() -> void:
-	change_scene_to_file(CROSSING)
+	# The crossing has no foes now (its islet holds the third bonfire): the hamlet's husks.
+	change_scene_to_file("res://scenes/zones/hamlet.tscn")
 	await scene_changed
 	var area := current_scene.get_node("Area")
 	await _until(func() -> bool: return area.prepared)
