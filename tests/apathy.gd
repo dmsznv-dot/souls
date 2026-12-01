@@ -1,7 +1,7 @@
 extends SceneTree
 ## Apathy at the Thornwood bonfire (scenes/intro/fire_double.gd, scenes/forest/forest_area.gd):
 ## it sits on a stone by the fire in its ashen colours; near it the bonfire's rest waits and
-## "Talk" shows; it says its four slow lines, unnamed, ~отдых~ drawn out in its drawl with a
+## "Talk" shows; it says its five slow lines, unnamed, ~отдых~ drawn out in its drawl with a
 ## sinking sigh; it comes apart into a still heap; then the hero sits on its stone and the film
 ## camera runs through its set-ups; he gets up, and the bonfire takes a rest again.
 
@@ -41,7 +41,7 @@ func _run() -> void:
 	var heard: Array[String] = []
 	var named := false
 	apathy.talk()
-	var deadline := Time.get_ticks_msec() + 70000
+	var deadline := Time.get_ticks_msec() + 110000
 	while Time.get_ticks_msec() < deadline and apathy.phase != &"done":
 		await process_frame
 		var shown: String = apathy.speech.shown_text()
@@ -49,8 +49,8 @@ func _run() -> void:
 			heard.append(shown)
 		if apathy.speech.get("_name").text != "":
 			named = true
-	_check(heard.size() == 4 and heard[1] == "Мне кажется, тебе нужен отдых." and not named,
-			"four lines, unnamed, the marks gone from the text (%s)" % [heard])
+	_check(heard.size() == 5 and heard[1] == "Мне кажется, тебе нужен отдых." and heard[4].begins_with("Кстати") and not named,
+			"five lines, unnamed, the marks gone from the text, the last pointing to the graveyard (%s)" % [heard])
 	var parsed: Array = apathy.speech._parse("Мне кажется, тебе нужен ~отдых~.")
 	_check(parsed[1][24] == 3 and parsed[1][0] == 0, "~отдых~ is drawn out, the rest plain")
 	_check(sinks[0] == 1 and apathy.speech._has_bank(&"apathy", &"weary") and apathy.speech._has_bank(&"apathy", &"drawl")

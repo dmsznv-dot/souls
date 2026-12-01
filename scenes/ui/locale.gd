@@ -121,6 +121,8 @@ const EN := {
 	"Мне кажется, тебе нужен ~отдых~.": "I think you need some ~rest~.",
 	"Сомневаюсь, что в этом есть хоть какой-то смысл...": "I doubt there's any point to it at all...",
 	"Хотя решать тебе.": "Then again, it's your call.",
+	"Кстати, тебе надо забрать кое-что с кладбища. Дорогу найдёшь по надгробиям. Потом он будет ждать тебя в городе.":
+		"By the way, there's something you need to take from the graveyard. The headstones will show you the way. After that, he'll be waiting for you in the town.",
 	"E / A   Говорить": "E / A   Talk",
 	"E / A   Сесть": "E / A   Sit",
 	# The film camera.

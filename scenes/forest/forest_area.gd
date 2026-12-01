@@ -37,6 +37,7 @@ const APATHY_LINES := [
 	[&"weary", "Мне кажется, тебе нужен ~отдых~."],
 	[&"weary", "Сомневаюсь, что в этом есть хоть какой-то смысл..."],
 	[&"weary", "Хотя решать тебе."],
+	[&"weary", "Кстати, тебе надо забрать кое-что с кладбища. Дорогу найдёшь по надгробиям. Потом он будет ждать тебя в городе."],
 ]
 ## Where Apathy's stone stands from the bonfire: on the side the road comes in from.
 const APATHY_SEAT := Vector2(2.4, 1.7)
