@@ -88,6 +88,14 @@ def low_drum() -> np.ndarray:
     return frame_drum(True)
 
 
+def tremolo(note: int, seconds: float) -> np.ndarray:
+    """High strings bowed in a fast, nervous tremolo: the bowed voice cut to pieces thirteen
+    times a second."""
+    t = t_axis(seconds)
+    cut = 0.55 + 0.45 * np.sin(2 * np.pi * 13.0 * t)
+    return bowed(note, seconds) * cut
+
+
 # ---------------------------------------------------------------- helpers
 
 SHAPES = {
@@ -95,6 +103,7 @@ SHAPES = {
     "G": ["G2", "B2", "D3"], "Am": ["A2", "C3", "E3"], "Cm": ["C2", "Eb2", "G2"], "Ab": ["Ab1", "C2", "Eb2"],
     "Fm": ["F2", "Ab2", "C3"], "Eb": ["Eb2", "G2", "Bb2"], "Bb": ["Bb1", "D2", "F2"], "Gm": ["G2", "Bb2", "D3"],
     "Db": ["Db2", "F2", "Ab2"], "A": ["A2", "C#3", "E3"], "D": ["D2", "F#2", "A2"], "Bbm": ["Bb1", "Db2", "F2"],
+    "Bm": ["B1", "D2", "F#2"], "Bdim": ["B1", "D2", "F2"], "E": ["E2", "G#2", "B2"],
 }
 
 
@@ -586,9 +595,204 @@ def siege_combat() -> None:
     write("music/siege_combat_phase", rms_normalize(loop_reverb(phase, seconds=3.2, wet=0.5, tone=3800), -23), True)
 
 
+# ---------------------------------------------------------------- the last boss, a second Gatekeeper
+
+def abyss_combat() -> None:
+    """The one who went, at the summit: B Locrian at 152, the most hostile thing in the game. Low
+    strings saw sixteenths between the root, the flat second and the tritone; timpani hit off the
+    beat; a distorted tritone drone; a heartbeat on every bar. Brass and organ scream a line that
+    leans on C against B and falls by tritones, with high strings in tremolo over it. The second
+    phase adds a choir holding B, C and F together and bells a tritone apart."""
+    bpm, bars = 152, 24
+    beat = 60 / bpm
+    length_s = bars * 4 * beat
+    length = int(length_s * SR)
+    harmony = ["Bm", "Bm", "C", "C", "Bdim", "Bdim", "F", "F", "Bm", "C", "Bm", "C",
+               "G", "G", "F", "F", "Bm", "Bm", "C", "C", "Bdim", "F", "Bdim", "Bm"]
+    rhythm = np.zeros(length)
+    phase = np.zeros(length)
+    buzz = []
+    for bar, chord in enumerate(harmony):
+        at = bar * 4 * beat
+        root = n(SHAPES[chord][0])
+        # Root, root, flat second, root, root, tritone, root, flat second.
+        steps = [0, 0, 1, 0, 0, 6, 0, 1]
+        for k in range(16):
+            place_wrapped(rhythm, spiccato(root + 12 + steps[k % 8], beat * 0.2), at + k * beat / 4,
+                          0.24 if k % 4 == 0 else (0.19 if k % 8 == 6 else 0.12))
+        for hit, strength in ((0, 0.95), (1.5, 0.7), (2.5, 0.75), (3.5, 0.65)):
+            place_wrapped(rhythm, timpani(root - 12, 0.8), at + hit * beat, strength)
+        for hit, low in ((0, True), (0.5, False), (1, True), (2, True), (2.5, False), (3, True), (3.25, False), (3.75, False)):
+            place_wrapped(rhythm, frame_drum(low), at + hit * beat, 0.62 if low else 0.34)
+        # A heartbeat under it all.
+        place_wrapped(rhythm, low_drum(), at, 0.5)
+        place_wrapped(rhythm, low_drum(), at + 0.3 * beat, 0.36)
+        if bar % 4 == 3:
+            for r in range(16):
+                place_wrapped(rhythm, war_snare(0.18), at + r * beat / 4, 0.12 + r * 0.025)
+        buzz += [at + q * beat for q in range(4)]
+        if bar % 2 == 0:
+            for v in ("B4", "C5", "F5"):
+                place_wrapped(phase, choir_voice(n(v), 8 * beat + 0.6), at, 0.18)
+            place_wrapped(phase, brass(root, 8 * beat * 0.9, 1.0), at, 0.12)
+        place_wrapped(phase, bell(n("B3"), 2.5), at, 0.2)
+        place_wrapped(phase, bell(n("F4"), 2.2), at + 2 * beat, 0.16)
+    drone = hurdy_drone([n("B0"), n("F1")], length_s, buzz)
+    rhythm += np.tanh(drone * 3.0) * 0.16
+    tune = [("B4", 1), ("C5", 1), ("F5", 2), ("E5", 1), ("D5", 1), ("C5", 2),
+            ("B4", 1), ("A#4", 1), ("B4", 2), ("F4", 4),
+            ("D5", 1), ("C5", 1), ("B4", 1), ("A#4", 1), ("B4", 2), ("F5", 2),
+            ("G5", 1), ("F5", 1), ("E5", 1), ("D5", 1), ("C5", 4),
+            ("F5", 1), ("E5", 1), ("F5", 1), ("G5", 1), ("F5", 2), ("C5", 2),
+            ("B4", 2), ("C5", 1), ("D5", 1), ("C5", 2), ("B4", 2),
+            ("B5", 2), ("A#5", 1), ("G5", 1), ("F5", 2), ("C5", 2),
+            ("D5", 1), ("C5", 1), ("B4", 1), ("C5", 1), ("F4", 4),
+            ("B4", 1), ("D5", 1), ("F5", 1), ("B5", 1), ("C6", 2), ("B5", 2),
+            ("F5", 1), ("E5", 1), ("D5", 1), ("C5", 1), ("B4", 4),
+            ("C5", 1), ("B4", 1), ("A#4", 1), ("B4", 1), ("F5", 2), ("E5", 2),
+            ("D5", 1), ("C5", 1), ("B4", 2), ("B4", 4)]
+    check(tune, bars * 4)
+    lead = np.zeros(length)
+    line(lead, tune, beat, 0.0, lambda note, s: brass(note, s, 0.85), 0.26, -12, 0.9, 0.08)
+    line(lead, tune, beat, 0.0, organ_lead, 0.2, 0, 0.9, 0.08)
+    line(lead, tune, beat, 0.0, tremolo, 0.1, 12, 0.98, 0.1)
+    write("music/abyss_combat_rhythm", rms_normalize(loop_reverb(rhythm, seconds=1.5, wet=0.22, tone=4800), -19), True)
+    write("music/abyss_combat_lead", rms_normalize(tape(loop_reverb(lead, seconds=2.0, wet=0.32, tone=5200), 0.002), -21), True)
+    write("music/abyss_combat_phase", rms_normalize(loop_reverb(phase, seconds=3.6, wet=0.5, tone=3600), -22), True)
+
+
+def warden_combat() -> None:
+    """A second theme for the Gatekeeper: E Phrygian dominant at 112, a march that limps in
+    3 + 3 + 2. Frame drums and timpani, a harpsichord in eighths, low brass on the root and a
+    buzzing drone; organ and brass carry a line that bends between F and G-sharp. The second
+    phase brings in a choir."""
+    bpm, bars = 112, 16
+    beat = 60 / bpm
+    length_s = bars * 4 * beat
+    length = int(length_s * SR)
+    harmony = ["E", "E", "F", "F", "E", "E", "Dm", "Dm", "Am", "Am", "F", "F", "G", "F", "E", "E"]
+    rhythm = np.zeros(length)
+    phase = np.zeros(length)
+    buzz = []
+    for bar, chord in enumerate(harmony):
+        at = bar * 4 * beat
+        root = n(SHAPES[chord][0])
+        tones = [n(v) + 12 for v in SHAPES[chord]] + [root + 24]
+        for k in range(8):
+            place_wrapped(rhythm, harpsichord(tones[[0, 2, 1, 3, 2, 1, 3, 2][k]], 0.5), at + k * beat / 2, 0.11)
+        for hit in (0, 1.5, 3):
+            place_wrapped(rhythm, frame_drum(True), at + hit * beat, 0.62)
+        for hit in (0.5, 1, 2, 2.5, 3.5):
+            place_wrapped(rhythm, frame_drum(False), at + hit * beat, 0.32)
+        place_wrapped(rhythm, timpani(root - 12, 0.9), at, 0.8)
+        place_wrapped(rhythm, timpani(root - 12, 0.6), at + 3 * beat, 0.5)
+        place_wrapped(rhythm, war_snare(), at + 3.5 * beat, 0.3)
+        for k in range(2):
+            place_wrapped(rhythm, brass(root - 12, 2 * beat * 0.85, 0.5), at + k * 2 * beat, 0.16)
+        buzz += [at + q * beat for q in range(4)]
+        if bar % 2 == 0:
+            for v in SHAPES[chord]:
+                place_wrapped(phase, choir_voice(n(v) + 12, 8 * beat + 0.6), at, 0.2)
+    rhythm += hurdy_drone([n("E1"), n("B1")], length_s, buzz) * 0.17
+    tune = [("E5", 2), ("F5", 1), ("G#5", 1), ("A5", 2), ("G#5", 2),
+            ("F5", 1), ("E5", 1), ("D5", 1), ("F5", 1), ("E5", 4),
+            ("E5", 1), ("F5", 1), ("E5", 1), ("D5", 1), ("C5", 2), ("B4", 2),
+            ("C5", 1), ("D5", 1), ("C5", 1), ("B4", 1), ("A4", 4),
+            ("A4", 1), ("C5", 1), ("E5", 2), ("F5", 1), ("E5", 1), ("D5", 2),
+            ("C5", 1), ("D5", 1), ("E5", 1), ("F5", 1), ("E5", 4),
+            ("G5", 2), ("F5", 1), ("E5", 1), ("D5", 2), ("F5", 2),
+            ("E5", 1), ("F5", 1), ("G#5", 1), ("F5", 1), ("E5", 4)]
+    check(tune, bars * 4)
+    lead = np.zeros(length)
+    line(lead, tune, beat, 0.0, organ_lead, 0.26, 0, 0.9, 0.1)
+    line(lead, tune, beat, 0.0, lambda note, s: brass(note, s, 0.65), 0.16, -12, 0.9, 0.1)
+    write("music/warden_combat_rhythm", rms_normalize(loop_reverb(rhythm, seconds=1.8, wet=0.26, tone=4800), -20), True)
+    write("music/warden_combat_lead", rms_normalize(tape(loop_reverb(lead, seconds=2.4, wet=0.36, tone=5200), 0.0015), -22), True)
+    write("music/warden_combat_phase", rms_normalize(loop_reverb(phase, seconds=3.4, wet=0.5, tone=3800), -23), True)
+
+
+# ---------------------------------------------------------------- two scores for anywhere
+
+def embers() -> None:
+    """A minor at 62, after a fight: a lute picking quarter notes over low pads, the glass
+    harmonica now and then; a recorder, a harpsichord and low strings take the three movements."""
+    bpm, bars = 62, 16
+    beat = 60 / bpm
+    bar_s = 4 * beat
+    length_s = bars * bar_s
+    length = int(length_s * SR)
+    chords = ["Am", "Am", "F", "F", "C", "C", "G", "G", "Am", "Am", "Dm", "Dm", "F", "G", "Am", "Am"]
+    base = np.zeros(length)
+    pads(base, chords, bar_s, lambda note, s: pad_voice(note, s, 800, 7), 0.09)
+    for i, chord in enumerate(chords):
+        tones = [n(v) + 12 for v in SHAPES[chord]] + [n(SHAPES[chord][0]) + 24]
+        for q, k in enumerate([0, 2, 1, 3]):
+            place_wrapped(base, lute(tones[k], 1.8), i * bar_s + q * beat, 0.16 if q == 0 else 0.11)
+        if i % 4 == 2:
+            place_wrapped(base, glass(tones[3] + 12, 3.0), i * bar_s + 2 * beat, 0.05)
+    write("music/embers_base", rms_normalize(tape(loop_reverb(base, seconds=3.2, wet=0.42, tone=4400), 0.0025), -22), True)
+    a = [("E4", 3), ("D4", 1), ("C4", 2), ("B3", 2), ("A3", 4), ("E4", 4),
+         ("F4", 3), ("E4", 1), ("D4", 2), ("C4", 2), ("D4", 4), ("A3", 4),
+         ("C4", 2), ("D4", 2), ("E4", 2), ("G4", 2), ("F4", 3), ("E4", 1), ("D4", 4),
+         ("E4", 2), ("D4", 2), ("C4", 2), ("B3", 2), ("A3", 8)]
+    b = [(None, 4), ("A4", 2), ("G4", 2), ("F4", 4), ("E4", 4),
+         (None, 4), ("D4", 2), ("E4", 2), ("F4", 4), ("A4", 4),
+         ("G4", 4), ("E4", 2), ("C4", 2), ("D4", 4), ("B3", 4),
+         ("C4", 2), ("B3", 2), ("A3", 4), (None, 8)]
+    c = [("A2", 4), ("C3", 4), ("F2", 4), ("A2", 4), ("C3", 4), ("E3", 4), ("G2", 4), ("B2", 4),
+         ("A2", 4), ("E3", 4), ("D3", 4), ("F3", 4), ("D3", 2), ("E3", 2), ("G2", 4), ("A2", 8)]
+    for part in (a, b, c):
+        check(part, bars * 4)
+    melody_stem("embers_melody", [
+        (a, beat, [(recorder, 0.28, 0), (lute, 0.14, -12)]),
+        (b, beat, [(harpsichord, 0.3, 0), (glass, 0.07, 12)]),
+        (c, beat, [(bowed, 0.34, 12)]),
+    ], length_s, dict(seconds=3.4, wet=0.44, tone=4600), -24, 0.002)
+
+
+def hollow() -> None:
+    """D Dorian at 54, wide and empty: low bowed drones, a bell every other bar, drops falling
+    into still water; strings, glass and a slow harpsichord take the three movements."""
+    bpm, bars = 54, 16
+    beat = 60 / bpm
+    bar_s = 4 * beat
+    length_s = bars * bar_s
+    length = int(length_s * SR)
+    chords = ["Dm", "Dm", "G", "G", "Dm", "Dm", "Am", "Am", "F", "F", "C", "C", "G", "G", "Dm", "Dm"]
+    base = np.zeros(length)
+    pads(base, chords, bar_s, lambda note, s: pad_voice(note, s, 600, 5), 0.1)
+    pads(base, chords, bar_s, lambda note, s: bowed(note - 12, s), 0.06, 0, 2)
+    for i, chord in enumerate(chords):
+        if i % 2 == 0:
+            place_wrapped(base, bell(n(SHAPES[chord][0]) + 24, 5.0), i * bar_s, 0.07)
+        for k in range(2):
+            place_wrapped(base, drip(), i * bar_s + rng.uniform(0.2, 3.6) * beat, 0.05)
+    write("music/hollow_base", rms_normalize(tape(loop_reverb(base, seconds=4.6, wet=0.5, tone=3800), 0.003), -23), True)
+    a = [("D4", 4), ("F4", 2), ("E4", 2), ("D4", 4), ("A3", 4),
+         ("B3", 4), ("C4", 2), ("D4", 2), ("E4", 4), ("C4", 4),
+         ("F4", 4), ("E4", 2), ("D4", 2), ("C4", 4), ("A3", 4),
+         ("G3", 2), ("A3", 2), ("B3", 4), ("D4", 8)]
+    b = [(None, 8), ("A4", 4), ("G4", 4),
+         ("F4", 2), ("E4", 2), ("D4", 4), (None, 8),
+         ("C5", 4), ("B4", 2), ("A4", 2), ("G4", 4), ("E4", 4),
+         ("F4", 4), ("E4", 4), ("D4", 8)]
+    c = [("D3", 8), ("F3", 8), ("G3", 8), ("E3", 8), ("F3", 8), ("C3", 8), ("G2", 8), ("D3", 8)]
+    for part in (a, b, c):
+        check(part, bars * 4)
+    melody_stem("hollow_melody", [
+        (a, beat, [(bowed, 0.32, 0)]),
+        (b, beat, [(glass, 0.12, 0), (harpsichord, 0.16, -12)]),
+        (c, beat, [(bowed, 0.3, 12), (pad_voice_slow, 0.1, 24)]),
+    ], length_s, dict(seconds=4.8, wet=0.52, tone=3800), -24, 0.0025)
+
+
+def pad_voice_slow(note: int, seconds: float) -> np.ndarray:
+    return pad_voice(note, seconds, 700, 6)
+
+
 if __name__ == "__main__":
     only = sys.argv[1:]
     for step in [barrows, grave_combat, hamlet, hamlet_combat, grown_combat, crossing, belfry, older_areas,
-                 dread_combat, siege_combat]:
+                 dread_combat, siege_combat, abyss_combat, warden_combat, embers, hollow]:
         if not only or step.__name__ in only:
             step()

@@ -19,12 +19,13 @@ func _run() -> void:
 	var hero := current_scene.get_node("Player") as CharacterBody3D
 	hero.global_position = Vector3(0, 0.02, -1.0)
 	await _ticks(30)
-	_check(music.intensity == 2 and music._players[&"court:combat"].playing,
-		"the Gatekeeper noticing the player starts the combat theme")
+	var theme := StringName("%s:combat" % music.combat_theme)
+	_check(music.intensity == 2 and music.combat_theme in [&"court", &"warden"] and music._players[theme].playing,
+		"the Gatekeeper noticing the player starts one of his two themes (%s)" % music.combat_theme)
 	_check(music._stinger.playing and String(music._stinger.stream.resource_path).ends_with("notice.ogg"),
 		"a notice stinger marks the start of the fight")
 	await _ticks(90)
-	_check(music._players[&"court:combat"].volume_db > -6.0 and music._players[&"court:explore"].volume_db < -30.0,
+	_check(music._players[theme].volume_db > -6.0 and music._players[&"court:explore"].volume_db < -30.0,
 		"the combat theme replaces the exploration score")
 	hero.global_position = Vector3(0, 0.02, 7.5)
 	boss.get_node("Combat").health = 60.0
@@ -33,7 +34,7 @@ func _run() -> void:
 	boss.get_node("Combat").health = 1.0
 	boss.get_node("Combat").receive_attack(hero.get_node("Combat"), load("res://scenes/duel/combat/light.tres"))
 	await _ticks(150)
-	_check(music.intensity == 1 and music._gain[&"court:explore"] > 0.9 and music._gain[&"court:combat"] < 0.1,
+	_check(music.intensity == 1 and music._gain[&"court:explore"] > 0.9 and music._gain[theme] < 0.1,
 		"after the fight the exploration score returns")
 	await _test_scores(music)
 	print("Music: %d/%d checks passed." % [_checks - _failures, _checks])
@@ -129,6 +130,29 @@ func _test_pools(music: Node) -> void:
 	music._explore_time = 10000.0
 	await _ticks(2)
 	_check(music.explore_score != before, "after a full turn of its melodies another score is drawn")
+	# After a fight in the open, the score that returns is drawn afresh, never the one before.
+	music.play_area(&"forest")
+	var after := {}
+	var same := 0
+	for i in 30:
+		var held: StringName = music.explore_score
+		music.set_intensity(2)
+		music.set_intensity(1)
+		after[music.explore_score] = true
+		if music.explore_score == held:
+			same += 1
+	_check(same == 0 and after.has(&"embers") and after.has(&"hollow"),
+			"after each fight another score comes back, the two that belong nowhere among them (%s)" % [after.keys()])
+	# The bosses: the Gatekeeper draws one of his two, the summit plays the most hostile.
+	var gate := {}
+	music.play_area(&"court")
+	for i in 10:
+		music.set_intensity(2)
+		gate[music.combat_theme] = true
+		music.set_intensity(1)
+	_check(gate.size() == 2 and gate.has(&"court") and gate.has(&"warden"), "the Gatekeeper's fights draw both his themes")
+	_check(music.score_for(&"belfry", true) == &"summit" and music.AREAS[&"summit"]["combat"] == &"abyss",
+			"the fight at the summit plays the abyss theme")
 	music.play_area(&"court")
 	_check(music.explore_score == &"court", "the Gatekeeper's court always plays its own score")
 

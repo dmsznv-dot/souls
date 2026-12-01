@@ -13,7 +13,10 @@ extends Node
 ## full turn of its melodies (about two to three minutes) another is drawn. An area's score
 ## unlocks the first time the area is reached, and stays unlocked between sessions
 ## (user://music.cfg). Fights in the forest and its branches draw one of three dark combat
-## themes at random, never the same twice running; the two bosses keep their own.
+## themes at random, never the same twice running; the bosses keep their own: the Gatekeeper
+## draws one of his two, the Grown-Together has its own, and the one who went (at the summit)
+## the most hostile of all. Two scores belong to no place (embers, hollow) and are open from the
+## start; when a fight ends, the score that comes back is drawn afresh, never the one before it.
 
 const MUSIC := "res://assets/audio/music/"
 ## Exploration scores: [base, melody three base loops long].
@@ -25,6 +28,8 @@ const SCORES := {
 	&"crossing": [MUSIC + "crossing_base.ogg", MUSIC + "crossing_melody.ogg"],
 	&"belfry": [MUSIC + "belfry_base.ogg", MUSIC + "belfry_melody.ogg"],
 	&"hamlet": [MUSIC + "hamlet_base.ogg", MUSIC + "hamlet_melody.ogg"],
+	&"embers": [MUSIC + "embers_base.ogg", MUSIC + "embers_melody.ogg"],
+	&"hollow": [MUSIC + "hollow_base.ogg", MUSIC + "hollow_melody.ogg"],
 }
 ## Combat themes: [rhythm, lead, phase-two layer].
 const THEMES := {
@@ -33,13 +38,17 @@ const THEMES := {
 	&"dread": [MUSIC + "dread_combat_rhythm.ogg", MUSIC + "dread_combat_lead.ogg", MUSIC + "dread_combat_phase.ogg"],
 	&"siege": [MUSIC + "siege_combat_rhythm.ogg", MUSIC + "siege_combat_lead.ogg", MUSIC + "siege_combat_phase.ogg"],
 	&"grown": [MUSIC + "grown_combat_rhythm.ogg", MUSIC + "grown_combat_lead.ogg", MUSIC + "grown_combat_phase.ogg"],
+	&"warden": [MUSIC + "warden_combat_rhythm.ogg", MUSIC + "warden_combat_lead.ogg", MUSIC + "warden_combat_phase.ogg"],
+	&"abyss": [MUSIC + "abyss_combat_rhythm.ogg", MUSIC + "abyss_combat_lead.ogg", MUSIC + "abyss_combat_phase.ogg"],
 }
 ## The themes ordinary fights draw from.
 const COMBAT_POOL: Array[StringName] = [&"hamlet", &"dread", &"siege"]
-## Each area: its own exploration score and its combat theme (&"pool": one of COMBAT_POOL).
-## A fixed area always plays its own score (the Gatekeeper's court, the hamlet's boss).
+## Each area: its own exploration score and its combat theme (&"pool": one of COMBAT_POOL; a
+## list: one of those, never the same twice running). A fixed area always plays its own score
+## (the Gatekeeper's court, the hamlet's boss, the summit).
 const AREAS := {
-	&"court": {"explore": &"court", "combat": &"court", "fixed": true},
+	&"court": {"explore": &"court", "combat": [&"court", &"warden"], "fixed": true},
+	&"summit": {"explore": &"belfry", "combat": &"abyss", "fixed": true},
 	&"ruins": {"explore": &"ruins", "combat": &"pool"},
 	&"forest": {"explore": &"forest", "combat": &"pool"},
 	&"barrows": {"explore": &"barrows", "combat": &"pool"},
@@ -49,7 +58,7 @@ const AREAS := {
 	&"grown": {"explore": &"hamlet", "combat": &"grown", "fixed": true},
 }
 ## Heard from the start: the court and the ruins are where every run begins.
-const OPEN_SCORES: Array[StringName] = [&"court", &"ruins"]
+const OPEN_SCORES: Array[StringName] = [&"court", &"ruins", &"embers", &"hollow"]
 const SAVE_PATH := "user://music.cfg"
 ## The score of each zone of the Thornwood; the boss fight in the hamlet's square has its own.
 const ZONE_SCORES := {&"forest": &"forest", &"crossing": &"crossing", &"belfry": &"belfry", &"barrows": &"barrows",
@@ -58,7 +67,7 @@ const ZONE_SCORES := {&"forest": &"forest", &"crossing": &"crossing", &"belfry":
 
 static func score_for(zone: StringName, boss_fight: bool = false) -> StringName:
 	if boss_fight:
-		return &"court" if zone == &"belfry" else &"grown"
+		return &"summit" if zone == &"belfry" else &"grown"
 	return ZONE_SCORES.get(zone, &"forest")
 const STINGERS := {
 	&"victory": "res://assets/audio/music/victory.ogg",
@@ -122,8 +131,8 @@ func preload_area(next: StringName) -> void:
 	if not AREAS.has(next):
 		return
 	var paths: Array = SCORES[AREAS[next]["explore"]].duplicate()
-	var combat: StringName = AREAS[next]["combat"]
-	for theme: StringName in (COMBAT_POOL if combat == &"pool" else [combat]):
+	var combat: Variant = AREAS[next]["combat"]
+	for theme: StringName in (COMBAT_POOL if combat is StringName and combat == &"pool" else (combat if combat is Array else [combat])):
 		paths.append_array(THEMES[theme])
 	for path: String in paths:
 		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
@@ -170,9 +179,11 @@ func _choose_score(for_area: StringName, avoid: StringName = &"") -> void:
 
 ## The combat theme for the area: fixed for the bosses, else drawn from the pool.
 func _choose_theme() -> void:
-	var combat: StringName = AREAS[area]["combat"] if AREAS.has(area) else &"court"
-	if combat == &"pool":
-		var choices := COMBAT_POOL.filter(func(t: StringName) -> bool: return t != _last_theme)
+	var wanted: Variant = AREAS[area]["combat"] if AREAS.has(area) else &"court"
+	var options: Array = COMBAT_POOL if wanted is StringName and wanted == &"pool" else (wanted if wanted is Array else [wanted])
+	var combat: StringName = options[0]
+	if options.size() > 1:
+		var choices := options.filter(func(t: StringName) -> bool: return t != _last_theme)
 		combat = choices[_rng.randi() % choices.size()]
 		_last_theme = combat
 	combat_theme = combat
@@ -218,7 +229,20 @@ func set_intensity(level: int) -> void:
 			_notice_rest = NOTICE_REST
 	if level < 2:
 		combat_phase = 1
+		# A fight is over: the score that comes back is drawn afresh from all that are open.
+		if intensity == 2 and AREAS.has(area) and not AREAS[area].get("fixed", false):
+			_after_fight()
 	intensity = level
+
+
+## After a fight, any open score but the one before it (the ones that belong nowhere too).
+func _after_fight() -> void:
+	var choices := unlocked.filter(func(s: StringName) -> bool: return s != explore_score)
+	if choices.is_empty():
+		return
+	explore_score = choices[_rng.randi() % choices.size()]
+	_explore_time = 0.0
+	_ensure(explore_score, "explore")
 
 
 func set_combat_phase(phase: int) -> void:
