@@ -46,6 +46,11 @@ func _run() -> void:
 	weather._base_wind = 0.0
 	weather.wind = 0.0
 	weather.gust = 0.0
+	# One fixed wind over open ground, held while the hem is measured: the wind's direction is
+	# drawn at random and turns with each gust, and from some sides the ruins' walls stand in
+	# the cloth's way.
+	weather.wind_direction = Vector3(0.93, 0.0, -0.36).normalized()
+	weather._gust_timer = 1e6
 	# Back to the wind, so the body does not shield the cloth.
 	var away: Vector3 = weather.wind_direction
 	current_scene.get_node("Player/Heading").rotation.y = atan2(away.x, away.z)
