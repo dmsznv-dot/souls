@@ -22,15 +22,13 @@ func _run() -> void:
 
 
 func _test_kinds() -> void:
+	# Their pace once they come on, half a second each: how soon either reacts is its own
+	# (varying) matter and was making this flip from run to run.
 	var husk := await _spawn("husk", 6.0)
-	var husk_start := husk.global_position
-	await _ticks(60)
-	var husk_travel := husk.global_position.distance_to(husk_start)
+	var husk_travel := await _pace(husk)
 	var ghoul := await _spawn("ghoul", 6.0)
-	var ghoul_start := ghoul.global_position
-	await _ticks(60)
-	var ghoul_travel := ghoul.global_position.distance_to(ghoul_start)
-	_check(ghoul_travel > husk_travel * 2.5, "a crawler closes ground far faster than a husk (%.1f vs %.1f m)" % [ghoul_travel, husk_travel])
+	var ghoul_travel := await _pace(ghoul)
+	_check(ghoul_travel > husk_travel * 2.5, "a crawler closes ground far faster than a husk (%.1f vs %.1f m in half a second)" % [ghoul_travel, husk_travel])
 
 	ghoul = await _spawn("ghoul", 1.4)
 	var hero := current_scene.get_node("Player") as CharacterBody3D
@@ -183,6 +181,18 @@ func _spawn(kind: String, distance: float, ai: bool = true) -> CharacterBody3D:
 	foe.get_node("Heading").rotation.y = PI
 	await _ticks(3)
 	return foe
+
+
+## Ground covered in the half second after a foe comes on (engaged and moving).
+func _pace(foe: CharacterBody3D) -> float:
+	for i in 180:
+		await physics_frame
+		if foe.is_engaged() and Vector2(foe.velocity.x, foe.velocity.z).length() > 0.3:
+			break
+	var start := foe.global_position
+	await _ticks(30)
+	var moved := foe.global_position - start
+	return Vector2(moved.x, moved.z).length()
 
 
 func _ticks(count: int) -> void:

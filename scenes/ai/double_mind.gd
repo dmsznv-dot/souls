@@ -80,7 +80,10 @@ const MID := {1: 5.0, 2: 6.5, 3: 5.5}
 var phase := 1
 ## How the hero answered its strings: counts over the fight (decaying, so he can change).
 var habits := {early_roll = 0.0, guard = 0.0, trade = 0.0, strings = 0.0}
+## The opener it last actually swung (not merely planned: a plan can be dropped before its
+## first blow, when the hero rolls away or the range changes), and the one just planned.
 var last_option: StringName = &""
+var planned_option: StringName = &""
 var _moves := {}
 var _rng: RandomNumberGenerator
 ## The string being watched: its first attack's serial and what was seen during its windup.
@@ -97,6 +100,11 @@ func setup(rng: RandomNumberGenerator) -> void:
 			for k in range(1, spec.size()):
 				for name: String in spec[k]:
 					_load(name)
+
+
+## The planned opener's first blow has begun: it counts as the last one shown.
+func opened() -> void:
+	last_option = planned_option
 
 
 func _load(name: String) -> void:
@@ -191,7 +199,7 @@ func plan(distance: float, hero_state: Dictionary) -> Array:
 		if roll <= 0.0:
 			chosen = option
 			break
-	last_option = chosen
+	planned_option = chosen
 	var spec: Array = set[chosen]
 	var result: Array = [attack(String(spec[0]))]
 	var tails: Array = spec.slice(1)

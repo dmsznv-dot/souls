@@ -1023,6 +1023,8 @@ func _attack_now() -> void:
 		return
 	var definition: DuelAttack = _plan.pop_front()
 	if _combat.start_attack(definition):
+		if _mind != null and role == &"double":
+			_mind.opened()
 		if not boss_enabled:
 			Director.confirm(self)
 		_blows = 1
@@ -1114,8 +1116,8 @@ func _double_plan(distance: float) -> Array:
 	state.rolled = _tick - _hero_rolled_tick < 40
 	var plan: Array = _mind.plan(distance, state)
 	plan_serial += 1
-	_last_move = _mind.last_option
-	boss_move = _mind.last_option
+	_last_move = _mind.planned_option
+	boss_move = _mind.planned_option
 	return plan
 
 
