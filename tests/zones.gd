@@ -246,6 +246,23 @@ func _test_walk_on() -> void:
 	hero.global_position = area.crossing.to_global(area.crossing.entry_local) + Vector3(0, 0.2, 0)
 	await _until(func() -> bool: return area.belfry.prepared)
 	_check(area.crossing.prepared and area.belfry.prepared, "and coming back builds them again")
+	# Its navigation where the Belfry stands in the forest: the Proving's and the Summit's floors
+	# answer the server from right underfoot (a region added empty and given its mesh later had
+	# them 370 m off, and the foes up there hugged the walls).
+	var belfry: Node3D = area.belfry
+	await _until(func() -> bool: return belfry.has_meta(&"navigation_ready"))
+	var region: NavigationRegion3D = belfry.get("_navigation")
+	# The navigation map takes in a new region over a few of its own updates.
+	var on_proving: Vector3 = belfry.to_global(belfry.ARENA + Vector3(5, 0.2, 5))
+	for i in 120:
+		if NavigationServer3D.map_get_closest_point_owner(region.get_navigation_map(), on_proving) == region.get_rid():
+			break
+		await physics_frame
+	var worst := 0.0
+	for local: Vector3 in [belfry.ARENA + Vector3(5, 0.2, 5), belfry.ARENA + Vector3(-8, 0.2, -6), belfry.SUMMIT + Vector3(6, 0.2, -8)]:
+		var probe: Vector3 = belfry.to_global(local)
+		worst = maxf(worst, NavigationServer3D.map_get_closest_point(region.get_navigation_map(), probe).distance_to(probe))
+	_check(worst < 1.0, "the Belfry's navigation lies under its Proving and Summit in the forest (%.1f m off at worst)" % worst)
 	hero.global_position = area.belfry.to_global(area.belfry.entry_local) + Vector3(0, 0.2, 0)
 	await _ticks(5)
 	_check(area.zone == &"belfry" and area.checkpoint != &"crossing", "walking on into the belfry moves no place to rise (%s, %s)" % [area.zone, area.checkpoint])

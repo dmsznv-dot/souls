@@ -120,10 +120,16 @@ func prepare(hero: CharacterBody3D, streamed: bool) -> void:
 		return
 	_navigation = NavigationRegion3D.new()
 	_navigation.name = "Navigation"
-	_content.add_child(_navigation)
 	await _bake_navigation(streamed)
 	if not is_inside_tree():
+		_navigation.free()
+		_navigation = null
 		return
+	# Into the tree only with its mesh. Added empty and given the mesh after the streamed bake,
+	# the Belfry's region answered the navigation server from polygons some 370 m off (its own
+	# node and transform were right; setting the mesh again put them back), so in the forest
+	# its foes, pathing to nowhere, hugged the walls until they saw the hero.
+	_content.add_child(_navigation)
 	if streamed:
 		await get_tree().process_frame
 		if not is_inside_tree():

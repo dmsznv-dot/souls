@@ -30,6 +30,8 @@ const PARAPET := 1.2
 const LIFT_HALF := 2.5
 const LIFT_RISE := 40.0
 const LIFT_SECONDS := 14.0
+## How deep the railing sits in the plate while it is down (its tops just under the surface).
+const RAIL_SUNK := -1.24
 const SKY_Y := ARENA_Y + LIFT_RISE
 const SUMMIT := Vector3(0.0, SKY_Y, -37.0)
 const SUMMIT_HALF := 17.0
@@ -56,13 +58,14 @@ var tolling := false
 var _lift: AnimatableBody3D
 var _lift_glow: StandardMaterial3D
 var _lift_rails: Array[CollisionShape3D] = []
-var _lift_rail_views: Array[Node3D] = []
+## The plate's iron railing: sunk into the plate, it rises round the hero as the plate sets off
+## and sinks again when it docks.
+var _railing: Node3D
 var _lift_t := 0.0
 var _on_plate := 0.0
 var _vortex: MeshInstance3D
 var _vortex_mat: ShaderMaterial
 var _red_fires: Array[Node3D] = []
-var _haze: CPUParticles3D
 var _prompt: Label3D
 var _clock := 0.0
 
@@ -157,9 +160,11 @@ func _summit(rock: Material) -> void:
 	box(SUMMIT + Vector3(0, -0.5, opening + strip * 0.5), Vector3(half * 2.0, 1.0, strip), floor_mat)
 	for side: float in [-1.0, 1.0]:
 		box(SUMMIT + Vector3(side * (opening + strip * 0.5), -0.5, 0), Vector3(strip, 1.0, opening * 2.0), floor_mat)
-	# The underside tapers into rock, the platform hangs in the sky.
-	box(SUMMIT + Vector3(0, -3.0, 0), Vector3(half * 1.6, 4.0, half * 1.6), rock, 0.0, false)
-	box(SUMMIT + Vector3(0, -7.0, 0), Vector3(half * 0.9, 4.0, half * 0.9), rock, 0.0, false)
+	# The underside tapers into rock, the platform hangs in the sky; a shaft runs up through the
+	# rock under the opening, so the plate rises through it into the floor instead of through
+	# solid stone.
+	_ring(SUMMIT + Vector3(0, -3.0, 0), half * 0.8, opening + 0.35, 4.0, rock)
+	_ring(SUMMIT + Vector3(0, -7.0, 0), half * 0.45, opening + 0.35, 4.0, rock)
 	for side: float in [-1.0, 1.0]:
 		box(SUMMIT + Vector3(side * half, PARAPET * 0.5, 0), Vector3(0.7, PARAPET, half * 2.0), rock)
 		box(SUMMIT + Vector3(0, PARAPET * 0.5, side * half), Vector3(half * 2.0, PARAPET, 0.7), rock)
@@ -198,40 +203,11 @@ func _summit(rock: Material) -> void:
 		dress(SUMMIT + Vector3(cos(angle), 0, sin(angle)) * rng.randf_range(6.0, 12.0),
 				[{"kind": "bones", "at": Vector3.ZERO, "radius": 1.0, "count": 7, "skulls": 2},
 				{"kind": "cracks", "at": Vector3(1.2, 0, 0.6), "size": Vector2(2.4, 2.4), "count": 4}], 91 + k)
-	# A low red haze over the floor.
-	var haze := CPUParticles3D.new()
-	haze.name = "RedHaze"
-	haze.amount = 40
-	haze.lifetime = 6.0
-	haze.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	haze.emission_box_extents = Vector3(half - 1.0, 0.2, half - 1.0)
-	haze.direction = Vector3(0, 1, 0)
-	haze.spread = 40.0
-	haze.initial_velocity_min = 0.05
-	haze.initial_velocity_max = 0.2
-	haze.gravity = Vector3.ZERO
-	var puff := QuadMesh.new()
-	puff.size = Vector2(3.0, 1.2)
-	var hazy := StandardMaterial3D.new()
-	hazy.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hazy.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hazy.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	hazy.vertex_color_use_as_albedo = true
-	puff.material = hazy
-	haze.mesh = puff
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.55, 0.05, 0.04, 0.0))
-	ramp.add_point(0.4, Color(0.55, 0.05, 0.04, 0.22))
-	ramp.set_color(ramp.get_point_count() - 1, Color(0.3, 0.02, 0.02, 0.0))
-	haze.color_ramp = ramp
-	haze.emitting = false
-	_content.add_child(haze)
-	haze.position = SUMMIT + Vector3(0, 0.4, 0)
-	_haze = haze
 
 
-## The square plate at the Proving's centre: it carries the hero up and docks in the Summit's
-## opening, its top flush with the floor. A low rail keeps him on it while it rises.
+## The square plate at the Proving's centre: it carries the hero up a shaft through the rock and
+## docks in the Summit's opening, its top flush with the floor. An iron railing rises out of it
+## round him as it sets off and sinks back when it docks.
 func _make_lift() -> void:
 	_lift = AnimatableBody3D.new()
 	_lift.name = "Lift"
@@ -243,7 +219,9 @@ func _make_lift() -> void:
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(LIFT_HALF * 2.0 - 0.05, 0.4, LIFT_HALF * 2.0 - 0.05)
 	plate.shape = shape
-	plate.position = Vector3(0, -0.2 + 0.18, 0)
+	# Its top at the plate's origin: flush with the Proving's floor below and, docked, with the
+	# Summit's floor round the opening (no lip to trip on).
+	plate.position = Vector3(0, -0.2, 0)
 	_lift.add_child(plate)
 	var view := MeshInstance3D.new()
 	var slab := BoxMesh.new()
@@ -263,28 +241,35 @@ func _make_lift() -> void:
 		edge.material_override = _lift_glow
 		_lift.add_child(edge)
 		var off := LIFT_HALF - 0.12
-		edge.position = Vector3(0, 0.2, off * (1.0 if k == 0 else -1.0)) if k < 2 else Vector3(off * (1.0 if k == 2 else -1.0), 0.2, 0)
+		edge.position = Vector3(0, 0.01, off * (1.0 if k == 0 else -1.0)) if k < 2 else Vector3(off * (1.0 if k == 2 else -1.0), 0.01, 0)
 	# The rails: up only while it rises.
 	for k in 4:
 		var rail := CollisionShape3D.new()
 		var bar := BoxShape3D.new()
 		bar.size = Vector3(LIFT_HALF * 2.0, 1.4, 0.15) if k < 2 else Vector3(0.15, 1.4, LIFT_HALF * 2.0)
 		rail.shape = bar
-		rail.position = Vector3(0, 0.9, (LIFT_HALF - 0.08) * (1.0 if k == 0 else -1.0)) if k < 2 else Vector3((LIFT_HALF - 0.08) * (1.0 if k == 2 else -1.0), 0.9, 0)
+		rail.position = Vector3(0, 0.72, (LIFT_HALF - 0.08) * (1.0 if k == 0 else -1.0)) if k < 2 else Vector3((LIFT_HALF - 0.08) * (1.0 if k == 2 else -1.0), 0.72, 0)
 		rail.disabled = true
 		_lift.add_child(rail)
 		_lift_rails.append(rail)
-		# A thin dark rail the eye reads as a guard, not a wall.
-		var post := MeshInstance3D.new()
-		var post_mesh := BoxMesh.new()
-		post_mesh.size = Vector3(bar.size.x, 0.05, bar.size.z) if k < 2 else Vector3(bar.size.x, 0.05, bar.size.z)
-		post_mesh.size = Vector3(maxf(bar.size.x, 0.05) if k < 2 else 0.05, 0.05, 0.05 if k < 2 else bar.size.z)
-		post.mesh = post_mesh
-		post.material_override = _rail_mat()
-		post.position = rail.position + Vector3(0, 0.55, 0)
-		post.visible = false
-		_lift.add_child(post)
-		_lift_rail_views.append(post)
+	_railing = Node3D.new()
+	_railing.name = "Railing"
+	_lift.add_child(_railing)
+	var iron := _rail_mat()
+	var reach := LIFT_HALF - 0.1
+	# Posts at the corners and the middle of each side, a top rail and a lower one between them.
+	for x: float in [-reach, 0.0, reach]:
+		for z: float in [-reach, 0.0, reach]:
+			if x == 0.0 and z == 0.0:
+				continue
+			_rail_part(Vector3(0.09, 1.15, 0.09), Vector3(x, 0.575, z), iron)
+			_rail_part(Vector3(0.16, 0.08, 0.16), Vector3(x, 1.18, z), iron)
+	for side: float in [-1.0, 1.0]:
+		for y: float in [1.12, 0.57]:
+			_rail_part(Vector3(reach * 2.0, 0.06, 0.06), Vector3(0, y, side * reach), iron)
+			_rail_part(Vector3(0.06, 0.06, reach * 2.0), Vector3(side * reach, y, 0), iron)
+	_railing.position.y = RAIL_SUNK
+	_railing.visible = false
 	_prompt = Label3D.new()
 	_prompt.name = "TouchPrompt"
 	_prompt.text = "E / A   Touch"
@@ -318,6 +303,35 @@ func _make_vortex() -> void:
 	# the double as it waits.
 	_vortex.position = SUMMIT + Vector3(0, 14.0, -SUMMIT_HALF - 22.0)
 	_vortex.visible = false
+
+
+## A square block of rock with a square shaft through its middle (four boxes; no collision).
+func _rail_part(size: Vector3, at: Vector3, mat: Material) -> void:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	part.mesh = mesh
+	part.material_override = mat
+	part.position = at
+	_railing.add_child(part)
+
+
+## Raises the railing out of the plate (up) or sinks it back in.
+func _raise_railing(up: bool) -> void:
+	if not is_instance_valid(_railing):
+		return
+	_railing.visible = true
+	var tween := _railing.create_tween()
+	tween.tween_property(_railing, ^"position:y", 0.0 if up else RAIL_SUNK, 0.7).set_trans(Tween.TRANS_SINE)
+	if not up:
+		tween.tween_callback(func() -> void: _railing.visible = false)
+
+
+func _ring(center: Vector3, outer: float, inner: float, height: float, mat: Material) -> void:
+	var wall := outer - inner
+	for side: float in [-1.0, 1.0]:
+		box(center + Vector3(0, 0, side * (inner + wall * 0.5)), Vector3(outer * 2.0, height, wall), mat, 0.0, false)
+		box(center + Vector3(side * (inner + wall * 0.5), 0, 0), Vector3(wall, height, inner * 2.0), mat, 0.0, false)
 
 
 func _rail_mat() -> StandardMaterial3D:
@@ -502,8 +516,7 @@ func _rise() -> void:
 	_lift_t = 0.0
 	for rail in _lift_rails:
 		rail.disabled = false
-	for post in _lift_rail_views:
-		post.visible = true
+	_raise_railing(true)
 	_vortex.visible = true
 	var weather := get_node_or_null(^"/root/Weather")
 	if weather != null:
@@ -515,17 +528,14 @@ func _dock() -> void:
 	_lift.position = Vector3(ARENA.x, SKY_Y, ARENA.z)
 	for rail in _lift_rails:
 		rail.disabled = true
-	for post in _lift_rail_views:
-		post.visible = false
+	_raise_railing(false)
 	_lift_glow.albedo_color = Color(0.3, 0.08, 0.06)
-	# The bowls catch one after another round the rim; the haze rises.
+	# The bowls catch one after another round the rim.
 	for k in _red_fires.size():
 		var fire := _red_fires[k]
 		get_tree().create_timer(0.25 * k, false).timeout.connect(func() -> void:
 			if is_instance_valid(fire):
 				fire.kindle())
-	if is_instance_valid(_haze):
-		_haze.emitting = true
 	_keep_double()
 	if is_instance_valid(double) and not progress.get("double_done", false):
 		fight = true
@@ -618,12 +628,11 @@ func reset_foes(paced: bool = false) -> void:
 			_lift.position = Vector3(ARENA.x, ARENA_Y, ARENA.z)
 			for rail in _lift_rails:
 				rail.disabled = true
-			for post in _lift_rail_views:
-				post.visible = false
+			if is_instance_valid(_railing):
+				_railing.position.y = RAIL_SUNK
+				_railing.visible = false
 		for fire in _red_fires:
 			fire.snuff()
-		if is_instance_valid(_haze):
-			_haze.emitting = false
 		if is_instance_valid(_vortex):
 			_vortex.visible = false
 	await super(paced)
