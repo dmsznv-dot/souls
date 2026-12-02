@@ -283,7 +283,8 @@ func _face(body: Node3D, target: Vector3) -> void:
 func _sees(space: PhysicsDirectSpaceState3D, at: Vector3, bodies: Array) -> bool:
 	for body: Vector3 in bodies:
 		for height: float in [0.45, 1.1, 1.6]:
-			var query := PhysicsRayQueryParameters3D.create(at, body + Vector3.UP * height, 1)
+			# Every layer: braziers and headstones stand on layers of their own.
+			var query := PhysicsRayQueryParameters3D.create(at, body + Vector3.UP * height)
 			var hit := space.intersect_ray(query)
 			if not hit.is_empty() and hit.position.distance_to(body + Vector3.UP * height) > 0.6:
 				return false
