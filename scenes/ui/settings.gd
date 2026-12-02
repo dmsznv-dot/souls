@@ -133,7 +133,13 @@ func apply(key: StringName) -> void:
 				DisplayServer.window_set_mode(value(key))
 				apply(&"resolution")
 		&"resolution":
-			if windowed and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+			var mode := DisplayServer.window_get_mode() if windowed else DisplayServer.WINDOW_MODE_FULLSCREEN
+			if windowed and mode == DisplayServer.WINDOW_MODE_MAXIMIZED and value(&"window") == DisplayServer.WINDOW_MODE_WINDOWED:
+				# A maximized window (the zoom button, a window manager) ignores a new size: back
+				# to a plain window first, then the chosen size.
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+				mode = DisplayServer.WINDOW_MODE_WINDOWED
+			if windowed and mode == DisplayServer.WINDOW_MODE_WINDOWED:
 				var size: Vector2i = _resolution()
 				var screen := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
 				size = Vector2i(mini(size.x, screen.size.x), mini(size.y, screen.size.y))

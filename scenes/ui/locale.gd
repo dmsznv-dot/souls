@@ -141,7 +141,7 @@ const RU := {
 ## Russian -> English.
 const EN := {
 	# The opening.
-	"Мы все свойственны думать о своих ошибках.": "We all tend to dwell on our mistakes.",
+	"Нам всем свойственно думать о своих ошибках.": "We all tend to dwell on our mistakes.",
 	"Кто-то даже не может спокойно спать, прокручивая их снова и снова.": "Some can't even sleep, going over them again and again.",
 	"И даже если он пытается идти дальше...": "And even if he tries to move on...",
 	"...его всё равно затягивает обратно.": "...it still pulls him back.",

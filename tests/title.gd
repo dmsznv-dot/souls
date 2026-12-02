@@ -37,6 +37,9 @@ func _run() -> void:
 	_check(buttons.size() == 3 and buttons[0].text == "Проснуться" and buttons[1].text == "Настройки" and buttons[2].text == "Выход",
 			"three entries: Проснуться, Настройки, Выход")
 	_check(root.get_viewport().gui_get_focus_owner() == buttons[0], "the first entry has the focus")
+	_check(root.content_scale_stretch == Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+			and ProjectSettings.get_setting("display/window/stretch/scale_mode", "fractional") == "fractional",
+			"the picture stretches to fill any window or screen (no whole-step black frame)")
 	# The pause's own button (Start; Enter too) does nothing here.
 	var start := InputEventJoypadButton.new()
 	start.button_index = JOY_BUTTON_START

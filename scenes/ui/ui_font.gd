@@ -1,8 +1,10 @@
 extends Node
 ## Autoload "UiFont". The interface's lettering is Tiny5 (assets/fonts/tiny5.ttf, SIL OFL 1.1;
 ## latin, latin-ext, cyrillic and cyrillic-ext merged into one file), the project's default font
-## (project.godot, gui/theme/custom_font), imported without smoothing; the interface is scaled by
-## whole steps only (display/window/stretch/scale_mode = integer).
+## (project.godot, gui/theme/custom_font), imported without smoothing. The interface stretches with
+## the window (canvas_items, expand, fractional): the picture always fills the window or the
+## screen. Whole-step scaling kept the letters' pixels even but drew the game at 1x in a black
+## frame whenever the window was not a whole multiple of 1152 x 648 (a 1080p screen among them).
 ##
 ## Tiny5 is drawn on an 8 px grid (1024 units per em, 128 per pixel; capitals 5 px tall), so it is
 ## crisp only at multiples of 8 px. Every font size set on a Control is snapped to the nearest
@@ -24,21 +26,7 @@ const SIZES := [&"font_size", &"normal_font_size", &"bold_font_size", &"italics_
 func _ready() -> void:
 	ThemeDB.fallback_font_size = LEAST
 	get_tree().node_added.connect(_on_node_added)
-	get_tree().root.size_changed.connect(_fit)
-	_fit()
-
-
-## Whole steps while the window holds the base size at least; below it (a small window, the
-## editor's Game tab) whole steps would leave a scale of 1 and crop the interface, so the scale
-## goes fractional until the window is large enough again.
-func _fit() -> void:
-	var window := get_tree().root
-	var base := window.content_scale_size
-	if base == Vector2i.ZERO:
-		base = Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width", 1152),
-				ProjectSettings.get_setting("display/window/size/viewport_height", 648))
-	var small := window.size.x < base.x or window.size.y < base.y
-	window.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL if small else Window.CONTENT_SCALE_STRETCH_INTEGER
+	get_tree().root.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 
 
 static func snap(size: int) -> int:

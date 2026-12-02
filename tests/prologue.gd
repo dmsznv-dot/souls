@@ -48,7 +48,7 @@ func _run() -> void:
 		var cam := root.get_viewport().get_camera_3d()
 		if cam != null and cam.name == "PrologueCamera":
 			near = minf(near, cam.global_position.distance_to(hero.global_position))
-	_check(heard.size() == prologue.INTRO_LINES.size() and heard[0].begins_with("Мы все"), "the four lines are spoken in order (%d: %s)" % [heard.size(), heard])
+	_check(heard.size() == prologue.INTRO_LINES.size() and heard[0].begins_with("Нам всем"), "the four lines are spoken in order (%d: %s)" % [heard.size(), heard])
 	_check(far > 50.0 and near < 4.0, "the camera draws in from a point to the body (%.0f m to %.1f m)" % [far, near])
 	var bank: AudioStream = prologue.speech.get("_banks").get("hero/calm")
 	_check(bank != null, "his calm voice plays under the lines")
