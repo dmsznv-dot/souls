@@ -7,7 +7,7 @@ extends "res://scenes/zones/zone_area.gd"
 ## lost until he turns round.
 ##
 ## At the bench interact sits the hero down; he leans his sword against the headstone, the
-## light swells to white, and the titles roll. Then the road begins again at the court.
+## light swells to white, and the titles roll. Then the title screen; the run's save is gone.
 ##
 ## Local space: the hero arrives at the origin facing -Z; the grave is GRAVE.
 
@@ -31,12 +31,10 @@ const REACH := 105.0
 const BEAM_FAR := 75.0
 const BEAM_NEAR := 10.0
 const COLD := Color(0.66, 0.82, 1.0)
-const START_SCENE := "res://scenes/expedition/boss_court.tscn"
+const START_SCENE := "res://scenes/menu/title.tscn"
 const TITLES := [
 	["NIGHT GRAVE", 48],
-	["", 18],
-	["I know. I chose.", 26],
-	["", 30],
+	["", 40],
 	["Animation", 16], ["Quaternius  ·  Universal Animation Library (CC0)", 20],
 	["", 14],
 	["Models", 16], ["Kenney  ·  Retro Fantasy, Furniture, Graveyard and Castle kits (CC0)", 20],
@@ -47,7 +45,7 @@ const TITLES := [
 	["", 14],
 	["Made with", 16], ["Godot Engine", 20],
 	["", 40],
-	["Thank you for walking.", 22],
+	["Thank you.", 26],
 ]
 
 var seated := false
@@ -397,4 +395,7 @@ func _swell() -> void:
 	tween.tween_property(roll, ^"modulate:a", 1.0, 0.1)
 	tween.tween_property(roll, ^"position:y", -height * 0.9, 22.0)
 	tween.tween_property(roll, ^"modulate:a", 0.0, 1.5)
-	tween.tween_callback(func() -> void: get_tree().change_scene_to_file(START_SCENE))
+	tween.tween_callback(func() -> void:
+		# The road walked to its end: the save goes with it, the title waits for a new one.
+		preload("res://scenes/game/run.gd").erase()
+		get_tree().change_scene_to_file(START_SCENE))

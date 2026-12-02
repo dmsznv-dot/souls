@@ -46,12 +46,7 @@ func _process(delta: float) -> void:
 ## while fully covered, then fades back. Keeps the veil opaque until midpoint finishes so
 ## transitions never hitch mid-fade.
 func pass_through(color: Color, midpoint: Callable, half: float = 0.45) -> void:
-	if _veil == null:
-		_veil = ColorRect.new()
-		_veil.name = "Veil"
-		_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
-		add_child(_veil)
+	_make_veil()
 	_veil.color = Color(color, 0.0)
 	var fade_in := create_tween()
 	fade_in.tween_property(_veil, ^"color:a", 1.0, half).set_trans(Tween.TRANS_SINE)
@@ -62,6 +57,30 @@ func pass_through(color: Color, midpoint: Callable, half: float = 0.45) -> void:
 	if is_instance_valid(_veil):
 		var fade_out := create_tween()
 		fade_out.tween_property(_veil, ^"color:a", 0.0, half * 1.6).set_trans(Tween.TRANS_SINE)
+
+
+## The screen held under an opaque veil at once (a continued run builds its place unseen).
+func cover(color: Color) -> void:
+	_make_veil()
+	_veil.color = Color(color, 1.0)
+
+
+## And lifted again.
+func uncover(seconds: float = 1.2) -> void:
+	if _veil == null:
+		return
+	var fade_out := create_tween()
+	fade_out.tween_property(_veil, ^"color:a", 0.0, seconds).set_trans(Tween.TRANS_SINE)
+
+
+func _make_veil() -> void:
+	if _veil != null:
+		return
+	_veil = ColorRect.new()
+	_veil.name = "Veil"
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_veil)
 
 
 ## Brief full-screen tint. Rate-limited to stay under three flashes per second (WCAG 2.3.1).

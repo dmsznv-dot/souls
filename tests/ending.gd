@@ -265,6 +265,7 @@ func _test_wastes() -> void:
 	_check(sword != null and sword.has_meta(&"leaning") and sword.global_position.distance_to(stone) < 1.4,
 			"his sword leans against the headstone (%.2f m)" % (sword.global_position.distance_to(stone) if sword else -1.0))
 	var start_scene: String = area.START_SCENE
+	preload("res://scenes/game/run.gd").save(&"court")
 	var titles := false
 	var ended := false
 	var deadline := Time.get_ticks_msec() + 50000
@@ -276,7 +277,8 @@ func _test_wastes() -> void:
 			ended = true
 			break
 	_check(titles, "the light swells into the titles")
-	_check(ended, "and after them the road begins again at the court")
+	_check(ended and start_scene == "res://scenes/menu/title.tscn" and not preload("res://scenes/game/run.gd").has_save(),
+			"and after them the title screen; the run's save is gone")
 
 
 func _check(passed: bool, description: String) -> bool:

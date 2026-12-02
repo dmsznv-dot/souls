@@ -1,10 +1,12 @@
 extends SceneTree
 ## The title screen (scenes/menu/title.gd) and the settings (scenes/ui/settings.gd): the game
-## opens on it; the logo is drawn at a whole-step scale; three entries; Settings lists every
+## opens on it; the logo is drawn at a whole-step scale; three entries (Продолжить first when
+## there is a save); Settings lists every
 ## option, left / right change one, the change is kept in user://settings.cfg and the language
 ## switches the words; back with Esc; Enter does not open the pause there; Wake starts the game.
 
 const TITLE := "res://scenes/menu/title.tscn"
+const Run = preload("res://scenes/game/run.gd")
 
 var _checks := 0
 var _failures := 0
@@ -18,6 +20,8 @@ func _run() -> void:
 	var settings: Node = root.get_node("Settings")
 	var kept: Dictionary = settings.choice.duplicate()
 	_check(ProjectSettings.get_setting("application/run/main_scene") == TITLE, "the game opens on the title")
+	# No save yet: the first time the game is opened.
+	Run.erase()
 	change_scene_to_file(TITLE)
 	await scene_changed
 	await _frames(10)
@@ -114,13 +118,28 @@ func _run() -> void:
 	await _frames(3)
 	buttons = title.get("buttons")
 	_check(title.page == &"main" and logo.visible and buttons.size() == 3, "Esc goes back to the main entries")
+	# With a save (a fire lit): Продолжить comes first and has the focus.
+	Engine.set_meta(&"hero_weapon", "res://scenes/combat/weapons/hammer.tres")
+	Run.save(&"court")
+	Run.reset()
+	title.call(&"_show_main")
+	await _frames(3)
+	buttons = title.get("buttons")
+	_check(buttons.size() == 4 and buttons[0].text == "Продолжить" and buttons[1].text == "Проснуться"
+			and root.get_viewport().gui_get_focus_owner() == buttons[0], "with a save, Продолжить comes first, in focus")
+	# A new run keeps the save until its own first fire; the metas start empty.
+	Engine.set_meta(&"hero_weapon", "x")
+	Run.erase()
+	title.call(&"_show_main")
+	await _frames(2)
 	# Wake: into the game.
 	title.wake()
 	var deadline := Time.get_ticks_msec() + 6000
 	while Time.get_ticks_msec() < deadline and current_scene == title:
 		await process_frame
 	await _frames(3)
-	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/expedition/boss_court.tscn", "Проснуться starts the game")
+	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/expedition/boss_court.tscn"
+			and not Engine.has_meta(&"hero_weapon"), "Проснуться starts a new run")
 	# Let the court's background loads finish before quitting.
 	for path in ["res://scenes/expedition/outer_ruins_area.tscn"]:
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:

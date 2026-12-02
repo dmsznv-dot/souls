@@ -1,6 +1,6 @@
 # The double: the last boss at the bell
 
-**THE ONE WHO WENT** waits on the Summit, the platform in the clouds the Proving's plate rises to
+**THE LOST ONE** («Пропащий») waits on the Summit, the platform in the clouds the Proving's plate rises to
 (`scenes/zones/belfry_area.gd`), once the Grown-Together has fallen. He has the hero's own shape, size and longsword, in ash and soot
 (`scenes/expedition/enemies/double.tscn`, rig `shade = &"double"`); he is human, quick, and
 hard to read. When he falls, touching his body carries the hero into the Wastes (`docs/story.md`).

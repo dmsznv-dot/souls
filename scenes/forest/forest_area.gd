@@ -30,6 +30,8 @@ const Combatant = preload("res://scenes/duel/combat/combatant.gd")
 const ScreenPrompt = preload("res://scenes/ui/screen_prompt.gd")
 const ShaderWarmup = preload("res://scenes/fx/shader_warmup.gd")
 const FireDouble = preload("res://scenes/intro/fire_double.gd")
+const FireWeapon = preload("res://scenes/intro/fire_weapon.gd")
+const Run = preload("res://scenes/game/run.gd")
 ## Apathy, sitting by the bonfire at the fork (docs/story.md, "Voices"): [emotion, text]. Slow,
 ## thick, tired; ~отдых~ is drawn out.
 const APATHY_LINES := [
@@ -98,10 +100,24 @@ var _streamed: bool
 var _bonfire: Node3D
 var _prompt: Label3D
 var apathy: FireDouble
+## "Сменить оружие" at whichever lit fire the hero stands by.
+var fire_weapon: FireWeapon
 ## Per ambush: triggered, and the foes it spawned.
 var _ambush_state: Array = []
 var _enemies: Node3D
 var _navigation: NavigationRegion3D
+
+
+## The run read back from the save (scenes/game/run.gd), before setup: the zones' progress,
+## the clearing's fire and the place to rise.
+func restore(saved: Dictionary) -> void:
+	progress = (saved.get("progress", {}) as Dictionary).duplicate(true)
+	bonfire_lit = bool(saved.get("clearing_lit", false))
+	match StringName(saved.get("bonfire", &"")):
+		&"crossing":
+			checkpoint = &"crossing"
+		&"clearing":
+			checkpoint = &"bonfire"
 
 
 ## Streamed, the forest builds a little each frame (await setup); standalone, all at once.
@@ -185,6 +201,21 @@ func _build(tree: SceneTree) -> void:
 	add_child(_prompt)
 	ScreenPrompt.adopt(_prompt, 22)
 	_prompt.position = _bonfire.position + Vector3(0, 1.7, 0)
+	fire_weapon = FireWeapon.new()
+	fire_weapon.name = "FireWeapon"
+	add_child(fire_weapon)
+	fire_weapon.position = _bonfire.position
+	fire_weapon.setup(player, 2.15, func() -> bool:
+		var fire := _near_fire()
+		return active and built and fire != null and _fire_lit(fire) and not _threatened(fire) and not _double_busy(fire))
+	fire_weapon.changed.connect(func(_weapon: SoulsWeapon) -> void:
+		# A change at a fire counts as a stop there: it becomes the place to rise, and is saved.
+		var fire := _near_fire()
+		if fire != null:
+			checkpoint = &"bonfire" if fire == _bonfire else &"crossing"
+		_save())
+	if bonfire_lit:
+		_ignite_clearing(0.0)
 	_enemies = Node3D.new()
 	_enemies.name = "Enemies"
 	add_child(_enemies)
@@ -246,13 +277,6 @@ func _side_gate(area: Node3D, x: float, z: float) -> void:
 	body.add_child(holder)
 	body.position = world.point(x, z) + Vector3(0, 3.0, 0)
 	_side_gates[area] = holder
-
-
-## The boss the player is fighting, if any (for the health bar at the top of the screen).
-func boss_in_fight() -> CharacterBody3D:
-	if hamlet != null and hamlet.prepared:
-		return hamlet.boss_in_fight()
-	return null
 
 
 func zone_areas() -> Array:
@@ -984,9 +1008,10 @@ func _update_prompt() -> void:
 	if fire == null:
 		_prompt.visible = false
 		return
-	var lit: bool = bonfire_lit if fire == _bonfire else crossing.fire_lit()
+	var lit := _fire_lit(fire)
 	_prompt.text = "E / A   Rest at the bonfire" if lit else "E / A   Kindle the bonfire"
 	_prompt.global_position = fire.global_position + Vector3(0, 1.7, 0)
+	fire_weapon.global_position = fire.global_position
 	_prompt.visible = not _threatened(fire) and not _double_busy(fire)
 
 
@@ -995,6 +1020,10 @@ func can_rest() -> bool:
 		return false
 	var fire := _near_fire()
 	return fire != null and not _threatened(fire) and not _double_busy(fire)
+
+
+func _fire_lit(fire: Node3D) -> bool:
+	return bonfire_lit if fire == _bonfire else crossing.fire_lit()
 
 
 ## The fire the hero stands at: the clearing's, or the crossing's once that is built.
@@ -1094,16 +1123,31 @@ func rest() -> void:
 			kindle()
 	reset_foes()
 	rested.emit()
+	_save()
+
+
+## Every stop at a fire writes the run (scenes/game/run.gd): a later "Продолжить" wakes the
+## hero by this fire, with the zones as he left them.
+func _save() -> void:
+	Run.save(&"crossing" if checkpoint == &"crossing" else &"clearing", self)
 
 
 ## Embers, the big flames and the sparks share one ignition: the fire component multiplies
 ## the light by it and lets the flames out once it has caught.
 func kindle() -> void:
+	_ignite_clearing(1.2)
+
+
+func _ignite_clearing(seconds: float) -> void:
 	var light := _bonfire.get_node("Fire/BonfireLight") as OmniLight3D
 	var fire_light := light.get_node("Flicker")
+	if seconds <= 0.0:
+		fire_light.set(&"ignition", 1.0)
+		light.omni_range = 11.5
+		return
 	var tween := create_tween()
-	tween.tween_property(fire_light, ^"ignition", 1.0, 1.2).set_trans(Tween.TRANS_SINE)
-	tween.parallel().tween_property(light, ^"omni_range", 11.5, 1.2)
+	tween.tween_property(fire_light, ^"ignition", 1.0, seconds).set_trans(Tween.TRANS_SINE)
+	tween.parallel().tween_property(light, ^"omni_range", 11.5, seconds)
 
 
 ## An unlit bonfire smoulders: the same fire at a seventh of its strength.

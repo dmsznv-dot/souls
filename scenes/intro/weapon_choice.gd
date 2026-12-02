@@ -9,6 +9,8 @@ extends CanvasLayer
 ## other weapons stay hidden for now (the dagger, the spear, the staff).
 ##
 ## Emits chosen with the weapon; the prologue arms the hero and raises the Gatekeeper.
+## At a bonfire later (scenes/intro/fire_weapon.gd) keep is the weapon in hand: its frame has
+## the focus first, and Esc / B / ○ leaves with it.
 
 signal chosen(weapon: SoulsWeapon)
 
@@ -39,7 +41,7 @@ const WEAPONS := [
 ]
 ## The attack buttons per device (as in the pause menu's controls, scenes/ui/dev_menu.gd).
 const BUTTONS := {
-	&"pc": ["ЛКМ", "R"],
+	&"pc": ["LMB", "R"],
 	&"xbox": ["RB", "RT"],
 	&"ps": ["R1", "R2"],
 }
@@ -55,6 +57,8 @@ const VIEW := Vector2i(100, 128)
 const TURN := 0.55
 
 var cards: Array[Button] = []
+## The weapon carried now, when the choice can be left without changing it.
+var keep: SoulsWeapon
 var _done := false
 var _stands: Array[Node3D] = []
 var _links: Array[VBoxContainer] = []
@@ -90,6 +94,14 @@ func _ready() -> void:
 		tallest = maxf(tallest, _bounds(model).size.y)
 	for i in WEAPONS.size():
 		row.add_child(_card(i, models[i], tallest))
+	if keep != null:
+		# At a fire the choice can be left as it is (the label translates itself, buttons too).
+		var hint := Label.new()
+		hint.text = "Esc / B   Оставить как есть"
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint.add_theme_font_size_override(&"font_size", 16)
+		hint.add_theme_color_override(&"font_color", TEXT)
+		column.add_child(hint)
 	for i in cards.size():
 		cards[i].focus_neighbor_left = cards[posmod(i - 1, cards.size())].get_path()
 		cards[i].focus_neighbor_right = cards[posmod(i + 1, cards.size())].get_path()
@@ -97,7 +109,12 @@ func _ready() -> void:
 	var pad := get_node_or_null(^"/root/Pad")
 	if pad != null:
 		pad.device_changed.connect(func(_device: StringName) -> void: _name_buttons())
-	cards[0].grab_focus.call_deferred()
+	var first := 0
+	if keep != null:
+		for i in WEAPONS.size():
+			if WEAPONS[i][0] == keep.resource_path:
+				first = i
+	cards[first].grab_focus.call_deferred()
 
 
 func _process(delta: float) -> void:
@@ -241,6 +258,8 @@ func _label(text: String, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> L
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override(&"font_size", 16)
 	label.add_theme_color_override(&"font_color", color)
+	# Translated once here (the links are rebuilt on a change of device, the rest is fixed).
+	label.text = tr(text)
 	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	return label
 
@@ -290,7 +309,7 @@ func _divider() -> Control:
 func _name_buttons() -> void:
 	var pad := get_node_or_null(^"/root/Pad")
 	var device: StringName = pad.device if pad != null else &"pc"
-	var buttons: Array = BUTTONS.get(device, BUTTONS[&"pc"])
+	var buttons: Array = (BUTTONS.get(device, BUTTONS[&"pc"]) as Array).map(func(button: String) -> String: return tr(button))
 	for i in _links.size():
 		for old in _links[i].get_children():
 			old.queue_free()
@@ -303,7 +322,7 @@ func _name_buttons() -> void:
 					"H":
 						presses.append(buttons[1])
 					"H+":
-						presses.append("%s (держать)" % buttons[1])
+						presses.append(tr("%s (держать)") % buttons[1])
 			_links[i].add_child(_label(" + ".join(presses), GILT))
 			var what := _label(link[1], TEXT)
 			_links[i].add_child(what)
@@ -334,6 +353,10 @@ func _draw_frame(card: Button) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if keep != null and (event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"roll")):
+		get_viewport().set_input_as_handled()
+		_leave()
+		return
 	# E / □ / X takes the focused card too, as anywhere else the hero acts on something.
 	if event.is_action_pressed(&"interact") or event.is_action_pressed(&"jump"):
 		var focused := get_viewport().gui_get_focus_owner()
@@ -350,4 +373,13 @@ func choose(index: int) -> void:
 	_done = true
 	var weapon := load(WEAPONS[index][0]) as SoulsWeapon
 	chosen.emit(weapon)
+	queue_free()
+
+
+## Leaves with the weapon in hand.
+func _leave() -> void:
+	if _done:
+		return
+	_done = true
+	chosen.emit(keep)
 	queue_free()

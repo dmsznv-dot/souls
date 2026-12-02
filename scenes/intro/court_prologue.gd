@@ -23,6 +23,8 @@ const ShaderWarmup = preload("res://scenes/fx/shader_warmup.gd")
 const FireWatch = preload("res://scenes/intro/fire_watch.gd")
 const BoneCollapse = preload("res://scenes/intro/bone_collapse.gd")
 const WeaponChoice = preload("res://scenes/intro/weapon_choice.gd")
+const FireWeapon = preload("res://scenes/intro/fire_weapon.gd")
+const Run = preload("res://scenes/game/run.gd")
 const FLASK_SLOT = preload("res://scenes/ui/flask_slot.gd")
 const RIG := preload("res://scenes/characters/duelist_rig.tscn")
 ## What a hero carries when a run somehow skipped the choice.
@@ -95,6 +97,8 @@ var _seat: StaticBody3D
 var _sit_prompt: Label3D
 var watch: FireWatch
 var bones: Array[RigidBody3D] = []
+## "Сменить оружие" over the fire, once the weapon has been taken.
+var fire_weapon: FireWeapon
 
 
 ## Whether the prologue runs here: not in headless test runs unless a test asks for it.
@@ -119,6 +123,12 @@ func setup(court_node: Node3D) -> void:
 			rig.add_trauma(0.32))
 	_build_bonfire()
 	_build_seat()
+	fire_weapon = FireWeapon.new()
+	fire_weapon.name = "FireWeapon"
+	court.add_child(fire_weapon)
+	fire_weapon.position = BONFIRE
+	fire_weapon.setup(hero, 2.0, func() -> bool: return phase == &"done" and _calm() and not watch.seated)
+	fire_weapon.changed.connect(func(_weapon: SoulsWeapon) -> void: save())
 	var spoken: bool = Engine.get_meta(&"anxiety_spoken", false)
 	# The hero wakes empty-handed; the weapon taken at the fire stays his for the run.
 	var taken: String = Engine.get_meta(&"hero_weapon", "")
@@ -455,10 +465,19 @@ func can_sit() -> bool:
 
 
 func _seat_free() -> bool:
+	return phase == &"done" and _calm() and not watch.seated and hero.is_physics_processing()
+
+
+## Not while the Gatekeeper hunts the hero, nor once the hero has fallen.
+func _calm() -> bool:
 	var guard: Node = court.get_node_or_null(^"Guard")
-	var hunted: bool = guard != null and guard.has_method(&"is_engaged") and guard.is_engaged()
-	return phase == &"done" and court.get("outcome") != &"defeat" and not hunted and not watch.seated \
-			and hero.is_physics_processing()
+	var hunted: bool = guard != null and guard.is_visible_in_tree() and guard.has_method(&"is_engaged") and guard.is_engaged()
+	return court.get("outcome") != &"defeat" and not hunted
+
+
+## The court's fire as the place to wake (scenes/game/run.gd), the Gatekeeper dead or not.
+func save() -> void:
+	Run.save(&"court", null, court.get("outcome") == &"victory")
 
 
 func sit() -> void:
@@ -468,6 +487,7 @@ func sit() -> void:
 	# Whatever of Anxiety lies on the stone is brushed off to its foot.
 	BoneCollapse.clear_seat(bones, _seat, FireWatch.SEAT_TOP)
 	watch.sit()
+	save()
 
 
 func can_talk() -> bool:
@@ -529,6 +549,7 @@ func _choose_weapon() -> void:
 	hero.arm(weapon)
 	Engine.set_meta(&"hero_weapon", weapon.resource_path)
 	hero.set_physics_process(true)
+	save()
 
 
 ## The Gatekeeper climbs out of the ground at his post: dust and the ground shaking as his body

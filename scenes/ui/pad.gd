@@ -20,6 +20,8 @@ const SWAPS := {
 	"T / Menu": {PC: "T", XBOX: "A", PS: "✕"},
 	"H / Select": {PC: "H", XBOX: "View", PS: "Create"},
 	"C / Y": {PC: "C", XBOX: "Y", PS: "△"},
+	"Tab / →": {PC: "Tab", XBOX: "→", PS: "→"},
+	"Esc / B": {PC: "Esc", XBOX: "B", PS: "○"},
 }
 
 var device: StringName = PC

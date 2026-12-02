@@ -12,6 +12,7 @@ const EclipsePortal = preload("res://scenes/expedition/eclipse_portal.gd")
 const GrownRig = preload("res://scenes/characters/grown_rig.gd")
 const CourtPrologue = preload("res://scenes/intro/court_prologue.gd")
 const CourtExtension = preload("res://scenes/expedition/court_extension.gd")
+const Run = preload("res://scenes/game/run.gd")
 ## The Thornwood lies far from the court; only the eclipse ring leads there.
 const FOREST_OFFSET := Vector3(600.0, 0.0, 0.0)
 const OuterRuins = preload("res://scenes/expedition/outer_ruins.gd")
@@ -49,8 +50,62 @@ func _ready() -> void:
 		prologue.name = "Prologue"
 		add_child(prologue)
 		prologue.setup(self)
+	# "Продолжить" on the title: the run read back from the save.
+	var resume := Run.take_resume()
+	if not resume.is_empty():
+		if StringName(resume.get("bonfire", &"court")) != &"court":
+			RetroFX.cover(Color.BLACK)
+		_resume.call_deferred(resume)
+		if StringName(resume.get("bonfire", &"court")) != &"court":
+			return
 	ResourceLoader.load_threaded_request(RUINS_AREA, "PackedScene")
 	_warm_ruins.call_deferred()
+
+
+## A run continued from the save (scenes/game/run.gd): by the court's fire, the Gatekeeper
+## gone if he was beaten; or in the Thornwood, built under a black veil, the hero by the fire he
+## last stopped at there, its zones as he left them.
+func _resume(resume: Dictionary) -> void:
+	if resume.get("gatekeeper_done", false):
+		_restore_victory()
+	if StringName(resume.get("bonfire", &"court")) == &"court":
+		return
+	var player := $Player as CharacterBody3D
+	var weapon: String = Engine.get_meta(&"hero_weapon", "")
+	if not weapon.is_empty():
+		player.arm(load(weapon))
+	player.can_fight = false
+	player.set_physics_process(false)
+	Music.preload_area(&"forest")
+	await _start_forest(resume)
+	if forest == null or not is_inside_tree():
+		return
+	await _settle_in_forest(forest.respawn_transform(), false)
+	if forest.checkpoint == &"crossing" and forest.crossing != null:
+		# The crossing is built as the hero comes near: he waits, held, until its ground is there.
+		var deadline := Time.get_ticks_msec() + 60000
+		while not forest.crossing.prepared and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		_place_player(forest.respawn_transform())
+	player.set_physics_process(true)
+	player.can_fight = true
+	player.refill_flasks(1 + forest.fires_kindled())
+	RetroFX.uncover(1.4)
+	_show_notice(forest.zone_title(), 2.6)
+
+
+## The Gatekeeper beaten on an earlier day: not at his post, the gate's seal ready to open.
+func _restore_victory() -> void:
+	outcome = &"victory"
+	var guard := $Guard as CharacterBody3D
+	guard.set("ai_enabled", false)
+	guard.visible = false
+	guard.process_mode = Node.PROCESS_MODE_DISABLED
+	guard.collision_layer = 0
+	guard.get_node("LockPoint").hide()
+	$Interface/GuardMeters.visible = false
+	if _gate_prompt != null:
+		_gate_prompt.show()
 
 
 ## Part of the level's load: wait asynchronously for the threaded ruins load (no main-thread stall),
@@ -118,15 +173,9 @@ func _process(delta: float) -> void:
 		_show_ruins_hud()
 	elif zone == &"forest":
 		_hero_caption.text = forest.zone_title() + ("   /   BONFIRE LIT" if forest.bonfire_lit else "")
-		# The top bar belongs to bosses: the Grown-Together in the hamlet's square.
-		var boss := forest.boss_in_fight()
-		$Interface/GuardMeters.visible = boss != null
-		if boss != null:
-			var combat := boss.get_node("Combat")
-			_guard_caption.text = boss.title + ("  ·  II" if boss.boss_phase == 2 else "")
-			_guard_hp.max_value = combat.max_health
-			_guard_hp.value = combat.health
-			$Interface/GuardMeters/Posture.visible = false
+		# The Grown-Together and the double carry their own top bar (scenes/ui/foe_bars.gd); the
+		# court's bar would only lie on top of it as a second one.
+		$Interface/GuardMeters.visible = false
 
 
 func _update_music() -> void:
@@ -269,7 +318,7 @@ func _track_zone() -> void:
 			_ruins_announced = true
 			_show_notice("OUTER RUINS", 2.2)
 	else:
-		$Interface/GuardMeters.visible = true
+		$Interface/GuardMeters.visible = $Guard.visible
 		_guard_caption.text = "THE ASH GATEKEEPER"
 		_hero_caption.text = "VITALITY  /  STAMINA"
 		_guard_hp.max_value = _guard.max_health
@@ -303,12 +352,14 @@ func _ruins_finish(result: StringName) -> void:
 
 ## The forest is built a little each frame from the moment the seal burns, far from the court,
 ## so it is ready long before the eclipse ring opens.
-func _start_forest() -> void:
+func _start_forest(saved: Dictionary = {}) -> void:
 	if forest != null:
 		return
 	forest = (load(FOREST_AREA) as PackedScene).instantiate()
 	forest.name = "ThornwoodArea"
 	forest.active = false
+	if not saved.is_empty():
+		forest.restore(saved)
 	add_child(forest)
 	forest.position = FOREST_OFFSET
 	forest.reset_physics_interpolation()
@@ -352,11 +403,17 @@ func _arrive_in_forest() -> void:
 		ruins.portal.unlock()
 		$Player.can_fight = _hero.health > 0.0
 		return
-	zone = &"forest"
 	get_node(^"/root/Perf").mark(&"portal:arrive")
-	forest.set_active(true)
-	_place_player(forest.entrance_transform())
 	$Player.can_fight = true
+	await _settle_in_forest(forest.entrance_transform(), true)
+
+
+## The hand-over to the Thornwood under an opaque veil: the hero at, the court's sky, sun,
+## score and weather swapped for the forest's, the ruins freed, the shaders compiled.
+func _settle_in_forest(at: Transform3D, through_portal: bool) -> void:
+	zone = &"forest"
+	forest.set_active(true)
+	_place_player(at)
 	# The veil is opaque for a moment: the rest of the hand-over is spread over its frames.
 	await get_tree().process_frame
 	get_node(^"/root/Perf").mark(&"portal:environment")
@@ -396,14 +453,15 @@ func _arrive_in_forest() -> void:
 		for path: String in ForestArea.foe_scenes():
 			stand_ins.append(load(path))
 		stand_ins.append(GrownRig.new())
-		await ShaderWarmup.run(forest, items, ShaderWarmup.spots(forest, forest.entrance_transform().origin), 2, stand_ins)
+		await ShaderWarmup.run(forest, items, ShaderWarmup.spots(forest, at.origin), 2, stand_ins)
 		# Then the stones as they really stand, all around, before the veil lifts: the first turn
 		# of the camera after arriving draws nothing new.
 		get_node(^"/root/Perf").mark(&"portal:look_around")
-		await ShaderWarmup.look_around(forest, forest.entrance_transform().origin, 2)
-	# The portal's hum fades out by the standing stones.
-	_audio.play_cue(&"portal_open", forest.entrance_transform().origin + Vector3(0, 1.5, 2.0), 0.3)
-	_show_notice("THE THORNWOOD", 2.6)
+		await ShaderWarmup.look_around(forest, at.origin, 2)
+	if through_portal:
+		# The portal's hum fades out by the standing stones.
+		_audio.play_cue(&"portal_open", forest.entrance_transform().origin + Vector3(0, 1.5, 2.0), 0.3)
+		_show_notice("THE THORNWOOD", 2.6)
 
 
 func _place_player(at: Transform3D) -> void:

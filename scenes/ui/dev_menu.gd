@@ -272,9 +272,8 @@ func rise() -> void:
 ## Back to the title: the run ends.
 func to_title() -> void:
 	close()
-	Engine.remove_meta(&"prologue_seen")
-	Engine.remove_meta(&"anxiety_spoken")
-	Engine.remove_meta(&"hero_weapon")
+	# What was done since the last fire is lost; the save keeps the run up to it.
+	preload("res://scenes/game/run.gd").reset()
 	get_tree().change_scene_to_file(TITLE)
 
 

@@ -235,6 +235,52 @@ def bone_clicks(seconds: float, count: int, spread: float, pitch: float = 1.0) -
     return out
 
 
+def death_sfx() -> None:
+    """A body going down: dull thuds and a clatter of bones. No metal: a ring on every kill
+    wore thin; the ring belongs to the bonfire now."""
+    local = np.random.default_rng(5150)
+    length = int(1.6 * SR)
+    death = np.zeros(length)
+    for k, at in enumerate([0.0, 0.18, 0.31, 0.55, 0.62, 0.9]):
+        place(death, thump(0.3, 110 - k * 8 + local.uniform(-6, 6), 40, 0.06), at, 0.8 - k * 0.08)
+    place(death, bone_clicks(1.2, 26, 1.1), 0.05, 0.7)
+    write("sfx/death", normalize(fade(reverb(death, 1.5, 0.2)), -2.5))
+
+
+def bonfire_sfx() -> None:
+    """Bonfire kindling: a whoomp of catching flame, a low warm chord, and the ring that once
+    sounded on every kill: a soft metal chime that comes apart in a long cold reverb, its
+    partials drifting down and thinning out as the tail takes over."""
+    seconds = 6.5
+    length = int(seconds * SR)
+    kindle = np.zeros(length)
+    place(kindle, lp(noise(int(1.2 * SR)), 900) * env_adsr(int(1.2 * SR), 0.15, 0.3, 0.4, 0.6), 0.0, 0.9)
+    place(kindle, thump(0.8, 90, 40, 0.3), 0.05, 0.8)
+    for note in ["D3", "A3", "F4"]:
+        place(kindle, pad_voice(n(note), 2.6, 1200, 6), 0.2, 0.12)
+    # The chime: two soft strikes a fifth apart, each partial sagging in pitch as it fades.
+    chime = np.zeros(length)
+    t = t_axis(seconds)
+    for at, f0, gain in [(0.35, midi(n("D5")), 1.0), (0.62, midi(n("A5")), 0.6)]:
+        start = int(at * SR)
+        span = length - start
+        tt = t[:span]
+        for i, ratio in enumerate([1.0, 2.0, 2.76, 3.9, 5.4]):
+            drift = 1.0 - 0.012 * (1 + i) * (1 - np.exp(-tt / 1.6))
+            phase = 2 * np.pi * np.cumsum(f0 * ratio * drift) / SR
+            env = np.exp(-tt / (1.4 / (1 + i * 0.7)))
+            # Tremolo that widens as it fades: the tone breaks up rather than simply dying.
+            env *= 1.0 - 0.35 * (1 - np.exp(-tt / 0.9)) * (0.5 + 0.5 * np.sin(2 * np.pi * (5.5 + i * 1.3) * tt))
+            chime[start:] += np.sin(phase) * env * gain * (0.85 ** i)
+        strike = hp(noise(int(0.03 * SR)), 3000) * exp_decay(int(0.03 * SR), 0.006)
+        place(chime, strike, at, 0.25 * gain)
+    # Dry only for a moment: the cold, dark reverb carries most of it.
+    chime = reverb(lp(chime, 6000), 5.5, 0.82, 2600)
+    dry = reverb(kindle, 2.2, 0.35, 4000)
+    mix = dry + chime * 0.32
+    write("sfx/bonfire", normalize(fade(mix, 0.01, 1.2), -3))
+
+
 def make_sfx() -> None:
     for i in range(3):
         write(f"sfx/swing_light_{i}", normalize(whoosh(0.2 + 0.03 * i, 500, 7000, 0.42), -5))
@@ -309,13 +355,7 @@ def make_sfx() -> None:
     place(land, bp(noise(length), 400, 2500) * exp_decay(length, 0.03), 0.0, 0.4)
     write("sfx/land", normalize(fade(land), -5))
 
-    length = int(1.6 * SR)
-    death = np.zeros(length)
-    for k, at in enumerate([0.0, 0.18, 0.31, 0.55, 0.62, 0.9]):
-        place(death, thump(0.3, 110 - k * 8, 40, 0.06), at, 0.8 - k * 0.08)
-        place(death, clang(rng.uniform(500, 1500), 0.4, 0.6, 0.12), at + 0.01, 0.25)
-    place(death, bone_clicks(1.2, 26, 1.1), 0.05, 0.7)
-    write("sfx/death", normalize(fade(reverb(death, 1.5, 0.2)), -2.5))
+    death_sfx()
 
     length = int(0.55 * SR)
     breath = bp(noise(length), 250, 1100) * env_adsr(length, 0.08, 0.1, 0.6, 0.3)
@@ -752,14 +792,7 @@ def forest_audio() -> None:
 
     forest_ambush()
 
-    # Bonfire kindling: a whoomp of catching flame and a low warm chord.
-    length = int(3.0 * SR)
-    kindle = np.zeros(length)
-    place(kindle, lp(noise(int(1.2 * SR)), 900) * env_adsr(int(1.2 * SR), 0.15, 0.3, 0.4, 0.6), 0.0, 0.9)
-    place(kindle, thump(0.8, 90, 40, 0.3), 0.05, 0.8)
-    for note in ["D3", "A3", "F4"]:
-        place(kindle, pad_voice(n(note), 2.6, 1200, 6), 0.2, 0.12)
-    write("sfx/bonfire", normalize(fade(reverb(kindle, 2.2, 0.35, 4000), 0.01, 0.8), -3))
+    bonfire_sfx()
 
 
 def thornwood_sfx() -> None:
@@ -1003,6 +1036,12 @@ def weather_audio() -> None:
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1:
+        # Only the named generators, e.g. `generate_audio.py death_sfx bonfire_sfx`.
+        for name in sys.argv[1:]:
+            globals()[name]()
+        raise SystemExit
     make_sfx()
     court_music()
     ruins_music()

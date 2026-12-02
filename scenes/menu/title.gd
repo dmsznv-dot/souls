@@ -4,7 +4,8 @@ extends Node3D
 ## the fire breathes and the camera drifts a little. The left half: the NIGHT GRAVE logo (assets/ui/logo.png, tools/ui/make_logo.py,
 ## scaled by whole steps so its pixels stay square) and the menu:
 ##
-##   Проснуться   the game, from the opening in the black
+##   Продолжить   only with a save: the run from the last bonfire lit (scenes/game/run.gd)
+##   Проснуться   a new run, from the opening in the black
 ##   Настройки    resolution, window, sync, frame limit, 3D scale, pixelation, shadows, volume,
 ##                language (scenes/ui/settings.gd)
 ##   Выход        quit
@@ -13,6 +14,7 @@ extends Node3D
 ## Esc / B goes back.
 
 const CourtPrologue = preload("res://scenes/intro/court_prologue.gd")
+const Run = preload("res://scenes/game/run.gd")
 const SitPose = preload("res://scenes/characters/sit_pose.gd")
 const RIG := preload("res://scenes/characters/duelist_rig.tscn")
 const LOGO := preload("res://assets/ui/logo.png")
@@ -250,6 +252,8 @@ func _show_main() -> void:
 	page = &"main"
 	_clear()
 	_layout()
+	if Run.has_save():
+		_button("Продолжить", 24, continue_run)
 	_button("Проснуться", 24, wake)
 	_button("Настройки", 24, _show_settings)
 	_button("Выход", 24, quit)
@@ -333,17 +337,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Into the game: the screen goes black and the opening begins in that black.
+## Into the game: the screen goes black and the opening begins in that black. A new run; the
+## save stays until the first fire of this one writes over it.
 func wake() -> void:
 	if _leaving:
 		return
+	Run.reset()
+	_enter_game()
+
+
+## The run from the save: the hero wakes by the last fire he lit.
+func continue_run() -> void:
+	if _leaving or not Run.load_save():
+		return
+	_enter_game()
+
+
+func _enter_game() -> void:
 	_leaving = true
 	for button in buttons:
 		button.disabled = true
 	_cursor.visible = false
-	Engine.remove_meta(&"prologue_seen")
-	Engine.remove_meta(&"anxiety_spoken")
-	Engine.remove_meta(&"hero_weapon")
 	var fade := create_tween()
 	fade.tween_property(_veil, ^"color:a", 1.0, 1.2).set_trans(Tween.TRANS_SINE)
 	await fade.finished

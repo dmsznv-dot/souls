@@ -1336,11 +1336,6 @@ func activate() -> void:
 		boss.ai_enabled = false
 
 
-## The boss in its fight, for the health bar at the top of the screen; null otherwise.
-func boss_in_fight() -> CharacterBody3D:
-	return boss if fight and is_instance_valid(boss) and boss.get_node("Combat").health > 0.0 else null
-
-
 func _warmup_samples(holder: Node3D) -> void:
 	holder.add_child(Detail.mist(Vector3.ZERO, Vector3.ONE, 2))
 	# One of each kind of kit material: textured, two-sided panes, plain-coloured furniture.

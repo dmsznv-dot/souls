@@ -5,6 +5,7 @@ extends SceneTree
 ## beside it, the Gatekeeper nowhere; talking to Anxiety, it falls away and the Gatekeeper
 ## rises. A retry starts at the bonfire with the talk over and the Gatekeeper there.
 
+const Run = preload("res://scenes/game/run.gd")
 const COURT := "res://scenes/expedition/boss_court.tscn"
 
 var _checks := 0
@@ -17,9 +18,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	Engine.set_meta(&"prologue_in_tests", true)
-	Engine.remove_meta(&"prologue_seen")
-	Engine.remove_meta(&"anxiety_spoken")
-	Engine.remove_meta(&"hero_weapon")
+	Run.erase()
 	change_scene_to_file(COURT)
 	await scene_changed
 	await physics_frame
@@ -121,6 +120,10 @@ func _run() -> void:
 	var rig := guard.get_node("Heading/Rig") as Node3D
 	_check(hero_combat.weapon != null and hero_combat.weapon.resource_path.ends_with("greatsword.tres") and hero.weapons.size() == 1
 			and Engine.get_meta(&"hero_weapon", "").ends_with("greatsword.tres"), "the greatsword is taken and kept for the run")
+	var saved := ConfigFile.new()
+	_check(saved.load(Run.path()) == OK and saved.get_value("run", "bonfire", "") == "court"
+			and String(saved.get_value("meta", "hero_weapon", "")).ends_with("greatsword.tres") and not saved.get_value("run", "gatekeeper_done", true),
+			"taking it saves the run at the court's fire")
 	_check(prologue.phase == &"rising" and guard.visible and not guard.ai_enabled and rig.position.y < -1.0,
 			"the Gatekeeper begins to climb out of the ground (%s, %.1f m down)" % [prologue.phase, rig.position.y])
 	deadline = Time.get_ticks_msec() + 20000
@@ -146,8 +149,15 @@ func _run() -> void:
 		await physics_frame
 	_check(_gone(prologue.bones),
 			"then the heap shrinks into the ground and is gone: nothing lies or hangs there")
-	# Once the Gatekeeper is down: sit on the stone, a film camera, cuts and lenses; get up again.
+	# Once the Gatekeeper is down: "Сменить оружие" over the fire; sit on the stone, a film
+	# camera, cuts and lenses; get up again.
 	court._finish(&"victory")
+	var changer: Node3D = prologue.fire_weapon
+	hero.global_position = court.to_global(prologue.BONFIRE) + Vector3(-1.6, 0.05, 0.6)
+	for i in 3:
+		await physics_frame
+	_check(changer.can_change() and changer.prompt.visible and changer.prompt.position.y > 1.5,
+			"by the court's fire, \"Сменить оружие\" hangs over it")
 	# The free stone shows its prompt from well off, not only at arm's length.
 	hero.global_position = seat.global_position + Vector3(4.0, 0.05, 3.0)
 	for i in 3:
@@ -160,6 +170,8 @@ func _run() -> void:
 	prologue.sit()
 	await physics_frame
 	await process_frame
+	saved.load(Run.path())
+	_check(saved.get_value("run", "gatekeeper_done", false), "sitting by the fire saves the run, the Gatekeeper beaten")
 	var watch: Node = prologue.watch
 	var film := root.get_viewport().get_camera_3d()
 	_check(watch.seated and film != null and film.name == "FireWatchCamera" and not hero.is_physics_processing() and not hud.visible,
@@ -207,6 +219,7 @@ func _run() -> void:
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			await process_frame
 	Engine.remove_meta(&"prologue_in_tests")
+	Run.erase()
 	print("Prologue: %d/%d checks passed." % [_checks - _failures, _checks])
 	quit(0 if _failures == 0 else 1)
 
