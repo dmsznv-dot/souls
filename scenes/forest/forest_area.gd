@@ -458,6 +458,7 @@ func _place_lights() -> void:
 		lights.add_child(torch)
 		torch.position = world.point(torch_points[i].x, torch_points[i].z)
 	_dress_west_way(lights)
+	_dress_east_way(lights)
 
 
 ## While the hero carries the soul stone (taken in the downs, not yet set by the hamlet's gate) a
@@ -537,6 +538,116 @@ func _dress_west_way(lights: Node3D) -> void:
 			_grave_kit("candle-multiple", lights, across + Vector3(0.35 * side, 0, 0.3), 0.8)
 		x -= WEST_WAY_STEP
 		i += 1
+
+
+## The way east to the Ashen Hamlet reads as the way to a town: a signpost where it leaves the
+## clearing, flanked by two torches; then the hamlet's own iron lanterns on posts, side to side
+## every 7.5 m, a warm steady light; by the gate a fence along the verge, a cart left by the
+## road, barrels and a red banner.
+const TOWN_KIT := "res://assets/environment/fantasy-town-kit/%s.glb"
+const RETRO_KIT := "res://assets/environment/retro-fantasy-kit/%s.glb"
+const FireLight = preload("res://scenes/fx/fire_light.gd")
+
+
+func _dress_east_way(lights: Node3D) -> void:
+	var from := World.CLEARING.x + World.CLEARING_RADIUS + 1.5
+	var to := World.MAX.x - 4.0
+	var z := World.EAST_Z
+	var off := World.SIDE_HALF + 0.8
+	# The signpost on the north verge, its arm pointing east, and a torch either side of the way.
+	var post_at: Vector3 = world.point(from + 0.5, z - off)
+	_signpost(lights, post_at)
+	for side: float in [-1.0, 1.0]:
+		var torch := Props.torch(200 + int(side + 1.0))
+		lights.add_child(torch)
+		torch.position = world.point(from - 0.6, z + side * (off + 0.4))
+	# Lanterns on posts down the way.
+	var x := from + 6.0
+	var i := 0
+	while x < to - 1.0:
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var foot: Vector3 = world.point(x, z + side * off)
+		var lantern := _kit(TOWN_KIT % "lantern", lights, foot, 1.7, "EastLantern%d" % i)
+		if lantern != null:
+			lantern.rotation.y = PI * 0.5 * side
+		var lamp := OmniLight3D.new()
+		lamp.name = "LampEast%d" % i
+		lamp.light_color = Color(1.0, 0.66, 0.36)
+		lamp.light_energy = 2.6
+		lamp.omni_range = 7.5
+		lamp.omni_attenuation = 1.1
+		lights.add_child(lamp)
+		lamp.position = foot + Vector3(0, 2.6, 0)
+		var flicker := FireLight.new()
+		flicker.name = "Flicker"
+		flicker.profile = &"lantern"
+		lamp.add_child(flicker)
+		x += WEST_WAY_STEP
+		i += 1
+	# By the gate: a fence along both verges, a cart, barrels, a banner.
+	for side: float in [-1.0, 1.0]:
+		for k in 3:
+			var fence := _kit(TOWN_KIT % "fence", lights, world.point(to - 9.0 + k * 2.0, z + side * (off + 0.6)), 1.6, "EastFence")
+			if fence != null:
+				fence.rotation.y = 0.0
+	var cart := _kit(TOWN_KIT % "cart", lights, world.point(to - 14.0, z + off + 1.2), 1.6, "EastCart")
+	if cart != null:
+		cart.rotation.y = 0.35
+	for k in 3:
+		_kit(RETRO_KIT % "detail-barrel", lights, world.point(to - 4.5 + k * 0.7, z - off - 1.0 - 0.4 * (k % 2)), 1.4, "EastBarrel")
+	var banner := _kit(TOWN_KIT % "banner-red", lights, world.point(to - 2.0, z - off), 1.8, "EastBanner")
+	if banner != null:
+		banner.rotation.y = PI * 0.5
+
+
+## A wooden signpost: a post, and an arm shaped as an arrow pointing east with the town's name.
+func _signpost(parent: Node3D, at: Vector3) -> void:
+	var root := Node3D.new()
+	root.name = "HamletSign"
+	parent.add_child(root)
+	root.position = at
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.36, 0.25, 0.15)
+	wood.roughness = 0.95
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.2, 0.14, 0.09)
+	for spec: Array in [[Vector3(0.14, 2.4, 0.14), Vector3(0, 1.2, 0), dark], [Vector3(2.1, 0.42, 0.07), Vector3(1.1, 1.95, 0), wood],
+			[Vector3(0.3, 0.3, 0.07), Vector3(2.15, 1.95, 0), wood]]:
+		var view := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = spec[0]
+		view.mesh = mesh
+		view.material_override = spec[2]
+		view.position = spec[1]
+		root.add_child(view)
+		if spec[0].x == 0.3:
+			# The arrow's head: the square turned on its corner.
+			view.rotation.z = PI * 0.25
+	for face: float in [1.0, -1.0]:
+		var label := Label3D.new()
+		label.name = "SignText"
+		label.text = "THE ASHEN HAMLET"
+		label.set_meta(&"in_world", true)
+		label.font_size = 32
+		label.pixel_size = 0.0062
+		label.modulate = Color(0.95, 0.86, 0.66)
+		label.outline_size = 6
+		label.outline_modulate = Color(0.12, 0.07, 0.04)
+		label.position = Vector3(1.12, 1.95, 0.045 * face)
+		label.rotation.y = 0.0 if face > 0.0 else PI
+		root.add_child(label)
+
+
+func _kit(path: String, parent: Node3D, at: Vector3, scale: float, label: String) -> Node3D:
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return null
+	var piece := scene.instantiate() as Node3D
+	piece.name = label
+	parent.add_child(piece)
+	piece.position = at
+	piece.scale = Vector3.ONE * scale
+	return piece
 
 
 func _grave_kit(kind: String, parent: Node3D, at: Vector3, scale: float) -> Node3D:

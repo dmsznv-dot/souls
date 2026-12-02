@@ -83,6 +83,7 @@ baked on a thread when streamed and settled onto the floor; everything built liv
 | --- | --- |
 | Entry | the clearing's south edge opens (no trees, level ground, a gap in the boundary); a wet slope between trunks runs 3 m down to a mud bank |
 | Main way | plank walk on piles (18 m), islet with the warden's hut and a lantern swinging with the wind, second walk (16 m), far bank, 14 stone steps up |
+| Light on the way | torches down the slope and at the head of the first walk; iron-armed lanterns over both walks from the tall piles (`_way_lights`) |
 | Side loop | a shallow ford west of the islet, about 22 m, back to the far bank; splashes underfoot |
 | Fight | the islet's open front, 6 x 8 m, wider than the walk: a spearman at the hut, a thorn crawler on the islet |
 | Water | deep water drowns: the hero rises at the last fire (forest bonfire, or the zone's start when played alone) |

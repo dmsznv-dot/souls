@@ -29,6 +29,10 @@ Follows the specification for the west and east branches from the Thornwood bonf
   `west_done`, and per zone the spent graves. A fall in a branch rises at the bonfire if it is
   lit, otherwise at the forest's edge (the belfry keeps its own checkpoint).
 
+## The way east reads as a town's
+
+From the clearing the way to the Ashen Hamlet starts at a wooden signpost (an arrow with THE ASHEN HAMLET on both faces) between two torches; then the hamlet's own iron lanterns on posts stand side to side every 7.5 m in a warm, steadily flickering light, and by the gate a fence runs along both verges, with a cart by the road, barrels and a red banner (`forest_area.gd`, `_dress_east_way`).
+
 ## West: the Barrow Downs (`scenes/zones/barrows_area.gd`)
 
 About 92 x 120 m on its own height field (collision is one height map, the visible ground is

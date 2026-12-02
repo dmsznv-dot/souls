@@ -16,6 +16,7 @@ extends "res://scenes/zones/zone_area.gd"
 signal story(text: String)
 
 const FireDouble = preload("res://scenes/intro/fire_double.gd")
+const ForestProps = preload("res://scenes/forest/forest_props.gd")
 ## The islet's bonfire, off the walk before the hut, and Fear's stone between it and the hut.
 const FIRE := Vector3(3.2, DECK_Y, -47.0)
 const FEAR_SEAT := Vector3(5.0, DECK_Y, -48.3)
@@ -115,6 +116,8 @@ func _layout() -> void:
 	await pace()
 	_fire_and_fear()
 	await pace()
+	_way_lights()
+	await pace()
 	# Bounds: thicket along both sides and behind the banks.
 	box(Vector3(-16.0, -1.0, -50), Vector3(1.0, 12.0, 100), null)
 	box(Vector3(16.0, -1.0, -50), Vector3(1.0, 12.0, 100), null)
@@ -153,6 +156,38 @@ func _fire_and_fear() -> void:
 	fear.early_lines = FEAR_EARLY
 	fear.ready_check = func() -> bool: return progress.get("boss_done", false)
 	lamp(Vector3(4.0, DECK_Y + 1.9, -50.2), 2.6, 6.0, Color(1.0, 0.7, 0.4), &"lantern", "HutLamp")
+
+
+## The way was dark from the clearing to the islet and on to the far steps. Torches now stand
+## down the slope and at the head of the first walk, and lanterns hang over both walks from the
+## tall piles, a warm light every nine metres or so.
+func _way_lights() -> void:
+	var torches := [[-2.0, -3.0], [1.6, -8.5], [-2.0, -13.0], [1.8, -19.0], [-2.2, -21.0]]
+	for k in torches.size():
+		var x: float = torches[k][0]
+		var z: float = torches[k][1]
+		# Down the slope its floor falls evenly to the deck; past it, the bank.
+		var y := DECK_Y * clampf(-z / 14.0, 0.0, 1.0)
+		var torch := ForestProps.torch(300 + k)
+		_content.add_child(torch)
+		torch.position = Vector3(x, y, z)
+	# On the tall piles (every other one), where a post can stand.
+	for spec: Array in [[1.0, -25.5], [-1.0, -31.5], [1.0, -37.5], [-1.0, -61.5], [1.0, -67.5], [-1.0, -73.5]]:
+		_post_lantern(spec[0], spec[1])
+
+
+## A lantern on an iron arm over the walk, its post on a tall pile at the deck's edge.
+func _post_lantern(side: float, z: float) -> void:
+	var iron := material("lantern_iron", Color(0.1, 0.09, 0.09), 0.6)
+	var top := DECK_Y + 0.95
+	box(Vector3(side * 1.35, top + 0.75, z), Vector3(0.09, 1.5, 0.09), iron, 0.0, false)
+	box(Vector3(side * 1.05, top + 1.48, z), Vector3(0.6, 0.06, 0.06), iron, 0.0, false)
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color(1.0, 0.7, 0.36)
+	box(Vector3(side * 0.8, top + 1.25, z), Vector3(0.2, 0.3, 0.2), glow, 0.0, false)
+	box(Vector3(side * 0.8, top + 1.42, z), Vector3(0.26, 0.06, 0.26), iron, 0.0, false)
+	lamp(Vector3(side * 0.8, top + 1.2, z), 3.2, 7.0, Color(1.0, 0.64, 0.32), &"lantern", "WalkLamp")
 
 
 func fire_lit() -> bool:
