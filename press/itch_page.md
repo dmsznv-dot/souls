@@ -35,7 +35,7 @@ A knight wakes in the ashes of a courtyard, by a fire with a sword driven into i
 **First launch**
 
 - **Windows:** SmartScreen may warn about an unsigned app — click "More info" → "Run anyway".
-- **macOS:** the app isn't notarized — right-click (or Control-click) *Night Grave* → "Open", then "Open" again. Runs natively on Intel and Apple Silicon.
+- **macOS:** the app isn't notarized, so macOS blocks the first launch — see *Download & install instructions*. Runs natively on Intel and Apple Silicon.
 
 **Credits:** models — Kenney (CC0); animation — Quaternius, Universal Animation Library (CC0); font — Tiny5 (SIL Open Font License 1.1); made with Godot Engine. Full licenses are in THIRD_PARTY_LICENSES.txt next to the game.
 
@@ -64,6 +64,46 @@ A knight wakes in the ashes of a courtyard, by a fire with a sword driven into i
 **Первый запуск**
 
 - **Windows:** SmartScreen может предупредить о неподписанном приложении — «Подробнее» → «Выполнить в любом случае».
-- **macOS:** приложение не нотаризовано — правый клик (или Control-клик) по *Night Grave* → «Открыть», затем ещё раз «Открыть». Работает нативно на Intel и Apple Silicon.
+- **macOS:** приложение не нотаризовано, поэтому macOS блокирует первый запуск — см. инструкцию по установке. Работает нативно на Intel и Apple Silicon.
 
 **Авторы ресурсов:** модели — Kenney (CC0); анимации — Quaternius, Universal Animation Library (CC0); шрифт — Tiny5 (SIL Open Font License 1.1); сделано на Godot Engine. Полные лицензии — в THIRD_PARTY_LICENSES.txt рядом с игрой.
+
+## Download & install instructions (EN)
+
+**Windows (64-bit, Windows 10 or later)**
+1. Download the Windows zip and extract it anywhere.
+2. Run **NightGrave.exe**. Nothing to install: the whole game is inside the .exe.
+3. If SmartScreen says "Windows protected your PC", click **More info → Run anyway** (the game is not code-signed).
+
+**macOS (Apple Silicon: macOS 11+; Intel: macOS 10.13+)**
+1. Download the macOS zip and open it; drag **Night Grave.app** to Applications (or anywhere).
+2. Open it. The first time, macOS refuses because the app is not notarized:
+   - **macOS 15 Sequoia and later:** click **Done**, open **System Settings → Privacy & Security**, scroll down to Security, click **Open Anyway** next to "Night Grave", confirm with your password.
+   - **macOS 14 and earlier:** right-click (Control-click) the app → **Open** → **Open**.
+3. If macOS says the app "is damaged and can't be opened", run once in Terminal:
+   `xattr -dr com.apple.quarantine "/Applications/Night Grave.app"`
+   (adjust the path if you put it elsewhere), then open it again.
+
+The itch.io app installs and updates the game without any of these steps.
+
+**Saves and settings** are kept at `%APPDATA%\Night Grave` (Windows) and `~/Library/Application Support/Night Grave` (macOS); deleting the game folder does not remove them.
+
+## Download & install instructions (RU)
+
+**Windows (64-бит, Windows 10 и новее)**
+1. Скачай архив для Windows и распакуй в любую папку.
+2. Запусти **NightGrave.exe**. Устанавливать ничего не нужно: вся игра внутри .exe.
+3. Если SmartScreen пишет «Windows защитила ваш компьютер» — **Подробнее → Выполнить в любом случае** (у игры нет цифровой подписи).
+
+**macOS (Apple Silicon: macOS 11+; Intel: macOS 10.13+)**
+1. Скачай архив для macOS, открой его и перетащи **Night Grave.app** в «Программы» (или куда угодно).
+2. Открой игру. В первый раз macOS не даст её запустить — приложение не нотаризовано:
+   - **macOS 15 Sequoia и новее:** нажми **Готово**, открой **Системные настройки → Конфиденциальность и безопасность**, прокрути до раздела «Безопасность», нажми **Всё равно открыть** рядом с «Night Grave» и подтверди паролем.
+   - **macOS 14 и старше:** правый клик (Control-клик) по приложению → **Открыть** → **Открыть**.
+3. Если macOS пишет, что приложение «повреждено и не может быть открыто», выполни один раз в Терминале:
+   `xattr -dr com.apple.quarantine "/Applications/Night Grave.app"`
+   (поправь путь, если приложение лежит в другом месте) и открой снова.
+
+Через приложение itch.io игра ставится и обновляется без этих шагов.
+
+**Сохранения и настройки** лежат в `%APPDATA%\Night Grave` (Windows) и `~/Library/Application Support/Night Grave` (macOS); удаление папки с игрой их не стирает.
