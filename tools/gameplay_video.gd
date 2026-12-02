@@ -32,6 +32,8 @@ var _wait := 0
 var _string := 0
 var _roll_rest := 0
 var _ticks := 0
+## Extra height for the director's lenses (the barrows' headstones stand tall around a fight).
+var _lift := 0.0
 
 
 func _initialize() -> void:
@@ -56,9 +58,10 @@ func _run() -> void:
 					[&"spearman", Vector3(-11.5, 0, -87.0)], [&"hooker", Vector3(-4.5, 0, -88.0)], [&"husk", Vector3(-7.0, 0, -92.0)]],
 					[[7.0, &"orbit"], [6.0, &"side"], [8.0, &"low"]], 21.0)
 		"barrows":
+			_lift = 1.4
 			await _zone(BARROWS, "hammer", Vector3(16.0, 0, -50.0), [[&"ghoul", Vector3(16.0, 0, -56.0)],
 					[&"ghoul", Vector3(19.5, 0, -57.0)], [&"brute", Vector3(12.0, 0, -58.0)], [&"husk", Vector3(17.0, 0, -61.0)]],
-					[[7.0, &"high"], [7.0, &"side"], [7.0, &"game"]], 21.0)
+					[[7.0, &"high"], [7.0, &"side"], [7.0, &"orbit"]], 21.0)
 		"grown":
 			await _grown()
 		"double":
@@ -301,7 +304,7 @@ func _direct(delta: float) -> void:
 		_:
 			_orbit += delta * 0.32
 			want = focus + Vector3(cos(_orbit), 0, sin(_orbit)) * 6.0 + Vector3.UP * 1.3
-	want = _clear(focus, want)
+	want = _clear(focus, want + Vector3.UP * _lift)
 	var first := not _camera.current
 	_camera.global_position = want if first else _camera.global_position.lerp(want, clampf(delta * 2.2, 0.0, 1.0))
 	_camera.look_at(focus, Vector3.UP)
@@ -311,8 +314,12 @@ func _direct(delta: float) -> void:
 ## Pulls the lens in towards the focus until nothing solid stands between them.
 func _clear(focus: Vector3, at: Vector3) -> Vector3:
 	var space := _hero.get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(focus, at, 1)
-	query.exclude = [_hero.get_rid()]
+	var query := PhysicsRayQueryParameters3D.create(focus, at)
+	var skip: Array[RID] = [_hero.get_rid()]
+	for foe: Variant in _foes:
+		if is_instance_valid(foe):
+			skip.append((foe as CollisionObject3D).get_rid())
+	query.exclude = skip
 	var hit := space.intersect_ray(query)
 	if hit.is_empty():
 		return at
@@ -337,6 +344,9 @@ func _open(path: String) -> void:
 	var combat := _hero.get_node("Combat")
 	combat.max_health = 1000000.0
 	combat.health = 1000000.0
+	# The zones' own scenes hand the hero the first of every weapon; the court's prologue arms
+	# him from the meta. Either way: the episode's weapon, alone.
+	_hero.arm(load(Engine.get_meta(&"hero_weapon")))
 
 
 ## Full HD, drawn at that size (the game's settings size the window at start).

@@ -261,6 +261,8 @@ func _open(path: String) -> void:
 	var combat := _hero.get_node("Combat")
 	combat.max_health = 1000000.0
 	combat.health = 1000000.0
+	# The zones' own scenes hand the hero the first of every weapon: the shot's weapon, alone.
+	_hero.arm(load(Engine.get_meta(&"hero_weapon")))
 
 
 func _sturdy(foe: Node) -> void:
