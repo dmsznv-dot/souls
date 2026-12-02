@@ -34,6 +34,8 @@ var _roll_rest := 0
 var _ticks := 0
 ## Extra height for the director's lenses (the barrows' headstones stand tall around a fight).
 var _lift := 0.0
+## How far the orbiting lens circles (the Summit is a platform in the sky: no lens past its rim).
+var _radius := 6.0
 
 
 func _initialize() -> void:
@@ -184,7 +186,8 @@ func _double() -> void:
 	_hero.get_node("CameraRig").call(&"snap")
 	await _ticks_wait(30)
 	_foes = [double]
-	await _fight_for([[7.0, &"orbit"], [6.0, &"low"], [7.0, &"side"]], 20.0)
+	_radius = 4.2
+	await _fight_for([[7.0, &"orbit"], [6.0, &"low"], [7.0, &"game"]], 20.0)
 
 
 func _fight_for(shots: Array, seconds: float) -> void:
@@ -303,7 +306,7 @@ func _direct(delta: float) -> void:
 			want = hero - line * 4.2 + side * 1.1 + Vector3.UP * 2.1
 		_:
 			_orbit += delta * 0.32
-			want = focus + Vector3(cos(_orbit), 0, sin(_orbit)) * 6.0 + Vector3.UP * 1.3
+			want = focus + Vector3(cos(_orbit), 0, sin(_orbit)) * _radius + Vector3.UP * 1.3
 	want = _clear(focus, want + Vector3.UP * _lift)
 	var first := not _camera.current
 	_camera.global_position = want if first else _camera.global_position.lerp(want, clampf(delta * 2.2, 0.0, 1.0))
