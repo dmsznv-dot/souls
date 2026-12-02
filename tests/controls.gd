@@ -90,15 +90,15 @@ func _test_pause_and_rise() -> void:
 	_check(menu.open and paused and menu.shown_device == root.get_node("Pad").device, "Start opens the pause, on the layout of the pad in hand (%s)" % menu.shown_device)
 	menu.show_device(&"ps")
 	var keys: Array = menu.get("_keys")
-	_check(keys[7].text == "✕" and keys[6].text == "○" and keys[13].text == "△" and keys[12].text == "□" and keys[10].text == "Right stick < >",
+	_check(keys[7].text == "✕" and keys[6].text == "○" and keys[12].text == "△" and keys[11].text == "□" and keys[10].text == "Right stick < >",
 			"jump ✕, roll ○, flask △, interact □")
 	_check(not menu.get("_rise_button").visible, "alive, there is nothing to rise from")
 	_pad(JOY_BUTTON_LEFT_SHOULDER)
 	await _frames(3)
-	_check(menu.shown_device == &"xbox" and keys[7].text == "A" and keys[13].text == "Y", "LB turns from PlayStation to the Xbox layout")
+	_check(menu.shown_device == &"xbox" and keys[7].text == "A" and keys[12].text == "Y", "LB turns from PlayStation to the Xbox layout")
 	_pad(JOY_BUTTON_LEFT_SHOULDER)
 	await _frames(3)
-	_check(menu.shown_device == &"pc" and keys[13].text == "C" and keys[12].text == "E" and keys[10].text == "Wheel ↑ / ↓", "and again to the keyboard")
+	_check(menu.shown_device == &"pc" and keys[12].text == "C" and keys[11].text == "E" and keys[10].text == "Wheel ↑ / ↓", "and again to the keyboard")
 	_pad(JOY_BUTTON_START)
 	await _frames(3)
 	_check(not menu.open and not paused, "Start resumes")

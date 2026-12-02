@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://daurmvw3703lu"
 path.s3tc="res://.godot/imported/fence.png-22cf859d5d83a10b7c45c7fb5b88d482.s3tc.ctex"
+path.etc2="res://.godot/imported/fence.png-22cf859d5d83a10b7c45c7fb5b88d482.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/environment/retro-fantasy-kit/Textures/fence.png"
-dest_files=["res://.godot/imported/fence.png-22cf859d5d83a10b7c45c7fb5b88d482.s3tc.ctex"]
+dest_files=["res://.godot/imported/fence.png-22cf859d5d83a10b7c45c7fb5b88d482.s3tc.ctex", "res://.godot/imported/fence.png-22cf859d5d83a10b7c45c7fb5b88d482.etc2.ctex"]
 
 [params]
 

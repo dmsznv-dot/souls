@@ -7,8 +7,8 @@ extends Node3D
 ##
 ## Vsync is off for the run so the numbers show how much time a frame really takes (headroom),
 ## not the display's 16.7 ms. The hero cannot die; foes fight as usual. The report goes to the
-## console and to user://bench.txt (macOS: ~/Library/Application Support/Godot/app_userdata/
-## souls/bench.txt; Windows: %APPDATA%/Godot/app_userdata/souls/bench.txt).
+## console and to user://bench.txt (macOS: ~/Library/Application Support/Night Grave/bench.txt;
+## Windows: %APPDATA%\Night Grave\bench.txt).
 ##
 ## Stretches:
 ##   streaming   the forest and both zones build in the background while the hero waits in the court
@@ -46,7 +46,7 @@ func _run() -> void:
 	var combat := hero.get_node("Combat")
 	combat.max_health = 1e9
 	combat.health = 1e9
-	_say("Souls benchmark · %s · %s · %s · %d x %d · physics %d Hz" % [Time.get_datetime_string_from_system(), OS.get_name(),
+	_say("Night Grave benchmark · %s · %s · %s · %d x %d · physics %d Hz" % [Time.get_datetime_string_from_system(), OS.get_name(),
 			RenderingServer.get_video_adapter_name(), get_viewport().get_visible_rect().size.x,
 			get_viewport().get_visible_rect().size.y, Engine.physics_ticks_per_second])
 	# Streaming: the court is won, the gate opens and the forest builds behind it.

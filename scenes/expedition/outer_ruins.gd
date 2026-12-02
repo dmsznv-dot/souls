@@ -67,10 +67,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().reload_current_scene.call_deferred()
 
 
-func _visible_opponent() -> Node3D:
-	return nearest_opponent($Player, _area)
-
-
 ## Locked target if any, else the closest living enemy within 6.5 m.
 static func nearest_opponent(player: Node3D, area: Node3D) -> Node3D:
 	var marker: Marker3D = player.get_node("CameraRig").lock_target

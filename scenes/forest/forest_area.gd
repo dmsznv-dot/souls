@@ -60,8 +60,6 @@ const AMBUSHES := [
 const POSTS := [[&"watchman", 20]]
 const POST_KINDS := {&"watchman": ["res://scenes/expedition/enemies/watchman.tscn", "TORCH WATCHMAN"]}
 const LANTERN_SPACING := 15.0
-## A zone is built when the player is closer than x metres to its entry and freed beyond y.
-const ZONE_LOAD := Vector2(100.0, 150.0)
 const ZONE_FOES := ["res://scenes/expedition/enemies/spearman.tscn", "res://scenes/expedition/enemies/shieldbearer.tscn",
 		"res://scenes/expedition/enemies/husk.tscn", "res://scenes/expedition/enemies/ghoul.tscn",
 		"res://scenes/expedition/enemies/watchman.tscn", "res://scenes/expedition/enemies/hooker.tscn"]
@@ -904,10 +902,6 @@ func _near_fire() -> Node3D:
 func _double_busy(fire: Node3D) -> bool:
 	var double: Node = apathy if fire == _bonfire else (crossing.fear if crossing != null else null)
 	return double != null and is_instance_valid(double) and double.busy()
-
-
-func _apathy_busy() -> bool:
-	return _double_busy(_bonfire)
 
 
 ## As in Souls games: no rest while a hunting foe is close to the fire.

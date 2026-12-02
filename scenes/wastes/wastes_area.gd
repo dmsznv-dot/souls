@@ -41,6 +41,8 @@ const TITLES := [
 	["", 14],
 	["Models", 16], ["Kenney  ·  Retro Fantasy, Furniture, Graveyard and Castle kits (CC0)", 20],
 	["", 14],
+	["Font", 16], ["Tiny5  ·  The Tiny5 Project Authors (SIL Open Font License 1.1)", 20],
+	["", 14],
 	["Sound and music", 16], ["Synthesized in code", 20],
 	["", 14],
 	["Made with", 16], ["Godot Engine", 20],

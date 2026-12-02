@@ -110,24 +110,6 @@ func _husk(size: float) -> Node3D:
 	return rig
 
 
-## Swollen flesh where a body grows out of another, with an open wound.
-func _flesh(joint: Node3D, at: Vector3, size: float) -> void:
-	var material := Props.vertex_material(0.9)
-	_materials.append(material)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(at.x * 100.0) + 7
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	Props.blob(tool, at, 0.09 * size / 0.7, Vector3(1.2, 0.8, 1.0), SKIN, SKIN.darkened(0.35), rng)
-	Props.blob(tool, at + Vector3(0.02, 0.03, -0.05) * size, 0.045 * size / 0.7, Vector3(1.4, 0.5, 0.6), WOUND, WOUND.darkened(0.4), rng)
-	tool.generate_normals()
-	var view := MeshInstance3D.new()
-	view.name = "Flesh"
-	view.mesh = tool.commit()
-	view.material_override = material
-	joint.add_child(view)
-
-
 ## Called every physics step by the body controller.
 func apply_motion(clip: StringName, phase: float, local_motion: Vector2, delta: float) -> void:
 	if core == null:

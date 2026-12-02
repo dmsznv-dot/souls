@@ -4,7 +4,7 @@ extends CanvasLayer
 ## the render time, the physics steps it ran and the display refresh rate.
 ##
 ## F4 shows the overlay. The log is user://hitches.log
-## (macOS: ~/Library/Application Support/Godot/app_userdata/souls/hitches.log).
+## (Windows: %APPDATA%\Night Grave\hitches.log; macOS: ~/Library/Application Support/Night Grave/hitches.log).
 
 const LOG_PATH := "user://hitches.log"
 const WINDOW := 120
@@ -43,7 +43,7 @@ func _ready() -> void:
 	if not OS.has_feature("headless") and DisplayServer.get_name() != "headless":
 		_log = FileAccess.open(LOG_PATH, FileAccess.WRITE)
 		if _log != null:
-			_log.store_line("# Souls hitch log · %s · %s · %s · refresh %.0f Hz · physics %d Hz · interpolation %s" % [
+			_log.store_line("# Night Grave hitch log · %s · %s · %s · refresh %.0f Hz · physics %d Hz · interpolation %s" % [
 				Time.get_datetime_string_from_system(), OS.get_name(), RenderingServer.get_video_adapter_name(),
 				DisplayServer.screen_get_refresh_rate(), Engine.physics_ticks_per_second,
 				ProjectSettings.get_setting("physics/common/physics_interpolation", false)])
@@ -64,7 +64,8 @@ func sample_pose(total_usec: int, ik_usec: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F4:
+	# A developer's view: in the editor and debug builds only, not in a release.
+	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F4:
 		_label.visible = not _label.visible
 		pose_sampling = _label.visible or _profile_requested
 

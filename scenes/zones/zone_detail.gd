@@ -416,27 +416,6 @@ func pillar(at: Vector3, height: float, radius: float, color: Color, roots: Colo
 		chain(opaque, p, 0.09, 0.05, roots)
 
 
-## A stone coffin with a cracked lid.
-func sarcophagus(at: Vector3, yaw: float, color: Color) -> void:
-	var basis := Basis(Vector3.UP, yaw)
-	block(opaque, at + basis * Vector3(0, 0.4, 0), Vector3(0.9, 0.8, 2.1), color, basis)
-	block(opaque, at + basis * Vector3(0, 0.86, -0.45), Vector3(1.0, 0.12, 1.1), color.lightened(0.08), basis * Basis(Vector3.RIGHT, 0.04))
-	block(opaque, at + basis * Vector3(0.05, 0.84, 0.6), Vector3(0.98, 0.12, 0.95), color.lightened(0.05), basis * Basis(Vector3.FORWARD, 0.08))
-
-
-## A chain hanging from a point: links turned a quarter to each other, a hook at the end.
-func iron_chain(from: Vector3, length: float, color: Color) -> void:
-	var links := int(length / 0.14)
-	for i in links:
-		var at := from - Vector3(0, 0.07 + i * 0.14, 0)
-		var turn := Basis(Vector3.UP, PI * 0.5 * (i % 2))
-		block(opaque, at + turn * Vector3(0.035, 0, 0), Vector3(0.02, 0.17, 0.02), color, turn)
-		block(opaque, at + turn * Vector3(-0.035, 0, 0), Vector3(0.02, 0.17, 0.02), color, turn)
-	var end := from - Vector3(0, links * 0.14, 0)
-	rod(opaque, end, end + Vector3(0.08, -0.16, 0), 0.025, 0.02, color, 4)
-	rod(opaque, end + Vector3(0.08, -0.16, 0), end + Vector3(0.0, -0.24, 0), 0.02, 0.015, color, 4)
-
-
 ## A stone flag floor over a rectangle: slabs a finger proud, a few missing or cracked.
 func flagstones(center: Vector3, half: Vector2, slab: Vector2, color: Color, skip: float = 0.1) -> void:
 	var x := -half.x
@@ -549,28 +528,3 @@ static func dust(at: Vector3, extents: Vector3, amount: int) -> CPUParticles3D:
 	return air
 
 
-## A cold shaft of light: an open cone, additive and faint, brightest at the top.
-static func light_shaft(top: Vector3, bottom: Vector3, r_top: float, r_bottom: float, color: Color) -> MeshInstance3D:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sides := 12
-	for i in sides:
-		var a0 := TAU * i / sides
-		var a1 := TAU * (i + 1) / sides
-		var p0 := bottom + Vector3(cos(a0), 0, sin(a0)) * r_bottom
-		var p1 := bottom + Vector3(cos(a1), 0, sin(a1)) * r_bottom
-		var q0 := top + Vector3(cos(a0), 0, sin(a0)) * r_top
-		var q1 := top + Vector3(cos(a1), 0, sin(a1)) * r_top
-		Props._quad(tool, p0, p1, q1, q0, Color(color, 0.0), color)
-	var view := MeshInstance3D.new()
-	view.name = "LightShaft"
-	view.mesh = tool.commit()
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.vertex_color_use_as_albedo = true
-	view.material_override = material
-	view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return view

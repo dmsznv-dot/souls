@@ -47,18 +47,6 @@ static func lookup(foe: Node, move_id: StringName) -> Dictionary:
 	return {}
 
 
-static func all_entries() -> Dictionary:
-	ensure_loaded()
-	return _data
-
-
-static func working_range(foe: Node, entry: Dictionary, attack: DuelAttack) -> Vector2:
-	var cal := lookup(foe, entry.id)
-	if not cal.is_empty() and float(cal.get("work_max", 0.0)) > 0.0:
-		return Vector2(float(cal["work_min"]), float(cal["work_max"]))
-	return entry.range
-
-
 static func first_contact_time(foe: Node, entry: Dictionary, attack: DuelAttack) -> float:
 	var cal := lookup(foe, entry.id)
 	if not cal.is_empty() and float(cal.get("first_contact_s", 0.0)) > 0.0:

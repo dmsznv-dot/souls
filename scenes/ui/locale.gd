@@ -109,7 +109,6 @@ const RU := {
 	"Switch target": "Сменить цель",
 	"Wheel ↑ / ↓": "Колесо ↑ / ↓",
 	"Right stick < >": "Правый стик < >",
-	"Switch weapon": "Сменить оружие",
 	"Interact": "Взаимодействие",
 	"Flask": "Фляга",
 	"Rise after death": "Восстать после смерти",
@@ -127,6 +126,7 @@ const RU := {
 	"Resume": "Продолжить",
 	"Main menu": "Главное меню",
 	"H interface  ·  G god mode  ·  Enter / Esc resume": "H интерфейс  ·  G бессмертие  ·  Enter / Esc продолжить",
+	"H interface  ·  Enter / Esc resume": "H интерфейс  ·  Enter / Esc продолжить",
 }
 
 ## Russian -> English.

@@ -78,7 +78,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if (event.is_action_pressed(&"restart_duel") or event.is_action_pressed(&"rise")) and fallen:
 		rise()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"combat_debug"):
+	elif OS.is_debug_build() and event.is_action_pressed(&"combat_debug"):
 		_debug.visible = not _debug.visible
 
 

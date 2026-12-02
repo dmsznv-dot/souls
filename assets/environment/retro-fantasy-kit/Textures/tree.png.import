@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://gaa66ebupou4"
 path.s3tc="res://.godot/imported/tree.png-217c933a83e52b8e3e1e29c6b9c96099.s3tc.ctex"
+path.etc2="res://.godot/imported/tree.png-217c933a83e52b8e3e1e29c6b9c96099.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/environment/retro-fantasy-kit/Textures/tree.png"
-dest_files=["res://.godot/imported/tree.png-217c933a83e52b8e3e1e29c6b9c96099.s3tc.ctex"]
+dest_files=["res://.godot/imported/tree.png-217c933a83e52b8e3e1e29c6b9c96099.s3tc.ctex", "res://.godot/imported/tree.png-217c933a83e52b8e3e1e29c6b9c96099.etc2.ctex"]
 
 [params]
 

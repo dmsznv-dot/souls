@@ -21,7 +21,7 @@ compiled during the stretch, then the slowest frames with what was marked in the
 `user://hitches.log` (F4 shows the overlay).
 
 First-run shader compilation only shows with empty caches: delete `user://shader_cache`
-(macOS: `~/Library/Application Support/Godot/app_userdata/souls/shader_cache`) and, if possible,
+(macOS: `~/Library/Application Support/Night Grave/shader_cache`) and, if possible,
 the driver's own shader cache.
 
 ## NPC comparison

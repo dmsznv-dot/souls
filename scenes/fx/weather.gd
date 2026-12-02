@@ -107,7 +107,8 @@ func set_preset(name: StringName) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F7:
+	# Cycling the wind is for testing: in the editor and debug builds only.
+	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F7:
 		wind_override = (wind_override + 1) % 3
 
 

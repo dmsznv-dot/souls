@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Night Grave"
 config/use_custom_user_dir=true
-config/custom_user_dir_name="souls"
+config/custom_user_dir_name="Night Grave"
 config/version="0.5.0"
 run/main_scene="res://scenes/menu/title.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
@@ -216,6 +216,7 @@ common/physics_interpolation=true
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 

@@ -1,12 +1,8 @@
-# Souls
+# Night Grave
 
-Souls is an early-stage 3D soulslike prototype built in Godot 4.7.2 with GDScript. The visual direction draws on low-poly PS1 and Nintendo 64 games. The combat design focuses on responsive movement, readable enemy attacks, and boss fights that reward learning their patterns.
+Night Grave is a 3D soulslike built in Godot 4.7.2 with GDScript, for Windows and macOS. The look draws on low-poly PS1 and Nintendo 64 games under a retro filter; the fights are about responsive movement, readable enemy attacks and bosses that reward learning their patterns. A dead soldier walks a road at night while the parts of himself he left behind — Anxiety, Apathy, Fear — sit by the fires and try to talk him out of going on ([story](docs/story.md)).
 
-## First playable milestone
-
-One test arena, one weapon, and one boss. The prototype will test lock-on camera behavior, dodge input buffering, stamina, and attack timing. The first boss will use distinct windups and punish windows so players can learn when to dodge, reposition, or counterattack.
-
-Souls 0.8 opens in the Ash Court against the Ash Gatekeeper. He reads your distance and his phase, never repeats a move back to back and mixes cuts, a three-blow string, a delayed overhead that punishes early rolls, a charging thrust after a backstep and a leaping slam with a landing shockwave; below half health he adds a full spin and a fan of ash bolts. Defeat him, approach the gate and press **E** or **A**: the seal burns away and a short bridge leads straight into the Outer Ruins. Nothing loads; the ruins stream in during the boss fight. Seven foes of five kinds hold the road to the shrine: the spearman and shieldbearer, slow ash husks and a bone sentry, and by the eclipse ring only a fast cinder crawler that pounces and backs off and the ashbound brute, whose slam shakes the ground. If you fall in the ruins, **T**, **A** or **✕** raises you at their entrance with the foes restored, and the Gatekeeper stays defeated.
+The game opens in the Ash Court against the Ash Gatekeeper. He reads your distance and his phase, never repeats a move back to back and mixes cuts, a three-blow string, a delayed overhead that punishes early rolls, a charging thrust after a backstep and a leaping slam with a landing shockwave; below half health he adds a full spin and a fan of ash bolts. Defeat him, approach the gate and press **E** or **A**: the seal burns away and a short bridge leads straight into the Outer Ruins. Nothing loads; the ruins stream in during the boss fight. Seven foes of five kinds hold the road to the shrine: the spearman and shieldbearer, slow ash husks and a bone sentry, and by the eclipse ring only a fast cinder crawler that pounces and backs off and the ashbound brute, whose slam shakes the ground. If you fall in the ruins, **T**, **A** or **✕** raises you at their entrance with the foes restored, and the Gatekeeper stays defeated.
 
 The ruins are the training ground. When the last foe falls, the eclipse ring above the shrine burns open from its centre in ember cells, like the court's seal, onto a violet vortex. Stand at the shrine's foot and press **E** or **A** to step through into the **Thornwood**, a moonlit forest that was built in the background while you fought, so there is no load. A dirt road winds about two hundred metres through firs, old oaks and dead snags, lit by lanterns on posts and staked torches: warm islands of firelight against cold blue moonlight. Hollow woodsmen, thorn crawlers and a bramble brute wait hidden in the trees and leap out onto the road as you pass. At the end of the road a bonfire smoulders in a clearing, a spear driven through its ashes. Press **E** or **A** there to kindle it and rest: you are restored, you rise there after a death, and the forest's foes return to their hiding places. You cannot rest while a hunting foe is near the fire. The forest can also be played alone from `scenes/forest/forest.tscn`.
 
@@ -31,7 +27,7 @@ The controller test arena and the shorter training duel are available in `scenes
 1. Install the standard Godot 4.7.2 editor.
 2. Keep the complete project in one folder. If you downloaded the ZIP, extract it and use the `Souls` folder inside it.
 3. In the Godot Project Manager, choose **Import** and select `project.godot` inside that folder, next to `scenes/`. Godot treats the folder containing `project.godot` as the project root and scans it for assets.
-4. Press **F5** to start the expedition. Its entry scene is `scenes/expedition/boss_court.tscn`.
+4. Press **F5** to start the game. It opens on the title (`scenes/menu/title.tscn`); **Wake** begins the run in the Ash Court (`scenes/expedition/boss_court.tscn`).
 
 | Action | Keyboard and mouse | Xbox controller | PlayStation controller |
 | --- | --- | --- | --- |
@@ -46,13 +42,12 @@ The controller test arena and the shorter training duel are available in `scenes
 | Roll | Space | B | ○ |
 | Jump | F | A | ✕ |
 | Sprint | Hold Shift | Press L3 (runs until the stick is let go, or press again) | Press L3 |
-| Switch weapon | Tab | D-pad right | D-pad right |
 | Interact (gates, bonfires, seats) | E | X | □ |
 | Drink from the flask | C | Y | △ |
 | Rise after a death | T | A | ✕ |
 | Pause and controls | Enter or Esc | Menu | Options |
 
-Press **Enter** or **Esc** (Menu / Options on a pad) for the pause menu. Beside it the controls are listed for the keyboard, an Xbox pad and a PlayStation pad, opened on the device you last touched; **LB / RB** or **Q / E** switch between them. On-screen prompts name the buttons of the device in use (the PlayStation shapes are drawn into the Tiny5 font). After a death the menu opens on **Rise**, and the death screen takes T, A or ✕. The menu also hides the whole interface for clean screenshots and turns on god mode (**H** and **G** while it is open). The flask heals 45 % of the hero's health over a short, slow draught that a blow can spill; it holds one draught, one more for each bonfire kindled, and fills at every rest and every rise. Its square sits bottom left with the draughts left, and the button that drinks beside it. Left-click the game window to capture it again. **F3** toggles the retro presentation. **F4** shows frame timing; any hitch is also written with the gameplay events of that frame to `user://hitches.log` (on macOS: `~/Library/Application Support/Godot/app_userdata/souls/hitches.log`). Physics interpolation is on, so movement stays smooth on 120 Hz displays.
+Press **Enter** or **Esc** (Menu / Options on a pad) for the pause menu. Beside it the controls are listed for the keyboard, an Xbox pad and a PlayStation pad, opened on the device you last touched; **LB / RB** or **Q / E** switch between them. On-screen prompts name the buttons of the device in use (the PlayStation shapes are drawn into the Tiny5 font). After a death the menu opens on **Rise**, and the death screen takes T, A or ✕. The menu also hides the whole interface for clean screenshots (**H** while it is open); in the editor and debug builds it also turns on god mode (**G**), and **F2** (attack arcs), **F4** (frame timing) and **F7** (wind) work there too — a release build has none of these. The flask heals 45 % of the hero's health over a short, slow draught that a blow can spill; it holds one draught, one more for each bonfire kindled, and fills at every rest and every rise. Its square sits bottom left with the draughts left, and the button that drinks beside it. Left-click the game window to capture it again. **F3** toggles the retro presentation. **F4** shows frame timing; any hitch is also written with the gameplay events of that frame to `user://hitches.log` (Windows: `%APPDATA%\Night Grave\hitches.log`, macOS: `~/Library/Application Support/Night Grave/hitches.log`). Physics interpolation is on, so movement stays smooth on 120 Hz displays.
 
 Heavy attacks deal more posture damage. A frontal parry interrupts a melee attack and makes the first follow-up strike hit harder. The shieldbearer opens up during an attack. Cover can intercept a thrower's visible bolts. Press **F2** in the Ash Court to inspect attack arcs, phases, and queued input.
 
@@ -112,4 +107,26 @@ targets in [the movement and combat decisions log](docs/movement-and-combat.md).
 
 The courtyard, duelist and skeleton meshes, weapons, sounds and music were created for this project. [Motion sources](docs/motion-sources.md) describes the retargeted Quaternius clips. [Third-party assets](THIRD_PARTY.md) lists the Kenney models and their license. Development skills and their license are in `.agents/skills/`.
 
-The project uses the Compatibility renderer to support early browser testing for a possible itch.io release.
+The project uses the Compatibility renderer (OpenGL 3.3; ANGLE on Windows where the driver needs it).
+
+## Build and publish
+
+Releases are for **Windows** (x86_64) and **macOS** (universal: Intel and Apple Silicon) only. `export_presets.cfg` holds both presets; tests, tools, docs, the press frames and the editor's git plugin stay out of the build. With the 4.7.2 export templates installed, one command builds both folders butler pushes:
+
+```sh
+tools/build_release.sh /path/to/godot
+```
+
+`build/windows/` holds `NightGrave.exe` (the game packed inside) and `build/osx/` holds `Night Grave.app`; each also gets `THIRD_PARTY_LICENSES.txt` (`tools/licenses.gd`: Godot's MIT license and its libraries' notices as the engine reports them, the game's assets, the Tiny5 font's OFL and the CC0 text), which the engine's and the font's licenses ask to travel with the binaries. The `.app` is signed ad hoc (Apple Silicon will not start an unsigned app) but not notarized, so on first launch macOS asks the player to open it from the context menu (or System Settings → Privacy & Security → Open Anyway); notarizing needs an Apple Developer account. Windows SmartScreen may likewise warn about an unsigned `.exe`.
+
+To itch.io with butler, one channel per platform (the channel names set the platform tags):
+
+```sh
+butler push build/windows <user>/night-grave:windows --userversion 0.5.0
+```
+
+```sh
+butler push build/osx <user>/night-grave:osx --userversion 0.5.0
+```
+
+`butler validate <folder> --platform windows` (or `osx`) checks offline that itch will launch the build. Store-page frames are in `press/` (1920 x 1080, from `tools/press_shots.gd`).

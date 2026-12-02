@@ -516,11 +516,6 @@ func poise_limit() -> float:
 	return poise if poise > 0.0 else 28.0 / maxf(flinch_scale, 0.1)
 
 
-## Defenceless states: a dazed or fallen body cannot block, roll or strike back.
-func is_reeling() -> bool:
-	return action in [&"dazed", &"knockdown", &"stagger"]
-
-
 func receive_attack(attacker: Node, incoming: AttackData, shot_source_direction: Vector3 = Vector3.ZERO, power_scale: float = 1.0, poise_scale: float = 1.0) -> bool:
 	if action == &"dead" or is_invulnerable():
 		return false

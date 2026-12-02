@@ -1164,10 +1164,6 @@ func contact_source() -> StringName:
 	return &"claws" if weapon != null and weapon.form == SoulsWeapon.Form.CLAW else &"weapon"
 
 
-## Leans the upper body into acceleration. x = sideways, y = forward.
-func set_lean(value: Vector2) -> void:
-	lean = value
-
 ## Feeds the body's real velocity once per physics step. Acceleration in the facing frame tips
 ## the chest: forward into a sprint, back against a hard stop, sideways into a turn.
 func track_velocity(velocity: Vector3, delta: float, busy: bool) -> void:
@@ -1894,7 +1890,6 @@ func _update_look(delta: float) -> void:
 ## heel-first lift arc. Leg IK runs AFTER all pelvis-moving layers with a stable forward knee
 ## pole and soft extension limit, so planted feet never drift after IK.
 
-const PLANT_RELEASE_TICKS := 5.0
 ## Sole heights (rig floor = 0) used as ground reachability confirmation alongside contact phase.
 const PLANT_DOWN := 0.045
 const PLANT_UP := 0.075

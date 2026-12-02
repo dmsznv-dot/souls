@@ -25,7 +25,6 @@ const CONTROLS := [
 	["Sprint", "Shift (hold)", "L3 (press)", "L3 (press)"],
 	["Lock on", "MMB", "R3", "R3"],
 	["Switch target", "Wheel ↑ / ↓", "Right stick < >", "Right stick < >"],
-	["Switch weapon", "Tab", "D-pad →", "D-pad →"],
 	["Interact", "E", "X", "□"],
 	["Flask", "C", "Y", "△"],
 	["Rise after death", "T", "A", "✕"],
@@ -104,7 +103,8 @@ func _build() -> void:
 	_resume_button = _button(column, func() -> void: close())
 	_title_button = _button(column, func() -> void: to_title())
 	var hint := Label.new()
-	hint.text = "H interface  ·  G god mode  ·  Enter / Esc resume"
+	# God mode is a developer's switch: shown in the editor and debug builds, not in a release.
+	hint.text = "H interface  ·  G god mode  ·  Enter / Esc resume" if OS.is_debug_build() else "H interface  ·  Enter / Esc resume"
 	_build_controls(sides)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override(&"font_size", 13)
@@ -189,6 +189,7 @@ func _refresh() -> void:
 		return
 	_hud_button.text = "Interface:  hidden" if hud_hidden else "Interface:  shown"
 	_god_button.text = "God mode:  on" if god_mode else "God mode:  off"
+	_god_button.visible = OS.is_debug_build()
 	_rise_button.text = "Rise"
 	_rise_button.visible = open and hero_fallen()
 	_resume_button.text = "Resume"
@@ -211,7 +212,7 @@ func _input(event: InputEvent) -> void:
 			return
 		elif open and key == KEY_H:
 			set_hud_hidden(not hud_hidden)
-		elif open and key == KEY_G:
+		elif open and key == KEY_G and OS.is_debug_build():
 			set_god_mode(not god_mode)
 		elif open and key in [KEY_Q, KEY_E]:
 			_step_device(-1 if key == KEY_Q else 1)

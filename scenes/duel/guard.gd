@@ -150,8 +150,6 @@ const FOE_LUNGE := 1.4
 const FOE_WINDUP := 0.9
 const FOE_REST := 0.8
 const BOSS_DAMAGE := 1.25
-## The double's phases begin below these shares of its health; its blows in the last.
-const DOUBLE_PHASES := Vector2(0.66, 0.33)
 const DOUBLE_LAST_DAMAGE := 1.6
 const LEAD_MAX := 0.45
 var _post: Vector3

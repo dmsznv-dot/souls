@@ -2,3 +2,6 @@
 .godot/
 /android/
 __pycache__/
+
+# Export output
+/build/

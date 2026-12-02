@@ -88,7 +88,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif (event.is_action_pressed(&"restart_duel") or (event.is_action_pressed(&"rise") and outcome == &"defeat")) and not _reset_requested:
 		_reset_requested = true
 		get_tree().reload_current_scene.call_deferred()
-	elif event.is_action_pressed(&"combat_debug"):
+	elif OS.is_debug_build() and event.is_action_pressed(&"combat_debug"):
 		_debug_enabled = not _debug_enabled
 		_debug.visible = _debug_enabled
 		_hero_arc.visible = _debug_enabled

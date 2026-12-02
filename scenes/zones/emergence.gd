@@ -10,7 +10,6 @@ extends Node3D
 ## are fully up, and then hold their first blow for a moment. Which points are spent is kept
 ## outside the zone (state), so unloading and loading it again within an attempt keeps them.
 
-const DUST := Color(0.32, 0.27, 0.22)
 
 enum State { DORMANT, WARNING, EMERGING, ACTIVE, SPENT }
 
@@ -34,7 +33,6 @@ var groups: Dictionary = {}
 ## Why a point did not rise, newest last (diagnostics and tests).
 var log: Array[String] = []
 var _rng := RandomNumberGenerator.new()
-var _queue: Array = []
 var _clock := 0.0
 
 
