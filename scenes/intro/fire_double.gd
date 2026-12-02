@@ -35,6 +35,10 @@ var bones: Array[RigidBody3D] = []
 var speaker: StringName
 var lines: Array = []
 var spoken_meta: StringName
+## What it says if the hero comes before he is meant to (ready() not yet true): it says only this,
+## stays sitting and can be spoken to again; the full talk waits until ready() holds.
+var early_lines: Array = []
+var ready_check: Callable
 var _rig: Node3D
 var _seat: StaticBody3D
 var _fire: Vector3
@@ -137,7 +141,7 @@ func can_sit() -> bool:
 
 ## Whether this has the interact button near the fire just now (the bonfire's own rest waits).
 func busy() -> bool:
-	return can_talk() or can_sit() or phase == &"talk" or watch.seated
+	return can_talk() or can_sit() or phase in [&"talk", &"early"] or watch.seated
 
 
 func _physics_process(delta: float) -> void:
@@ -162,9 +166,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		sit()
 
 
-## It talks, unanswered, line by line; then it comes apart.
+## It talks, unanswered, line by line; then it comes apart. Come too early, it says its early
+## words and stays.
 func talk() -> void:
 	if phase != &"waiting":
+		return
+	if not early_lines.is_empty() and ready_check.is_valid() and not ready_check.call():
+		await _say_early()
 		return
 	phase = &"talk"
 	if is_instance_valid(_talk_prompt):
@@ -183,6 +191,18 @@ func talk() -> void:
 	hero.set("can_fight", true)
 	phase = &"done"
 	talked.emit()
+
+
+func _say_early() -> void:
+	phase = &"early"
+	if is_instance_valid(_talk_prompt):
+		_talk_prompt.visible = false
+	hero.set("can_fight", false)
+	for line: Array in early_lines:
+		await speech.say(speaker, line[0], String(line[1]), 2.4)
+		await get_tree().create_timer(LINE_GAP, false).timeout
+	hero.set("can_fight", true)
+	phase = &"waiting"
 
 
 func sit() -> void:

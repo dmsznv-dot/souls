@@ -71,6 +71,21 @@ func _test_crossing() -> void:
 	player.global_position = fear.seat_position() + to_fire.normalized() * 1.1 + Vector3.UP * 0.1
 	await _ticks(4)
 	_check(fear.can_talk() and fear.busy(), "beside it, Fear can be spoken to (the fire's rest waits)")
+	# Before the Grown-Together has fallen: one line, and it stays.
+	area.progress.erase("boss_done")
+	var early: Array[String] = []
+	fear.talk()
+	var early_deadline := Time.get_ticks_msec() + 30000
+	while Time.get_ticks_msec() < early_deadline and fear.phase != &"waiting":
+		await process_frame
+		var said: String = fear.speech.shown_text()
+		if said != "" and (early.is_empty() or early[-1] != said):
+			early.append(said)
+	await _ticks(10)
+	_check(early.size() == 1 and early[0].begins_with("Если ты уж решил идти до конца") and fear.phase == &"waiting"
+			and is_instance_valid(fear.get("_rig")) and fear.can_talk(),
+			"come before the hamlet's boss falls, Fear says it is not finished yet and stays (%s)" % [early])
+	area.progress["boss_done"] = true
 	var frights := [0]
 	fear.speech.fright.connect(func() -> void: frights[0] += 1)
 	var heard: Array[String] = []

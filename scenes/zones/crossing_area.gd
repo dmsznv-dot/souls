@@ -28,6 +28,10 @@ const FEAR_LINES := [
 	[&"scared", "Может, останешься и просто посидишь тут?"],
 	[&"scared", "Тут так тихо и спокойно..."],
 ]
+## What Fear says to a hero who comes by before the Grown-Together has fallen: then it waits.
+const FEAR_EARLY := [
+	[&"scared", "Если ты уж решил идти до конца, то ты ещё кое-что не закончил."],
+]
 
 const WATER_Y := -3.35
 const DECK_Y := -3.0
@@ -146,6 +150,8 @@ func _fire_and_fear() -> void:
 	_content.add_child(fear)
 	fear.setup(get_tree().current_scene if is_inside_tree() else self, player, to_global(FIRE), to_global(FEAR_SEAT),
 			&"fear", &"fear", FEAR_LINES, &"fear_spoken")
+	fear.early_lines = FEAR_EARLY
+	fear.ready_check = func() -> bool: return progress.get("boss_done", false)
 	lamp(Vector3(4.0, DECK_Y + 1.9, -50.2), 2.6, 6.0, Color(1.0, 0.7, 0.4), &"lantern", "HutLamp")
 
 
