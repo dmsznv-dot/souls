@@ -170,6 +170,8 @@ const EN := {
 	"Настройки": "Settings",
 	"Выход": "Quit",
 	"Назад": "Back",
+	"Применить": "Apply",
+	"Во вкладке редактора размер задаёт Godot": "In the editor's Game tab Godot sizes the game",
 	"Разрешение": "Resolution",
 	"Режим окна": "Window mode",
 	"Оконный": "Windowed",

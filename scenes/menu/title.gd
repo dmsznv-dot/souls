@@ -275,10 +275,27 @@ func _show_settings() -> void:
 			elif event.is_action_pressed(&"ui_right"):
 				_step(key, 1)
 				button.accept_event())
-	var back := _button("Назад", 16, _show_main)
+		if key in settings.DEFERRED:
+			# Right under its row while a new choice waits: Apply (or why it cannot be applied).
+			var apply := _button("", 16, func() -> void:
+				settings.confirm(key)
+				_refresh()
+				button.grab_focus())
+			apply.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			apply.set_meta(&"apply_for", key)
+			apply.visible = false
+	var back := _button("Назад", 16, _leave_settings)
 	back.set_meta(&"back", true)
 	_refresh()
 	buttons[0].grab_focus.call_deferred()
+
+
+## Back to the main page; a resolution not applied goes back to the one in force.
+func _leave_settings() -> void:
+	var settings := get_node_or_null(^"/root/Settings")
+	if settings != null:
+		settings.discard()
+	_show_main()
 
 
 func _step(key: StringName, by: int) -> void:
@@ -294,6 +311,13 @@ func _refresh() -> void:
 	if settings == null or page != &"settings":
 		return
 	for button in buttons:
+		if button.has_meta(&"apply_for"):
+			var target: StringName = button.get_meta(&"apply_for")
+			var why: String = settings.blocked(target)
+			button.visible = settings.is_pending(target)
+			button.disabled = why != ""
+			button.text = "      " + (tr(why) if why != "" else "> " + tr("Применить"))
+			continue
 		if not button.has_meta(&"key"):
 			continue
 		var key: StringName = button.get_meta(&"key")
@@ -305,7 +329,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _leaving:
 		return
 	if event.is_action_pressed(&"ui_cancel") and page == &"settings":
-		_show_main()
+		_leave_settings()
 		get_viewport().set_input_as_handled()
 
 

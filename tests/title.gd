@@ -44,7 +44,8 @@ func _run() -> void:
 	buttons[1].emit_signal(&"pressed")
 	await _frames(3)
 	buttons = title.get("buttons")
-	_check(title.page == &"settings" and buttons.size() == settings.OPTIONS.size() + 1 and not logo.visible,
+	# One row per option, Back, and the Apply buttons of options that wait for one.
+	_check(title.page == &"settings" and buttons.size() == settings.OPTIONS.size() + settings.DEFERRED.size() + 1 and not logo.visible,
 			"Settings: one row per option and Back (%d)" % buttons.size())
 	var language_row: Button = buttons[0]
 	language_row.grab_focus()
@@ -78,6 +79,36 @@ func _run() -> void:
 	settings.apply(&"pixels")
 	var lines: float = root.get_node("RetroFX").get("_material").get_shader_parameter(&"virtual_lines")
 	_check(is_equal_approx(lines, 180.0), "pixelation reaches the retro filter (%.0f lines)" % lines)
+	# The resolution waits for Apply: stepping it shows the button under its row and changes
+	# nothing yet; Apply puts it in force and keeps it; leaving without Apply goes back.
+	var resolution_row: Button = null
+	var apply_button: Button = null
+	for b: Button in title.get("buttons"):
+		if b.get_meta(&"key", &"") == &"resolution":
+			resolution_row = b
+		if b.get_meta(&"apply_for", &"") == &"resolution":
+			apply_button = b
+	var in_force: int = settings.applied[&"resolution"]
+	_check(resolution_row != null and apply_button != null and not apply_button.visible, "no Apply while the resolution is the one in force")
+	title.call(&"_step", &"resolution", 1)
+	await _frames(2)
+	_check(apply_button.visible and not apply_button.disabled and settings.is_pending(&"resolution")
+			and settings.applied[&"resolution"] == in_force, "a new resolution shows Apply under its row and waits")
+	apply_button.pressed.emit()
+	await _frames(2)
+	var kept_file := ConfigFile.new()
+	kept_file.load(settings.PATH)
+	_check(not settings.is_pending(&"resolution") and settings.applied[&"resolution"] == settings.choice[&"resolution"]
+			and int(kept_file.get_value("settings", "resolution", -1)) == settings.choice[&"resolution"] and not apply_button.visible,
+			"Apply puts it in force and keeps it")
+	var now_in_force: int = settings.applied[&"resolution"]
+	title.call(&"_step", &"resolution", 1)
+	title.call(&"_leave_settings")
+	await _frames(2)
+	_check(settings.choice[&"resolution"] == now_in_force and not settings.is_pending(&"resolution"),
+			"leaving the page without Apply goes back to the resolution in force")
+	title.call(&"_show_settings")
+	await _frames(2)
 	# Back with Esc.
 	_press(KEY_ESCAPE, true)
 	await _frames(3)
@@ -96,6 +127,7 @@ func _run() -> void:
 			await process_frame
 	# Leave the player's own settings as they were.
 	settings.choice = kept
+	settings.applied[&"resolution"] = kept[&"resolution"]
 	settings.apply_all()
 	settings.save()
 	print("Title: %d/%d checks passed." % [_checks - _failures, _checks])
