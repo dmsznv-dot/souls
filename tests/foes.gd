@@ -110,7 +110,17 @@ func _test_boss() -> void:
 
 	await _ticks(40)
 	var bolts_before := current_scene.get_children().size()
-	boss.get_node("Combat").start_attack(boss._boss_moves[&"ash_wave"])
+	# The spin's recovery (or a blow of the boss's own) may still be running: start the wave as
+	# soon as the boss is free, rather than once and maybe refused.
+	var boss_combat := boss.get_node("Combat")
+	var started := false
+	for i in 180:
+		boss_combat.stamina = 100.0
+		if boss_combat.start_attack(boss._boss_moves[&"ash_wave"]):
+			started = true
+			break
+		await physics_frame
+	_check(started, "the ash wave starts once the boss is free")
 	await _ticks(50)
 	var spawned := current_scene.get_children().size() - bolts_before
 	_check(spawned >= 3, "the ash wave throws a fan of three bolts")
