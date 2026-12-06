@@ -17,6 +17,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# The lines are checked as written (Russian), whatever language the settings start in.
+	var settings: Node = root.get_node("Settings")
+	settings.choice[&"language"] = 0
+	settings.apply(&"language")
 	Engine.set_meta(&"prologue_in_tests", true)
 	Run.erase()
 	change_scene_to_file(COURT)

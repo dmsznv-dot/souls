@@ -20,6 +20,7 @@ func _run() -> void:
 	var settings: Node = root.get_node("Settings")
 	var kept: Dictionary = settings.choice.duplicate()
 	_check(ProjectSettings.get_setting("application/run/main_scene") == TITLE, "the game opens on the title")
+	_check(settings.option(&"language")[2][settings.DEFAULTS[&"language"]][1] == "en", "a first start (no settings.cfg) is in English")
 	# No save yet: the first time the game is opened.
 	Run.erase()
 	change_scene_to_file(TITLE)

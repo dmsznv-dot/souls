@@ -16,6 +16,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# The lines are checked as written (Russian), whatever language the settings start in.
+	var settings: Node = root.get_node("Settings")
+	settings.choice[&"language"] = 0
+	settings.apply(&"language")
 	Engine.remove_meta(&"apathy_spoken")
 	change_scene_to_file(FOREST)
 	await scene_changed
