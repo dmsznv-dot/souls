@@ -122,11 +122,11 @@ tools/build_release.sh /path/to/godot
 To itch.io with butler, one channel per platform (the channel names set the platform tags):
 
 ```sh
-butler push build/windows <user>/night-grave:windows --userversion 1.0.0
+butler push build/windows <user>/night-grave:windows --userversion 1.0.1
 ```
 
 ```sh
-butler push build/osx <user>/night-grave:osx --userversion 1.0.0
+butler push build/osx <user>/night-grave:osx --userversion 1.0.1
 ```
 
 `butler validate <folder> --platform windows` (or `osx`) checks offline that itch will launch the build. Store-page frames are in `press/` (1920 x 1080, from `tools/press_shots.gd`).

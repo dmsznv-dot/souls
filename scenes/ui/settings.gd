@@ -29,7 +29,7 @@ const OPTIONS := [
 	[&"volume", "Громкость", [["0%", 0.0], ["20%", 0.2], ["40%", 0.4], ["60%", 0.6], ["80%", 0.8], ["100%", 1.0]]],
 ]
 const DEFAULTS := {
-	&"language": 0, &"window": 0, &"resolution": 0, &"vsync": 0, &"fps": 4, &"render_scale": 2,
+	&"language": 1, &"window": 0, &"resolution": 0, &"vsync": 0, &"fps": 4, &"render_scale": 2,
 	&"pixels": 1, &"shadows": 0, &"volume": 4,
 }
 
